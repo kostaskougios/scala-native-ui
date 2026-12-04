@@ -27,4 +27,8 @@ Your task is to implement 1 UI element from the list. Implementation should incl
 - tests for these using scalatest 
 - at least 1 example into scala/examples. More if the UI component is complicated.
 
+Also maintain the .gitignore file as required.
+
+Command line tools available include sbt, scala, swing. DO NOT INSTALL ANYTHING. Ask for a tool if it is missing and terminate.
+
 As soon as you complete 1 UI element, put a check near it in plan.md so that next time you pick the next control. And then terminate.
