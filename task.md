@@ -30,5 +30,6 @@ Your task is to implement 1 UI element from the list. Implementation should incl
 Also maintain the .gitignore file as required.
 
 Command line tools available include sbt, scala, swing. DO NOT INSTALL ANYTHING. Ask for a tool if it is missing and terminate.
+Do not navigate to any directory above the current directory. Again ask if you need to do that and terminate.
 
 As soon as you complete 1 UI element, put a check near it in plan.md so that next time you pick the next control. And then terminate.
