@@ -1,0 +1,26 @@
+# sbt / build
+target/
+project/target/
+project/project/
+
+# IDE
+.idea/
+.bsp/
+.metals/
+.vscode/
+
+# macOS
+.DS_Store
+
+# native build artefacts
+*.dylib
+*.so
+*.dll
+*.o
+*.obj
+*.dSYM/
+build/
+
+# logs / temp
+*.log
+tmp/

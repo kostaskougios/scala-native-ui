@@ -1,0 +1,54 @@
+package osui.common
+
+/**
+ * The root of the widget hierarchy. Every OS-specific widget implements this
+ * trait. Implementations live in the per-OS modules and call into native code
+ * via JNI.
+ */
+trait UiComponent {
+  /** Stable identifier for this component, used to route native events. */
+  def id: Long
+
+  /** Human readable label/title. */
+  def text: String
+  def text_=(s: String): Unit
+
+  /** Whether the component accepts user input. */
+  def isEnabled: Boolean
+  def setEnabled(enabled: Boolean): Unit
+
+  /** Whether the component is drawn. */
+  def isVisible: Boolean
+  def setVisible(visible: Boolean): Unit
+
+  /** Outer bounds within the parent. */
+  def bounds: Rectangle
+  def setBounds(r: Rectangle): Unit
+}
+
+/** A component that can hold child components. */
+trait UiContainer extends UiComponent {
+  def children: Seq[UiComponent]
+  def add(child: UiComponent): Unit
+  def remove(child: UiComponent): Unit
+}
+
+/** A top-level window. */
+trait UiWindow extends UiContainer {
+  def title: String
+  def title_=(s: String): Unit
+  def open(): Unit
+  def close(): Unit
+}
+
+/**
+ * A control that produces an event when the user activates it.
+ * Common to buttons, check boxes, menu items, etc.
+ */
+trait ActionComponent extends UiComponent {
+  /** Register a listener fired on activation. Returns a de-registration token. */
+  def onAction(listener: ActionEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offAction(sub: Subscription): Unit
+}
