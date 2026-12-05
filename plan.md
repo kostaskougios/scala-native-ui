@@ -8,7 +8,17 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 ## Session log
 - **Button** — DONE (native + common traits + macOS impl + 9 tests + example).
-- Next up: **Label / static text**, then **Text field**.
+- **Label / static text** — DONE (native `NSTextField` label style + `UiLabel`
+  trait + macOS impl + 11 tests + example).
+
+### Refactor: OS-neutral class names (DONE)
+The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
+`MacOs` (package `osui.macos`) to `Button` / `Window` / `Ui` (package `osui.ui`).
+Application code now writes `osui.ui.Button` identically on every platform;
+exactly one OS module is on the classpath at a time. The `osui.macos` package is
+now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
+
+- Next up: **Text field** (single-line input), then **Check box**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -44,7 +54,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 ## 2. Core widgets (present in AppKit, Win32, GTK)
 
 - [x] **Button** — text, enable/disable, visibility, bounds, click event
-- [ ] Label / static text (incl. multi-line, alignment)
+- [x] Label / static text (incl. multi-line, alignment)
 - [ ] Text field (single-line input) + text-change event
 - [ ] Text area / multi-line edit + scrolling
 - [ ] Password field
@@ -123,3 +133,24 @@ one native callback out to all registered listeners.
 ### Build
 Rebuild the dylib after touching Objective-C: `macos/build-native.sh`
 (writes `macos/target/libosui_jni.dylib`).
+
+### Package layout
+`osui.common` holds the traits. `osui.ui` holds the cross-platform widget
+classes (`Ui`, `Window`, `Button`, `Label`, ...) — this is the API applications
+compile against. Each OS module keeps its JNI plumbing in an internal package
+(`osui.macos` today) that user code never imports.
+
+Adding a widget therefore needs: a trait in `common`, a class in `osui.ui`
+plus the `@native` bindings in the internal bridge, and matching JNI symbols in
+`macos/src/osui_jni.h` / `macos/src/osui_macos.m`.
+
+### AppKit maxLines
+`setMaximumNumberOfLines:` clamps `0` up to `1`, so "unlimited" has to be
+written as `NSNotFound` — which `maximumNumberOfLines` then reports back as
+`NSNotFound`. `osui_label_apply_lines` normalises both directions so Scala
+sees `0` for unlimited.
+
+### Alignment over JNI
+`osui.common.Alignment` carries a stable `jniValue` (0=start, 1=center,
+2=end) decoded with `Alignment.fromJni`, so OS modules map one integer instead
+of each exposing its own native enum.

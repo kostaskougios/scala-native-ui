@@ -6,6 +6,9 @@ package osui.macos
  * `native` declarations — traits cannot declare them in Scala 3, so all JNI
  * entry points live in concrete classes.
  *
+ * This class is implementation detail of the macOS module: user-facing code
+ * talks to the OS-neutral `osui.ui` package instead.
+ *
  * The `handle` values are 64-bit native pointers returned by the OS as opaque
  * longs; Scala never dereferences them.
  */
@@ -45,6 +48,32 @@ class JniBridge {
   @native def nButtonSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nButtonGetBounds(handle: Long, out: Array[Int]): Unit
+
+  // ---- label (static text) ----
+  // `alignment` is an osui.common.Alignment jniValue: 0=start, 1=center, 2=end.
+  @native def nLabelCreate(
+      parent: Long,
+      text: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int,
+      alignment: Int
+  ): Long
+  @native def nLabelSetText(handle: Long, text: String): Unit
+  @native def nLabelGetText(handle: Long): String
+  @native def nLabelSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nLabelIsEnabled(handle: Long): Boolean
+  @native def nLabelSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nLabelIsVisible(handle: Long): Boolean
+  @native def nLabelSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nLabelGetBounds(handle: Long, out: Array[Int]): Unit
+  @native def nLabelSetAlignment(handle: Long, alignment: Int): Unit
+  @native def nLabelGetAlignment(handle: Long): Int
+  /** `maxLines` of 1 is a single line, 0 means unlimited. */
+  @native def nLabelSetMaxLines(handle: Long, maxLines: Int): Unit
+  @native def nLabelGetMaxLines(handle: Long): Int
 
   // ---- event wiring ----
   /**

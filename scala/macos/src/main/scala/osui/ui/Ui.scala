@@ -1,0 +1,86 @@
+package osui.ui
+
+import osui.macos.{JniBridge, NativeLoader}
+
+/**
+ * Entry point to the native UI subsystem. Owns the singleton JNI bridge and
+ * the run-loop lifecycle.
+ *
+ * This object lives in the OS-neutral `osui.ui` package so that application
+ * code is byte-for-byte identical on every platform: the `macos`, `windows`
+ * and `linux` modules each provide `osui.ui.*` implementations, and exactly
+ * one of them is on the classpath.
+ *
+ * Threading model
+ * ---------------
+ * Native toolkits generally require UI objects to be created and used from the
+ * main thread, and the event loop may only be entered there too. On macOS this
+ * means the *process* main thread, which is not the JVM's `main` thread; the
+ * native module therefore marshals every AppKit call onto GCD's main queue and
+ * pumps the event loop on the main queue.
+ *
+ * Two flavours of bootstrap are provided:
+ *   - [[runApp]]            — builds the UI and returns (used by tests)
+ *   - [[runAppInteractive]]  — builds the UI and then pumps the event loop
+ *     until [[requestStop]] is called (used by the examples)
+ */
+object Ui {
+  /** Lazily-created JNI facade. */
+  lazy val nativeBridge: JniBridge = {
+    NativeLoader.ensureLoaded()
+    new JniBridge
+  }
+
+  /** Create the shared application object. Must be called before any UI work. */
+  def start(): Long = nativeBridge.nAppStart()
+
+  /** Block the current thread running the native event loop. */
+  def runLoop(): Unit = nativeBridge.nRunLoop()
+
+  /** Stop the native event loop (causes [[runLoop]] to return). */
+  def stop(): Unit = nativeBridge.nAppStop()
+
+  /**
+   * Fire a click on the given button on the native UI thread. Intended for
+   * tests and examples that exercise the action-event path without a physical
+   * mouse click.
+   */
+  def simulateClick(button: Button): Unit =
+    nativeBridge.nSimulateClick(button.nativeHandle)
+
+  /**
+   * Run `body` inside a bootstrapped native session. `body` builds the UI and
+   * returns immediately; suitable for tests where no event pumping is needed.
+   */
+  def runApp(body: => Unit): Unit = {
+    start()
+    try body
+    finally stop()
+  }
+
+  /**
+   * Interactive bootstrap: starts the native toolkit, builds the UI in `body`,
+   * then pumps the event loop on the current thread until [[requestStop]] is
+   * called — typically from an event listener such as a window-close handler.
+   *
+   * {{{
+   * Ui.runAppInteractive {
+   *   val win = Window.create("Demo", 320, 200)
+   *   val btn = Button.create("Click", win)
+   *   btn.onAction(_ => println("clicked"))
+   *   win.onClose(() => Ui.requestStop())
+   *   win.open()
+   * }
+   * }}}
+   */
+  def runAppInteractive(body: => Unit): Unit = {
+    start()
+    try {
+      body
+      runLoop()
+    } finally stop()
+  }
+
+  /** Ask [[runLoop]] to return; safe to call from any event listener. */
+  def requestStop(): Unit = stop()
+}

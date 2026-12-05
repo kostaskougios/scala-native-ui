@@ -48,7 +48,7 @@ lazy val examples = (project in file("scala/examples"))
   .settings(
     name := "os-ui-examples",
     scalacOptions ++= commonScalacOptions,
-    Compile / mainClass := Some("osui.examples.ButtonExample"),
+    Compile / mainClass := Some("osui.examples.LabelExample"),
     fork := true,
     // AppKit's event loop must run on the process main thread.
     javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread"

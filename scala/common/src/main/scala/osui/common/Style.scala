@@ -2,16 +2,31 @@ package osui.common
 
 /** Visual / behavioural modifiers that a widget may accept. */
 final case class Style(
-    enabled: Boolean = true,
-    visible: Boolean = true,
-    alignment: Alignment = Alignment.Start,
-    tooltip: Option[String] = None,
-    tag: Option[String] = None
-)
+     enabled: Boolean = true,
+     visible: Boolean = true,
+     alignment: Alignment = Alignment.Start,
+     tooltip: Option[String] = None,
+     tag: Option[String] = None
+ )
 
-/** Where text/content sits inside a widget. */
-enum Alignment:
-  case Start, Center, End
+/**
+ * Where text/content sits inside a widget.
+ *
+ * Each case carries a stable integer code so the value can cross the JNI
+ * boundary without every OS module having to map its own native enum values
+ * (`NSTextAlignment`, Win32 `SS_*`, GTK `GtkAlignment`).
+ */
+enum Alignment(val jniValue: Int):
+  case Start extends Alignment(0)
+  case Center extends Alignment(1)
+  case End extends Alignment(2)
+
+object Alignment:
+  /** Decode a JNI integer back into an [[Alignment]]; unknown codes -> [[Start]]. */
+  def fromJni(code: Int): Alignment = code match
+    case 1 => Center
+    case 2 => End
+    case _ => Start
 
 /** Horizontal size policy for layout. */
 enum SizePolicy:
