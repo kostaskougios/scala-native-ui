@@ -4,55 +4,70 @@
  *
  * Threading model
  * ---------------
- * AppKit is not thread-safe. UI objects must be created and used from the
- * main thread. The JVM's own `main` thread is NOT AppKit's main thread
- * (`pthread_main_np()` returns 0), but GCD's main dispatch queue can still
- * service blocks from it via `dispatch_sync_f`.
+ * AppKit is not thread-safe: UI objects must be created and used from the
+ * main thread, and its event loop may only be entered on the process main
+ * thread (`pthread_main_np()`).
  *
- * We therefore marshal every AppKit call through `dispatch_sync_f` onto the
- * main dispatch queue. This is safe whether or not a run loop is running:
- * the main queue is serviced by the main thread's run loop when one is active,
- * or by the main thread when it is idle.
- *
- * For interactive examples, `nRunLoop` starts `[NSApp run]` on the main
- * thread so the window stays open and events are delivered.
+ * On modern JDKs the Java `main` method executes on a *spawned* thread rather
+ * than the process main thread. Two consequences:
+ *   1. Every widget call is marshalled onto GCD's main dispatch queue.
+ *   2. The event pump is posted to the main queue as well, and the calling
+ *      thread parks until the pump stops. Entering `[NSApp run]` directly from
+ *      the JVM thread traps with EXC_BREAKPOINT in `NSUpdateCycleInitialize`.
  *
  * Native handles are Objective-C object pointers stored as `jlong`.
  *
  * Events
  * ------
- * Each button installs an `OsuiButtonTarget` as its AppKit action target. A
- * click calls `osui_fire_click`, which looks up the registered Scala callback
- * for that handle and invokes it on the current (main) thread via JNI.
+ * Each button installs an `OsuiButtonTarget` as its AppKit action target; a
+ * click calls `osui_fire_click`, which looks up the Scala callback registered
+ * for that handle and invokes `onClick(jlong)` with the same handle value.
+ *
+ * Each window installs an `OsuiWindowDelegate` so Scala can learn when the
+ * user closes the window (close button, ⌘W).
  */
 
 #import <Cocoa/Cocoa.h>
 #import <jni.h>
 #import <pthread.h>
 #import <dispatch/dispatch.h>
+#import <stdlib.h>
+#import <string.h>
+#import <unistd.h>
 
 // ---------------------------------------------------------------------------
 // Global state
 // ---------------------------------------------------------------------------
 static JavaVM *g_vm = NULL;
-static jmethodID g_actionCbMethod = NULL;   // ActionCallback.onClick(J)V
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
 typedef struct {
-  jlong  handle;
+  jlong  handle;      // native widget handle
+  jclass cls;         // JNI global ref of the callback's runtime class
   jobject callback;   // JNI global ref
-} OsuiButtonReg;
+} OsuiCallbackReg;
 
-#define OSUI_MAX_BUTTONS 256
-static OsuiButtonReg g_buttons[OSUI_MAX_BUTTONS];
-static int           g_buttonCount = 0;
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static OsuiCallbackReg *g_cbs = NULL;   // action callbacks, per button
+static int g_cbCount = 0;
+static int g_cbCap   = 0;
+
+typedef struct {
+  jlong   handle;     // native window handle
+  jobject callback;   // JNI global ref
+} OsuiCloseReg;
+
+static OsuiCloseReg *g_closes = NULL;   // close callbacks, per window
+static int g_closeCount = 0;
+static int g_closeCap   = 0;
+
+static volatile int g_loopRunning = 0;   // 1 while the event pump is live
+static volatile int g_loopEntered = 0;   // 1 once the pump has started
 
 static void osui_store_vm(JNIEnv *env) {
   (*env)->GetJavaVM(env, &g_vm);
 }
 
 // Run a block on the AppKit main thread synchronously.
-// dispatch_sync with an Objective-C block is safe from the JVM main thread.
 static void osui_on_main(void (^block)(void)) {
   if ([NSThread isMainThread]) {
     block();
@@ -61,20 +76,35 @@ static void osui_on_main(void (^block)(void)) {
   }
 }
 
+// Safe jstring -> NSString conversion with a fallback for NULL.
+static NSString *osui_nsstring(JNIEnv *env, jstring s, const char *fallback) {
+  if (!s) return [NSString stringWithUTF8String:fallback];
+  const char *c = (*env)->GetStringUTFChars(env, s, NULL);
+  if (!c) return [NSString stringWithUTF8String:fallback];
+  NSString *out = [NSString stringWithUTF8String:c];
+  (*env)->ReleaseStringUTFChars(env, s, c);
+  return out ? out : [NSString stringWithUTF8String:fallback];
+}
+
 // ---------------------------------------------------------------------------
-// Click dispatcher
+// Action (click) dispatch
 // ---------------------------------------------------------------------------
 static void osui_fire_click(jlong handle) {
   if (g_vm == NULL) return;
 
-  jobject cb = NULL;
+  jclass  cls = NULL;
+  jobject cb  = NULL;
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < g_buttonCount; i++) {
-    if (g_buttons[i].handle == handle) { cb = g_buttons[i].callback; break; }
+  for (int i = 0; i < g_cbCount; i++) {
+    if (g_cbs[i].handle == handle) {
+      cls = g_cbs[i].cls;
+      cb  = g_cbs[i].callback;
+      break;
+    }
   }
   pthread_mutex_unlock(&g_lock);
 
-  if (cb == NULL || g_actionCbMethod == NULL) return;
+  if (cb == NULL) return;   // no Scala listener attached
 
   JNIEnv *je = NULL;
   int attached = 0;
@@ -83,11 +113,59 @@ static void osui_fire_click(jlong handle) {
     attached = 1;
   }
 
-  (*je)->CallVoidMethod(je, cb, g_actionCbMethod, (jlong)handle);
-  if ((*je)->ExceptionCheck(je)) {
-    (*je)->ExceptionDescribe(je);
-    (*je)->ExceptionClear(je);
+  static jmethodID actionMethod = NULL;   // ActionCallback.onClick(J)V
+  if (actionMethod == NULL) {
+    jclass decl = cls ? cls : (*je)->FindClass(je, "osui/macos/ActionCallback");
+    if (decl) actionMethod = (*je)->GetMethodID(je, decl, "onClick", "(J)V");
   }
+
+  if (actionMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, actionMethod, (jlong)handle);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Window close dispatch
+// ---------------------------------------------------------------------------
+static void osui_fire_close(jlong handle) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_closeCount; i++) {
+    if (g_closes[i].handle == handle) { cb = g_closes[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  static jmethodID closeMethod = NULL;    // WindowCloseCallback.onClose()V
+  if (closeMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/WindowCloseCallback");
+    if (decl) closeMethod = (*je)->GetMethodID(je, decl, "onClose", "()V");
+  }
+
+  if (closeMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, closeMethod);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
   if (attached) (*g_vm)->DetachCurrentThread(g_vm);
 }
 
@@ -115,9 +193,35 @@ static void osui_fire_click(jlong handle) {
 @end
 
 // ---------------------------------------------------------------------------
+// AppKit window delegate — forwards window closure to Scala
+// ---------------------------------------------------------------------------
+@interface OsuiWindowDelegate : NSObject <NSWindowDelegate>
+{
+  jlong handle;
+}
+
+-(instancetype)initWithHandle:(jlong)h;
+@end
+
+@implementation OsuiWindowDelegate
+-(instancetype)initWithHandle:(jlong)h {
+  if (self = [super init]) { self->handle = h; }
+  return self;
+}
+
+// Called when the user asks to close (close button / ⌘W).
+-(BOOL)windowShouldClose:(NSWindow *)sender {
+  (void)sender;
+  osui_fire_close(self->handle);
+  return YES;
+}
+@end
+
+// ---------------------------------------------------------------------------
 // Application lifecycle
 // ---------------------------------------------------------------------------
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject thiz) {
+  (void)thiz;
   osui_store_vm(env);
   __block NSApplication *app = nil;
   osui_on_main(^{
@@ -129,34 +233,89 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
   return (jlong)(intptr_t)app;
 }
 
-// Block the current (main) thread running the AppKit event loop.
+// ---------------------------------------------------------------------------
+// Event pump
+//
+// A timed polling loop rather than `[NSApp run]`: it drains the event queue
+// while `g_loopRunning` is set, and it can be entered from whichever thread
+// the bootstrap decided is appropriate.
+// ---------------------------------------------------------------------------
+static void osui_event_pump(void *unused) {
+  (void)unused;
+  g_loopEntered = 1;
+  @autoreleasepool {
+    while (g_loopRunning) {
+      NSEvent *evt = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                        untilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]
+                                           inMode:NSDefaultRunLoopMode
+                                          dequeue:YES];
+      if (evt != nil) {
+        [NSApp sendEvent:evt];
+      } else {
+        usleep(2000);   // idle briefly so the pump keeps CPU flat
+      }
+    }
+  }
+}
+
+// Run the AppKit event loop, blocking the caller until nAppStop is called.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRunLoop(JNIEnv *env, jobject thiz) {
   (void)env;
   (void)thiz;
+
+  g_loopRunning = 1;
+  g_loopEntered = 0;
+
+  if (pthread_main_np()) {
+    // Already the process main thread: pump events directly.
+    osui_event_pump(NULL);
+    g_loopRunning = 0;
+    return;
+  }
+
+  // The JVM thread is not the process main thread. Post the pump to the main
+  // queue (serviced by the idle process main thread) and park here so the
+  // caller does not return and race the loop.
+  dispatch_async_f(dispatch_get_main_queue(), NULL, osui_event_pump);
+
+  while (!g_loopEntered && g_loopRunning) {
+    usleep(1000);
+  }
+  while (g_loopRunning) {
+    usleep(2000);
+  }
+}
+
+// Stops [NSApp] without blocking on the main queue (avoids any chance of
+// deadlocking against the event pump).
+static void osui_app_stop(void *unused) {
+  (void)unused;
   @autoreleasepool {
-    [NSApp run];
+    [NSApp stop:nil];
   }
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject thiz) {
-  osui_on_main(^{
-    @autoreleasepool {
-      [NSApp stop:nil];
-    }
-  });
+  (void)env;
+  (void)thiz;
+  // Clearing the flag unwinds the event pump.
+  g_loopRunning = 0;
+  dispatch_async_f(dispatch_get_main_queue(), NULL, osui_app_stop);
 }
 
 // ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
+// The window's contentView is a plain NSView "container" so several widgets can
+// live inside one window instead of replacing each other.
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, jobject thiz,
     jstring title, jint x, jint y, jint w, jint h) {
+  (void)thiz;
   osui_store_vm(env);
-  const char *cTitle = title ? (*env)->GetStringUTFChars(env, title, NULL) : "Window";
+  NSString *nsTitle = osui_nsstring(env, title, "Window");
   __block NSWindow *win = nil;
   osui_on_main(^{
     @autoreleasepool {
-      NSString *nsTitle = [NSString stringWithUTF8String:cTitle];
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       NSWindowStyleMask style = NSWindowStyleMaskTitled |
                                NSWindowStyleMaskClosable |
@@ -167,24 +326,39 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, job
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
       [win setTitle:nsTitle];
+      [win setReleasedWhenClosed:NO];
+
+      NSView *container = [[NSView alloc] initWithFrame:frame];
+      container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+      [win setContentView:container];
+
+      OsuiWindowDelegate *del = [[OsuiWindowDelegate alloc]
+          initWithHandle:(jlong)(intptr_t)win];
+      [win setDelegate:del];
     }
   });
-  if (title) (*env)->ReleaseStringUTFChars(env, title, cTitle);
   return (jlong)(intptr_t)win;
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowOpen(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
   NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
   osui_on_main(^{
     @autoreleasepool {
-      [win makeKeyAndOrderFront:nil];
       [win center];
+      [win makeKeyAndOrderFront:nil];
+      [NSApp activateIgnoringOtherApps:YES];
     }
   });
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowClose(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
   NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
   osui_on_main(^{
     @autoreleasepool {
       [win close];
@@ -195,24 +369,28 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowClose(JNIEnv *env, jobje
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetTitle(JNIEnv *env, jobject thiz,
     jlong handle, jstring title) {
   NSWindow *win = (NSWindow *)(intptr_t)handle;
-  const char *cTitle = title ? (*env)->GetStringUTFChars(env, title, NULL) : "";
+  if (!win) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
   osui_on_main(^{
-    [win setTitle:[NSString stringWithUTF8String:cTitle]];
+    [win setTitle:nsTitle];
   });
-  if (title) (*env)->ReleaseStringUTFChars(env, title, cTitle);
 }
 
 JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nWindowTitle(JNIEnv *env, jobject thiz, jlong handle) {
   NSWindow *win = (NSWindow *)(intptr_t)handle;
   __block NSString *t = @"";
-  osui_on_main(^{
-    t = [win title];
-  });
+  if (win) {
+    osui_on_main(^{ t = [win title]; });
+  }
+  if (!t) t = @"";
   return (*env)->NewStringUTF(env, [t UTF8String]);
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowShow(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
   NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
   osui_on_main(^{
     @autoreleasepool {
       [win orderFront:nil];
@@ -221,17 +399,60 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowShow(JNIEnv *env, jobjec
 }
 
 // ---------------------------------------------------------------------------
+// Window close callback registration
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv *env, jobject thiz,
+    jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_closeCount; i++) {
+    if (g_closes[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_closes[slot].callback) (*env)->DeleteGlobalRef(env, g_closes[slot].callback);
+      if (slot != g_closeCount - 1) g_closes[slot] = g_closes[g_closeCount - 1];
+      memset(&g_closes[g_closeCount - 1], 0, sizeof(OsuiCloseReg));
+      g_closeCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_closeCount == g_closeCap) {
+        int newCap = g_closeCap ? g_closeCap * 2 : 16;
+        OsuiCloseReg *grown = (OsuiCloseReg *)realloc(g_closes,
+            (size_t)newCap * sizeof(OsuiCloseReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_closes   = grown;
+        g_closeCap = newCap;
+      }
+      slot = g_closeCount++;
+      memset(&g_closes[slot], 0, sizeof(OsuiCloseReg));
+    }
+    if (g_closes[slot].callback) (*env)->DeleteGlobalRef(env, g_closes[slot].callback);
+    g_closes[slot].handle   = handle;
+    g_closes[slot].callback = (*env)->NewGlobalRef(env, callback);
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
 // Button
 // ---------------------------------------------------------------------------
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, jobject thiz,
     jlong parent, jstring title, jint x, jint y, jint w, jint h) {
+  (void)thiz;
   osui_store_vm(env);
-  const char *cTitle = title ? (*env)->GetStringUTFChars(env, title, NULL) : "Button";
+  NSString *nsTitle = osui_nsstring(env, title, "Button");
   NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
   __block NSButton *btn = nil;
   osui_on_main(^{
     @autoreleasepool {
-      NSString *nsTitle = [NSString stringWithUTF8String:cTitle];
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       btn = [[NSButton alloc] initWithFrame:frame];
       [btn setTitle:nsTitle];
@@ -240,97 +461,163 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, job
           initWithHandle:(jlong)(intptr_t)btn];
       [btn setTarget:target];
       [btn setAction:@selector(fire:)];
+
       if (parentWindow) {
-        [parentWindow setContentView:btn];
+        NSView *content = [parentWindow contentView];
+        // If the content view is already a container, become one of its
+        // subviews; otherwise this button becomes the content view.
+        if (content && ![content isKindOfClass:[NSButton class]]) {
+          [content addSubview:btn];
+        } else {
+          [parentWindow setContentView:btn];
+        }
       }
     }
   });
-  if (title) (*env)->ReleaseStringUTFChars(env, title, cTitle);
   return (jlong)(intptr_t)btn;
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonSetTitle(JNIEnv *env, jobject thiz,
     jlong handle, jstring title) {
   NSButton *btn = (NSButton *)(intptr_t)handle;
-  const char *cTitle = title ? (*env)->GetStringUTFChars(env, title, NULL) : "";
+  if (!btn) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
   osui_on_main(^{
-    [btn setTitle:[NSString stringWithUTF8String:cTitle]];
+    [btn setTitle:nsTitle];
   });
-  if (title) (*env)->ReleaseStringUTFChars(env, title, cTitle);
 }
 
 JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nButtonGetTitle(JNIEnv *env, jobject thiz, jlong handle) {
   NSButton *btn = (NSButton *)(intptr_t)handle;
   __block NSString *t = @"";
-  osui_on_main(^{
-    t = [btn title];
-  });
+  if (btn) {
+    osui_on_main(^{ t = [btn title]; });
+  }
+  if (!t) t = @"";
   return (*env)->NewStringUTF(env, [t UTF8String]);
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonSetEnabled(JNIEnv *env, jobject thiz,
     jlong handle, jboolean enabled) {
   NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (!btn) return;
   osui_on_main(^{
     [btn setEnabled:(BOOL)enabled];
   });
 }
 
 JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nButtonIsEnabled(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
   NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (!btn) return JNI_FALSE;
   __block BOOL e = YES;
-  osui_on_main(^{
-    e = [btn isEnabled];
-  });
+  osui_on_main(^{ e = [btn isEnabled]; });
   return (jboolean)e;
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonSetVisible(JNIEnv *env, jobject thiz,
     jlong handle, jboolean visible) {
   NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (!btn) return;
   osui_on_main(^{
     [btn setHidden:!(BOOL)visible];
   });
 }
 
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nButtonIsVisible(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (!btn) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [btn isHidden]; });
+  return (jboolean)!hidden;
+}
+
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonSetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jint x, jint y, jint w, jint h) {
   NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (!btn) return;
   osui_on_main(^{
     [btn setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
   });
 }
 
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  NSButton *btn = (NSButton *)(intptr_t)handle;
+  if (btn) {
+    osui_on_main(^{ frame = [btn frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
 // ---------------------------------------------------------------------------
-// Event callback registration
+// Action callback registration
 // ---------------------------------------------------------------------------
+// At most one callback registration per native handle; passing a NULL
+// callback removes it.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSetActionCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback) {
+  (void)thiz;
   osui_store_vm(env);
-  if (g_actionCbMethod == NULL) {
-    jclass cbClass = (*env)->FindClass(env, "osui/macos/ActionCallback");
-    g_actionCbMethod = (*env)->GetMethodID(env, cbClass, "onClick", "(J)V");
-  }
+
   pthread_mutex_lock(&g_lock);
-  for (int i = 0; i < g_buttonCount; i++) {
-    if (g_buttons[i].handle == handle) {
-      if (g_buttons[i].callback) (*env)->DeleteGlobalRef(env, g_buttons[i].callback);
-      g_buttons[i].callback = NULL;
-      g_buttonCount--;
-      for (int j = i; j < g_buttonCount; j++) g_buttons[j] = g_buttons[j + 1];
-      break;
+
+  // Locate any existing slot for this handle.
+  int slot = -1;
+  for (int i = 0; i < g_cbCount; i++) {
+    if (g_cbs[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_cbs[slot].callback) (*env)->DeleteGlobalRef(env, g_cbs[slot].callback);
+      if (g_cbs[slot].cls)      (*env)->DeleteGlobalRef(env, g_cbs[slot].cls);
+      if (slot != g_cbCount - 1) g_cbs[slot] = g_cbs[g_cbCount - 1];
+      memset(&g_cbs[g_cbCount - 1], 0, sizeof(OsuiCallbackReg));
+      g_cbCount--;
     }
+  } else {
+    if (slot < 0) {
+      if (g_cbCount == g_cbCap) {
+        int newCap = g_cbCap ? g_cbCap * 2 : 32;
+        OsuiCallbackReg *grown = (OsuiCallbackReg *)realloc(g_cbs,
+            (size_t)newCap * sizeof(OsuiCallbackReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_cbs   = grown;
+        g_cbCap = newCap;
+      }
+      slot = g_cbCount++;
+      memset(&g_cbs[slot], 0, sizeof(OsuiCallbackReg));
+    }
+    if (g_cbs[slot].callback) (*env)->DeleteGlobalRef(env, g_cbs[slot].callback);
+    if (g_cbs[slot].cls)      (*env)->DeleteGlobalRef(env, g_cbs[slot].cls);
+    g_cbs[slot].handle   = handle;
+    g_cbs[slot].callback = (*env)->NewGlobalRef(env, callback);
+    // Remember the runtime class so method lookup is never ambiguous.
+    g_cbs[slot].cls = (jclass)(*env)->NewGlobalRef(env,
+        (*env)->GetObjectClass(env, callback));
   }
-  if (callback != NULL) {
-    g_buttons[g_buttonCount].handle = handle;
-    g_buttons[g_buttonCount].callback = (*env)->NewGlobalRef(env, callback);
-    g_buttonCount++;
-  }
+
   pthread_mutex_unlock(&g_lock);
 }
 
 // ---------------------------------------------------------------------------
-// Test helper: fire a click on the main queue as if the user clicked.
+// Test helper: fire a click as if the user clicked the button.
 // ---------------------------------------------------------------------------
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateClick(JNIEnv *env, jobject thiz,
     jlong handle) {

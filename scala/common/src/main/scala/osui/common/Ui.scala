@@ -37,8 +37,20 @@ trait UiContainer extends UiComponent {
 trait UiWindow extends UiContainer {
   def title: String
   def title_=(s: String): Unit
+
+  /** Show the window (making it key/frontmost if possible). */
   def open(): Unit
+  /** Hide the window without destroying it. */
+  def show(): Unit
+  /** Close and release the window. */
   def close(): Unit
+
+  /**
+   * Register a listener fired when the user closes the window (by clicking the
+   * close button, pressing ⌘W, or calling [[close]]). Examples use this to
+   * know when to stop the application's event loop.
+   */
+  def onClose(listener: () => Unit): Subscription
 }
 
 /**

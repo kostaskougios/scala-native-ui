@@ -2,11 +2,13 @@
 target/
 project/target/
 project/project/
+bg-jobs/
 
-# IDE
+# IDE / build server
 .idea/
 .bsp/
 .metals/
+.bloop/
 .vscode/
 
 # macOS
@@ -23,4 +25,6 @@ build/
 
 # logs / temp
 *.log
+hs_err_pid*.log
+replay_pid*.log
 tmp/

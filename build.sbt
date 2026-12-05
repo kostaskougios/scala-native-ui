@@ -10,10 +10,20 @@ val commonScalacOptions = Seq(
   "-unchecked"
 )
 
-// A reusable task that yields the JVM option pointing at the built dylib.
-lazy val nativeLibraryOption = Def.setting {
+// JVM options for running native AppKit code.
+//
+// osui.native.library - absolute path of the built dylib for NativeLoader.
+//
+// NOTE: -XstartOnFirstThread is intentionally NOT set here. It is required for
+// the interactive event pump (see MacOs.runAppInteractive) but it conflicts
+// with the forked scalatest JVM, so the examples add it themselves.
+lazy val nativeJvmOptions = Def.setting {
   val dir = (ThisBuild / baseDirectory).value / "macos" / "target"
-  Seq(s"-Dosui.native.library=${(dir / "libosui_jni.dylib").absolutePath}")
+  val lib = (dir / "libosui_jni.dylib").absolutePath
+  Seq(
+    "-Dosui.native.library=" + lib,
+    "--enable-native-access=ALL-UNNAMED"
+  )
 }
 
 lazy val common = (project in file("scala/common"))
@@ -30,7 +40,7 @@ lazy val macos = (project in file("scala/macos"))
     scalacOptions ++= commonScalacOptions,
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
     Test / fork := true,
-    Test / javaOptions ++= nativeLibraryOption.value
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 lazy val examples = (project in file("scala/examples"))
@@ -40,7 +50,8 @@ lazy val examples = (project in file("scala/examples"))
     scalacOptions ++= commonScalacOptions,
     Compile / mainClass := Some("osui.examples.ButtonExample"),
     fork := true,
-    javaOptions ++= nativeLibraryOption.value
+    // AppKit's event loop must run on the process main thread.
+    javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread"
   )
 
 lazy val root = (project in file("."))

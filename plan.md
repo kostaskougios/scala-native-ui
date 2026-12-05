@@ -6,8 +6,9 @@ traits. Targets: **macOS** (AppKit), **Windows** (Win32), **Linux** (GTK).
 
 Legend: `[x]` implemented, `[ ]` not yet implemented.
 
-## Chosen element for this session
-Implementing **Button** (first and most representative control).
+## Session log
+- **Button** — DONE (native + common traits + macOS impl + 9 tests + example).
+- Next up: **Label / static text**, then **Text field**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -16,16 +17,19 @@ Implementing **Button** (first and most representative control).
 - [x] macOS native module skeleton (AppKit / Objective-C)
 - [x] Event-callback plumbing (native → JVM dispatch)
 - [x] UI-thread marshalling (all UI calls hopped to the main queue)
+- [x] Multiple widgets per window (real content-view container)
 - [x] Scalatest harness (per-module + cross-cutting)
 - [x] Example programs (one per component)
 - [x] `.gitignore` for sbt / native / macOS artefacts
 
 ## 1. Window / Top-level
 
-- [x] Window (frameless, titled, resizable) — creation, title, bounds
-- [ ] Window — show / hide / close / minimise / maximise
+- [x] Window (titled, closable, resizable) — creation, title, bounds
+- [x] Window — show / close (open, orderFront, close)
+- [ ] Window — hide (orderOut) / minimise / maximise
 - [ ] Window — move / resize programmatically
 - [ ] Window — activation, focus, z-order
+- [x] Window — close/termination notification to Scala
 - [ ] Dialog windows (modal / modeless), alert + message boxes
 - [ ] Menu bar (application menu, per-window menu)
 - [ ] Menu items / separators / checkboxes / radio groups
@@ -39,7 +43,7 @@ Implementing **Button** (first and most representative control).
 
 ## 2. Core widgets (present in AppKit, Win32, GTK)
 
-- [x] **Button** — text, enable/disable, click event
+- [x] **Button** — text, enable/disable, visibility, bounds, click event
 - [ ] Label / static text (incl. multi-line, alignment)
 - [ ] Text field (single-line input) + text-change event
 - [ ] Text area / multi-line edit + scrolling
@@ -83,6 +87,7 @@ Implementing **Button** (first and most representative control).
 ## 5. Interaction & events
 
 - [x] Action / click event dispatch (native → Scala)
+- [x] Multiple listeners per widget + de-registration
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
@@ -92,7 +97,29 @@ Implementing **Button** (first and most representative control).
 
 ## 6. App lifecycle
 
-- [ ] Application bootstrap (start/stop run loop)
-- [ ] Event loop integration with Scala code
-- [ ] Quit / termination handling
+- [x] Application bootstrap (start/stop run loop)
+- [x] Event loop integration with Scala code (`runAppInteractive`)
+- [x] Quit / termination handling (window-close + explicit request)
 - [ ] Resource / native-handle disposal
+
+## Notes / gotchas
+
+### macOS threading
+On modern JDKs the Java `main` method runs on a *spawned* thread, not the
+process main thread. Consequences:
+1. Every AppKit call is marshalled onto GCD's main dispatch queue.
+2. The event loop must run on the process main thread, so the `examples`
+   project adds `-XstartOnFirstThread`. Entering the loop without it traps
+   with `EXC_BREAKPOINT` in `NSUpdateCycleInitialize`.
+3. `-XstartOnFirstThread` is deliberately NOT applied to the scalatest JVM —
+   it conflicts with the forked test runner. Synchronous JNI tests do not
+   need the event loop.
+
+### Event routing
+The native layer routes events by **native handle** and echoes the same handle
+back into the Scala callback. Scala owns the handle → widget mapping and fans
+one native callback out to all registered listeners.
+
+### Build
+Rebuild the dylib after touching Objective-C: `macos/build-native.sh`
+(writes `macos/target/libosui_jni.dylib`).

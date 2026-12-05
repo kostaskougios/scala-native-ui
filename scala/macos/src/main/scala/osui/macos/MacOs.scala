@@ -7,18 +7,16 @@ package osui.macos
  * Threading model
  * ---------------
  * AppKit requires UI objects to be created and used from the main thread.
- * The JVM's `main` thread is NOT AppKit's main thread
- * (`pthread_main_np()` returns 0), but GCD's main dispatch queue can still
- * service blocks from it. The native module marshals every AppKit call onto
- * the main dispatch queue.
+ * The JVM's `main` thread is NOT AppKit's main thread, so the native module
+ * marshals every AppKit call onto GCD's main dispatch queue.
  *
- * For interactive use, [[runApp]] runs the AppKit event loop on the main
- * thread while the body executes, so windows stay open and events are
- * delivered. For unit tests, [[withApp]] boots the app and runs a body that
- * returns, then stops the loop.
+ * Two flavours of bootstrap are provided:
+ *   - [[runApp]]          — builds the UI and returns (used by tests)
+ *   - [[runAppInteractive]] — builds the UI and then pumps the AppKit event
+ *     loop until [[requestStop]] is called (used by the examples)
  */
 object MacOs {
-  /** Lazily-created, thread-safe JNI facade. */
+  /** Lazily-created JNI facade. */
   lazy val nativeBridge: JniBridge = {
     NativeLoader.ensureLoaded()
     new JniBridge
@@ -35,31 +33,45 @@ object MacOs {
 
   /**
    * Fire a click on the given button on the AppKit main thread. Intended for
-   * tests and examples that demonstrate the action-event path without a
-   * physical mouse click. Safe to call from any thread.
+   * tests and examples that exercise the action-event path without a physical
+   * mouse click.
    */
   def simulateClick(button: MacButton): Unit =
     nativeBridge.nSimulateClick(button.nativeHandle)
 
   /**
-   * Run `body` inside a properly-bootstrapped AppKit session for interactive
-   * use (examples). The AppKit event loop runs on the current thread so the
-   * window stays visible; `body` is responsible for stopping the loop (e.g.
-   * by closing the last window) or may simply block.
-   *
-   * Typical usage:
-   * {{{
-   * MacOs.runApp {
-   *   val win = MacWindow.create("Demo", 320, 200)
-   *   val btn = MacButton.create("Click", win)
-   *   btn.onAction(e => println("clicked"))
-   *   win.open()
-   * }
-   * }}}
+   * Run `body` inside a bootstrapped AppKit session. `body` builds the UI and
+   * returns immediately; suitable for tests where no event pumping is needed.
    */
   def runApp(body: => Unit): Unit = {
     start()
     try body
     finally stop()
   }
+
+  /**
+   * Interactive bootstrap: starts AppKit, builds the UI in `body`, then pumps
+   * the AppKit event loop on the current thread until [[requestStop]] is
+   * called — typically from an event listener such as a window-close handler.
+   *
+   * {{{
+   * MacOs.runAppInteractive {
+   *   val win = MacWindow.create("Demo", 320, 200)
+   *   val btn = MacButton.create("Click", win)
+   *   btn.onAction(_ => println("clicked"))
+   *   win.onClose(() => MacOs.requestStop())
+   *   win.open()
+   * }
+   * }}}
+   */
+  def runAppInteractive(body: => Unit): Unit = {
+    start()
+    try {
+      body
+      runLoop()
+    } finally stop()
+  }
+
+  /** Ask [[runLoop]] to return; safe to call from any event listener. */
+  def requestStop(): Unit = stop()
 }

@@ -28,6 +28,12 @@ class JniBridge {
   @native def nWindowTitle(handle: Long): String
   @native def nWindowShow(handle: Long): Unit
 
+  /**
+   * Register a callback invoked when the user closes the window (close button
+   * or ⌘W). Passing `null` removes a previous registration.
+   */
+  @native def nWindowSetCloseCallback(handle: Long, callback: WindowCloseCallback): Unit
+
   // ---- button ----
   @native def nButtonCreate(parent: Long, title: String, x: Int, y: Int, w: Int, h: Int): Long
   @native def nButtonSetTitle(handle: Long, title: String): Unit
@@ -35,10 +41,19 @@ class JniBridge {
   @native def nButtonSetEnabled(handle: Long, enabled: Boolean): Unit
   @native def nButtonIsEnabled(handle: Long): Boolean
   @native def nButtonSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nButtonIsVisible(handle: Long): Boolean
   @native def nButtonSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nButtonGetBounds(handle: Long, out: Array[Int]): Unit
 
   // ---- event wiring ----
-  /** Associate a Scala callback object with a native handle so events route back. */
+  /**
+   * Associate a Scala callback object with a native handle so events route
+   * back. Passing `null` removes a previous registration.
+   *
+   * The native side echoes the *same handle* back into `onClick`, so the
+   * handle is the routing key used to find the Scala widget.
+   */
   @native def nSetActionCallback(handle: Long, callback: ActionCallback): Unit
 
   /** Fire a click on the main queue as if the user clicked (for tests). */
@@ -47,5 +62,11 @@ class JniBridge {
 
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback {
-  def onClick(componentId: Long): Unit
+  /** Called on the AppKit main thread with the native handle that fired. */
+  def onClick(nativeHandle: Long): Unit
+}
+
+/** Scala-side contract invoked when the user closes a window. */
+trait WindowCloseCallback {
+  def onClose(): Unit
 }
