@@ -87,3 +87,99 @@ trait UiLabel extends UiComponent {
   /** True when this label may occupy more than one line of text. */
   def isMultiline: Boolean = maxLines != 1
 }
+
+
+/**
+ * A single-line editable text input — `NSTextField` (editable style) on macOS,
+ * an `EDIT` control on Windows, `GtkEntry` on Linux.
+ *
+ * Unlike [[UiLabel]] this control *is* interactive: it reports every text
+ * change so Scala can react while the user types.
+ */
+trait UiTextField extends UiComponent {
+  /**
+   * Greyed-out hint shown by the widget while its text is empty.
+   * The empty string means "no placeholder".
+   */
+  def placeholder: String
+  def placeholder_=(s: String): Unit
+
+  /**
+   * Whether the text may be edited. A read-only field is still selectable,
+   * which is how a "disabled but inspectable" input behaves on every OS.
+   */
+  def isEditable: Boolean
+  def setEditable(editable: Boolean): Unit
+
+  /**
+   * Register a listener fired whenever the text changes, carrying both the
+   * previous and the new value. Returns a de-registration token.
+   */
+  def onTextChanged(listener: ValueChangeEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offTextChanged(sub: Subscription): Unit
+}
+
+/**
+ * The state of a check box.
+ *
+ * Every UI toolkit that has a check box also has a third, undecided state
+ * (`NSControlStateValueMixed` on macOS, `BSTriState` on Windows,
+ * `GTK_STATE_INDETERMINATE` on Linux), so tri-state is part of the common API
+ * rather than a per-OS extra.
+ */
+enum CheckState(val jniValue: Int):
+  /** Unticked. */
+  case Off extends CheckState(0)
+  /** Ticked. */
+  case On extends CheckState(1)
+  /**
+   * Ticked but shown greyed out — the conventional way to say "some, but not
+   * all" for a parent of a group. Only meaningful on controls that support it.
+   */
+  case Mixed extends CheckState(2)
+
+  /** Whether this state represents a ticked box (on or mixed). */
+  def isTicked: Boolean = this != Off
+
+object CheckState:
+  /** Decode a JNI integer back into a [[CheckState]]; unknown codes -> [[Off]]. */
+  def fromJni(code: Int): CheckState = code match
+    case 1 => On
+    case 2 => Mixed
+    case _ => Off
+
+/**
+ * A check box — `NSButton` in switch/checkbox mode on macOS, `BS_AUTOCHECKBOX`
+ * on Windows, `GtkCheckButton` on Linux.
+ *
+ * Unlike [[ActionComponent]] a check box reports a *state* rather than a
+ * one-off activation, so the event carries the new state and the state that
+ * preceded it.
+ */
+trait UiCheckBox extends UiComponent {
+  /** The current state of the box. */
+  def state: CheckState
+  def state_=(s: CheckState): Unit
+
+  /** Convenience for the common "is it ticked?" question. */
+  def isChecked: Boolean = state != CheckState.Off
+
+  /**
+   * Whether this control can represent [[CheckState.Mixed]]. Set by the
+   * implementation from what the underlying toolkit actually supports, so
+   * callers can find out before relying on it.
+   */
+  def supportsMixedState: Boolean
+
+  /**
+   * Register a listener fired whenever the box is toggled, carrying both the
+   * state that preceded the change and the new one. Returns a
+   * de-registration token.
+   */
+  def onStateChanged(listener: ToggleEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offStateChanged(sub: Subscription): Unit
+}

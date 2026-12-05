@@ -56,9 +56,33 @@ typedef struct {
   jobject callback;   // JNI global ref
 } OsuiCloseReg;
 
+typedef struct {
+  jlong   handle;     // native widget handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiTextReg;
+
+static OsuiTextReg *g_texts = NULL;   // text-change callbacks, per text field
+static int g_textCount = 0;
+static int g_textCap   = 0;
+
+// Text field handle -> its observer, so programmatic edits can update the
+// remembered value and so the observer can be found when a field is removed.
+static NSMutableDictionary *g_textTargets = NULL;
+
 static OsuiCloseReg *g_closes = NULL;   // close callbacks, per window
 static int g_closeCount = 0;
 static int g_closeCap   = 0;
+
+typedef struct {
+  jlong   handle;     // native widget handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiToggleReg;
+
+static OsuiToggleReg *g_toggles = NULL;   // toggle callbacks, per check box
+static int g_toggleCount = 0;
+static int g_toggleCap   = 0;
 
 static volatile int g_loopRunning = 0;   // 1 while the event pump is live
 static volatile int g_loopEntered = 0;   // 1 once the pump has started
@@ -831,4 +855,714 @@ JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nLabelGetMaxLines(JNIEnv *env, 
   // AppKit reports NSNotFound for "unlimited"; normalise that to 0.
   if (n == (NSInteger)NSNotFound || n < 0) n = 0;
   return (jint)n;
+}
+
+// ---------------------------------------------------------------------------
+// Text field (single-line editable input)
+//
+// An editable NSTextField. Text-change events arrive by observing
+// NSControlTextDidChangeNotification for this specific control - which is what
+// AppKit posts while the user types - so the Scala callback can be given both
+// the old and the new value.
+// ---------------------------------------------------------------------------
+
+static void osui_fire_text_change(jlong handle, NSString *oldValue, NSString *newValue);
+
+// Notification observer for one text field.
+//
+// `lastValue` remembers what the field held when the last change was reported:
+// AppKit only tells us the new text, so the previous value has to be kept here
+// in order to fill both fields of ValueChangeEvent.
+//
+// Lifetime: created with alloc/init and deliberately never released (this
+// module is compiled without ARC, matching OsuiButtonTarget and
+// OsuiWindowDelegate). It therefore outlives the field it observes.
+@interface OsuiTextTarget : NSObject
+{
+  jlong handle;
+}
+
+-(instancetype)initWithHandle:(jlong)h value:(NSString *)v;
+-(void)controlTextDidChange:(NSNotification *)note;
+
+// Keeps the remembered value in step with the control after a programmatic
+// write, which must NOT be reported as a user edit.
+@property(nonatomic, copy) NSString *lastValue;
+@end
+
+@implementation OsuiTextTarget
+
+-(instancetype)initWithHandle:(jlong)h value:(NSString *)v {
+  if (self = [super init]) {
+    self->handle = h;
+    self.lastValue = v;   // `copy` property: retained for the field's lifetime
+  }
+  return self;
+}
+
+// AppKit calls this while the user types into the observed field.
+-(void)controlTextDidChange:(NSNotification *)note {
+  NSTextField *field = (NSTextField *)note.object;
+  if (!field) return;
+  NSString *current = [field stringValue];
+  NSString *previous = self.lastValue ? self.lastValue : @"";
+  self.lastValue = current;
+  osui_fire_text_change(self->handle, previous, current);
+}
+
+@end
+
+// Dispatch a text change to the Scala callback registered for `handle`.
+static void osui_fire_text_change(jlong handle, NSString *oldValue, NSString *newValue) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_textCount; i++) {
+    if (g_texts[i].handle == handle) { cb = g_texts[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  static jmethodID textChangeMethod = NULL;
+  if (textChangeMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/TextChangeCallback");
+    if (decl) {
+      textChangeMethod = (*je)->GetMethodID(je, decl, "onTextChanged",
+          "(Ljava/lang/String;Ljava/lang/String;)V");
+    }
+  }
+
+  if (textChangeMethod != NULL) {
+    jstring jOld = (*je)->NewStringUTF(je, [oldValue UTF8String]);
+    jstring jNew = (*je)->NewStringUTF(je, [newValue UTF8String]);
+    (*je)->CallVoidMethod(je, cb, textChangeMethod, jOld, jNew);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+    if (jOld) (*je)->DeleteLocalRef(je, jOld);
+    if (jNew) (*je)->DeleteLocalRef(je, jNew);
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Text field JNI functions
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextFieldCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring text, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSString *nsText = osui_nsstring(env, text, "");
+  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  __block NSTextField *field = nil;
+  __block OsuiTextTarget *target = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      field = [[NSTextField alloc] initWithFrame:frame];
+      [field setStringValue:nsText];
+
+      // Editable single-line input: this is what distinguishes a text field
+      // from a label, so it gets a border and a background.
+      [field setEditable:YES];
+      [field setSelectable:YES];
+      [field setBordered:YES];
+      [field setBezeled:YES];
+      [field setBezelStyle:NSTextFieldRoundedBezel];
+      [field setDrawsBackground:YES];
+      [field setMaximumNumberOfLines:1];
+      [field setLineBreakMode:NSLineBreakByClipping];
+
+      // Observe typing in this control so Scala sees the text change. The
+      // observer is created here and intentionally kept (see OsuiTextTarget).
+      target = [[OsuiTextTarget alloc]
+          initWithHandle:(jlong)(intptr_t)field value:nsText];
+      [[NSNotificationCenter defaultCenter]
+          addObserver:target
+             selector:@selector(controlTextDidChange:)
+                 name:NSControlTextDidChangeNotification
+               object:field];
+      if (!g_textTargets) g_textTargets = [[NSMutableDictionary alloc] init];
+      g_textTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)field]] = target;
+
+      osui_attach_view(parentWindow, field);
+    }
+  });
+  return (jlong)(intptr_t)field;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetText(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  NSString *nsText = osui_nsstring(env, text, "");
+  osui_on_main(^{
+    [field setStringValue:nsText];
+    // A programmatic write is not a user edit, but the remembered value still
+    // has to follow the control or the next edit would report a stale "old".
+    OsuiTextTarget *t = g_textTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)field]];
+    if ([t isKindOfClass:[OsuiTextTarget class]]) {
+      [(OsuiTextTarget *)t setLastValue:nsText];
+    }
+  });
+}
+
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nTextFieldGetText(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  __block NSString *t = @"";
+  if (field) {
+    osui_on_main(^{ t = [field stringValue]; });
+  }
+  if (!t) t = @"";
+  return (*env)->NewStringUTF(env, [t UTF8String]);
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  osui_on_main(^{
+    [field setEnabled:(BOOL)enabled];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEnabled(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return JNI_FALSE;
+  __block BOOL e = YES;
+  osui_on_main(^{ e = [field isEnabled]; });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  osui_on_main(^{
+    [field setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsVisible(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [field isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  osui_on_main(^{
+    [field setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (field) {
+    osui_on_main(^{ frame = [field frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetPlaceholder(JNIEnv *env, jobject thiz,
+    jlong handle, jstring placeholder) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  NSString *nsText = osui_nsstring(env, placeholder, "");
+  osui_on_main(^{
+    [field setPlaceholderString:nsText];
+  });
+}
+
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nTextFieldGetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  __block NSString *t = @"";
+  if (field) {
+    osui_on_main(^{ t = [field placeholderString]; });
+  }
+  if (!t) t = @"";
+  return (*env)->NewStringUTF(env, [t UTF8String]);
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetEditable(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean editable) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return;
+  osui_on_main(^{
+    [field setEditable:(BOOL)editable];
+    [field setSelectable:(BOOL)editable];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEditable(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSTextField *field = (NSTextField *)(intptr_t)handle;
+  if (!field) return JNI_FALSE;
+  __block BOOL e = NO;
+  osui_on_main(^{ e = [field isEditable]; });
+  return (jboolean)e;
+}
+
+// ---------------------------------------------------------------------------
+// Text field: Scala text-change callback registration
+// ---------------------------------------------------------------------------
+// At most one registration per native handle; a NULL callback removes it.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetTextChangeCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_textCount; i++) {
+    if (g_texts[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_texts[slot].callback) (*env)->DeleteGlobalRef(env, g_texts[slot].callback);
+      if (g_texts[slot].cls)      (*env)->DeleteGlobalRef(env, g_texts[slot].cls);
+      if (slot != g_textCount - 1) g_texts[slot] = g_texts[g_textCount - 1];
+      memset(&g_texts[g_textCount - 1], 0, sizeof(OsuiTextReg));
+      g_textCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_textCount == g_textCap) {
+        int newCap = g_textCap ? g_textCap * 2 : 16;
+        OsuiTextReg *grown = (OsuiTextReg *)realloc(g_texts,
+            (size_t)newCap * sizeof(OsuiTextReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_texts   = grown;
+        g_textCap = newCap;
+      }
+      slot = g_textCount++;
+      memset(&g_texts[slot], 0, sizeof(OsuiTextReg));
+    }
+    if (g_texts[slot].callback) (*env)->DeleteGlobalRef(env, g_texts[slot].callback);
+    if (g_texts[slot].cls)      (*env)->DeleteGlobalRef(env, g_texts[slot].cls);
+    g_texts[slot].handle   = handle;
+    g_texts[slot].callback = (*env)->NewGlobalRef(env, callback);
+    g_texts[slot].cls = (jclass)(*env)->NewGlobalRef(env,
+        (*env)->GetObjectClass(env, callback));
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
+// Test helper: replace the field's contents and report it as a user edit.
+//
+// Typing into a field requires a live event loop and a keyboard focus, which
+// the synchronous JNI tests do not have. This drives the same Scala callback
+// the real typing path reaches, with the same old/new values, so the
+// registration and dispatch logic is genuinely exercised.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextFieldEdit(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSString *nsText = osui_nsstring(env, text, "");
+  NSView *view = (NSView *)(intptr_t)handle;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSTextField *field = (NSTextField *)view;
+      if (!field) return;
+      OsuiTextTarget *target = g_textTargets[[NSNumber numberWithLongLong:handle]];
+      NSString *previous = target ? (target.lastValue ?: @"") : @"";
+      [field setStringValue:nsText];
+      if (target) target.lastValue = nsText;
+      osui_fire_text_change((jlong)(intptr_t)field, previous, nsText);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Check box state mapping
+// ---------------------------------------------------------------------------
+
+// osui.common.CheckState jniValue -> NSControlStateValue
+static NSInteger osui_ns_check_state(jint state) {
+  switch (state) {
+    case 1: return NSControlStateValueOn;
+    case 2: return NSControlStateValueMixed;
+    default: return NSControlStateValueOff;
+  }
+}
+
+// NSControlStateValue -> osui.common.CheckState jniValue
+static jint osui_jni_check_state(NSInteger state) {
+  switch (state) {
+    case NSControlStateValueOn: return 1;
+    case NSControlStateValueMixed: return 2;
+    default: return 0;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Check box
+//
+// An NSButton in switch mode, which renders as a check box and reports
+// NSControlStateValueOn / Off / Mixed.
+//
+// AppKit reports only the *new* state when the user toggles, so the previous
+// one is remembered on the target - the same approach the text field uses for
+// its old value.
+//
+// Lifetime: created with alloc/init and deliberately never released (this
+// module is compiled without ARC, matching OsuiButtonTarget and
+// OsuiTextTarget), so it outlives the control it observes.
+// ---------------------------------------------------------------------------
+
+static void osui_fire_toggle(jlong handle, jint oldState, jint newState);
+
+@interface OsuiCheckTarget : NSObject
+{
+  jlong handle;
+}
+
+-(instancetype)initWithHandle:(jlong)h state:(NSInteger)s;
+-(void)fire:(id)sender;
+
+// The state the control held before the last reported change. Kept as a
+// property so a programmatic write can update it without firing an event.
+@property(nonatomic) NSInteger lastState;
+@end
+
+@implementation OsuiCheckTarget
+
+-(instancetype)initWithHandle:(jlong)h state:(NSInteger)s {
+  if (self = [super init]) {
+    self->handle = h;
+    self.lastState = s;
+  }
+  return self;
+}
+
+// AppKit calls this when the user toggles the box.
+-(void)fire:(id)sender {
+  (void)sender;
+  NSButton *box = (NSButton *)(intptr_t)self->handle;
+  if (!box) return;
+  NSInteger current = [box state];
+  NSInteger previous = self.lastState;
+  self.lastState = current;
+  osui_fire_toggle(
+      self->handle,
+      osui_jni_check_state(previous),
+      osui_jni_check_state(current));
+}
+
+@end
+
+// Dispatch a toggle to the Scala callback registered for `handle`.
+static void osui_fire_toggle(jlong handle, jint oldState, jint newState) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_toggleCount; i++) {
+    if (g_toggles[i].handle == handle) { cb = g_toggles[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  static jmethodID toggleMethod = NULL;
+  if (toggleMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/ToggleCallback");
+    if (decl) {
+      toggleMethod = (*je)->GetMethodID(je, decl, "onStateChanged", "(II)V");
+    }
+  }
+
+  if (toggleMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, toggleMethod, (jint)oldState, (jint)newState);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Check box JNI functions
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCheckBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring title, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSString *nsTitle = osui_nsstring(env, title, "Check box");
+  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  __block NSButton *box = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      box = [[NSButton alloc] initWithFrame:frame];
+      [box setTitle:nsTitle];
+      // Switch mode is what makes an NSButton render as a check box.
+      [box setButtonType:NSButtonTypeSwitch];
+      [box setBezelStyle:NSBezelStyleSmallSquare];
+      [box setAllowsMixedState:YES];
+      [box setState:NSControlStateValueOff];
+
+      OsuiCheckTarget *target = [[OsuiCheckTarget alloc]
+          initWithHandle:(jlong)(intptr_t)box state:NSControlStateValueOff];
+      [box setTarget:target];
+      [box setAction:@selector(fire:)];
+
+      osui_attach_view(parentWindow, box);
+    }
+  });
+  return (jlong)(intptr_t)box;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
+  osui_on_main(^{
+    [box setTitle:nsTitle];
+  });
+}
+
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nCheckBoxGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  __block NSString *t = @"";
+  if (box) {
+    osui_on_main(^{ t = [box title]; });
+  }
+  if (!t) t = @"";
+  return (*env)->NewStringUTF(env, [t UTF8String]);
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetState(JNIEnv *env, jobject thiz,
+    jlong handle, jint state) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setState:osui_ns_check_state(state)];
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nCheckBoxGetState(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  __block NSInteger st = NSControlStateValueOff;
+  if (box) {
+    osui_on_main(^{ st = [box state]; });
+  }
+  return (jint)osui_jni_check_state(st);
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxSupportsMixedState(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return JNI_FALSE;
+  __block BOOL mixed = NO;
+  osui_on_main(^{ mixed = [box allowsMixedState]; });
+  return (jboolean)mixed;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setEnabled:(BOOL)enabled];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxIsEnabled(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return JNI_FALSE;
+  __block BOOL e = YES;
+  osui_on_main(^{ e = [box isEnabled]; });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxIsVisible(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [box isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (box) {
+    osui_on_main(^{ frame = [box frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+// ---------------------------------------------------------------------------
+// Check box: Scala toggle callback registration
+// ---------------------------------------------------------------------------
+// At most one registration per native handle; a NULL callback removes it.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_toggleCount; i++) {
+    if (g_toggles[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_toggles[slot].callback) (*env)->DeleteGlobalRef(env, g_toggles[slot].callback);
+      if (g_toggles[slot].cls)      (*env)->DeleteGlobalRef(env, g_toggles[slot].cls);
+      if (slot != g_toggleCount - 1) g_toggles[slot] = g_toggles[g_toggleCount - 1];
+      memset(&g_toggles[g_toggleCount - 1], 0, sizeof(OsuiToggleReg));
+      g_toggleCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_toggleCount == g_toggleCap) {
+        int newCap = g_toggleCap ? g_toggleCap * 2 : 16;
+        OsuiToggleReg *grown = (OsuiToggleReg *)realloc(g_toggles,
+            (size_t)newCap * sizeof(OsuiToggleReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_toggles   = grown;
+        g_toggleCap = newCap;
+      }
+      slot = g_toggleCount++;
+      memset(&g_toggles[slot], 0, sizeof(OsuiToggleReg));
+    }
+    if (g_toggles[slot].callback) (*env)->DeleteGlobalRef(env, g_toggles[slot].callback);
+    if (g_toggles[slot].cls)      (*env)->DeleteGlobalRef(env, g_toggles[slot].cls);
+    g_toggles[slot].handle   = handle;
+    g_toggles[slot].callback = (*env)->NewGlobalRef(env, callback);
+    g_toggles[slot].cls = (jclass)(*env)->NewGlobalRef(env,
+        (*env)->GetObjectClass(env, callback));
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
+// Test helper: toggle a check box as if the user clicked it.
+//
+// A real click needs an event loop and keyboard/mouse focus, which the
+// synchronous JNI tests do not have. This flips the state and routes it
+// through the same Scala callback the real toggle reaches, so the
+// registration and dispatch logic is genuinely exercised.
+//
+// The check box's action target keeps its own `lastState`, so it is looked up
+// and updated here too - otherwise the next real click would report a stale
+// "previous" state.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateToggle(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSButton *box = (NSButton *)(intptr_t)handle;
+  if (!box) return;
+
+  __block jint previous = 0;
+  __block jint current = 0;
+  osui_on_main(^{
+    @autoreleasepool {
+      OsuiCheckTarget *target = (OsuiCheckTarget *)[box target];
+      NSInteger before = [box state];
+      // Off -> On, and anything else -> Off. Mixed toggles to On, which is what
+      // AppKit itself does when the user clicks a mixed box.
+      NSInteger next = (before == NSControlStateValueOn)
+                        ? NSControlStateValueOff
+                        : NSControlStateValueOn;
+      [box setState:next];
+      // Keep the remembered state in step with the control.
+      if ([target isKindOfClass:[OsuiCheckTarget class]]) {
+        target.lastState = next;
+      }
+      previous = osui_jni_check_state(before);
+      current  = osui_jni_check_state(next);
+    }
+  });
+
+  osui_fire_toggle(handle, previous, current);
 }

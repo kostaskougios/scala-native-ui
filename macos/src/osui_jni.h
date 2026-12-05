@@ -52,6 +52,35 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonSetBounds(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nButtonGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- check box ---- */
+/* `state` is an osui.common.CheckState jniValue: 0=off, 1=on, 2=mixed. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCheckBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring title, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nCheckBoxGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetState(JNIEnv *env, jobject thiz,
+    jlong handle, jint state);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nCheckBoxGetState(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Whether this control's toolkit can represent a mixed (tri-state) value. */
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxSupportsMixedState(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxIsEnabled(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCheckBoxIsVisible(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 /* ---- label (static text) ---- */
 /* `alignment` is an osui.common.Alignment jniValue: 0=start, 1=center, 2=end. */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nLabelCreate(JNIEnv *env, jobject thiz,
@@ -83,13 +112,61 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nLabelSetMaxLines(JNIEnv *env, 
 JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nLabelGetMaxLines(JNIEnv *env, jobject thiz,
     jlong handle);
 
+/* ---- text field (single-line editable input) ---- */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextFieldCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring text, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetText(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nTextFieldGetText(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEnabled(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsVisible(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Greyed-out hint shown while the field is empty. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetPlaceholder(JNIEnv *env, jobject thiz,
+    jlong handle, jstring placeholder);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nTextFieldGetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Whether the field accepts typing (false for a read-only display field). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetEditable(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean editable);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEditable(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Replaces the field's contents and reports it as a user edit (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextFieldEdit(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+
 /* ---- events ---- */
 /* Associate `callback` (an osui/macos/ActionCallback) with the native handle. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSetActionCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback);
 
+/* Associate `callback` (an osui/macos/TextChangeCallback) with the native
+ * handle so text edits route back to Scala. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetTextChangeCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Associate `callback` (an osui/macos/ToggleCallback) with the native handle.
+ * NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCheckBoxSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
 /* ---- test helpers ---- */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateClick(JNIEnv *env, jobject thiz,
+    jlong handle);
+
+/* Toggle a check box as if the user clicked it (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateToggle(JNIEnv *env, jobject thiz,
     jlong handle);
 
 #ifdef __cplusplus

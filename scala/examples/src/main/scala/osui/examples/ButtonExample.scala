@@ -1,7 +1,9 @@
 package osui.examples
 
 import osui.common.Rectangle
-import osui.ui.{Button, Ui, Window}
+import osui.ui.Button
+import osui.ui.Ui
+import osui.ui.Window
 
 /**
  * Button example — a window with two push buttons demonstrating creation,

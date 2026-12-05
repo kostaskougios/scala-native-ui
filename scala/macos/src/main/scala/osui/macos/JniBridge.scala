@@ -49,6 +49,30 @@ class JniBridge {
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nButtonGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- check box ----
+  // `state` is an osui.common.CheckState jniValue: 0=off, 1=on, 2=mixed.
+  @native def nCheckBoxCreate(
+      parent: Long,
+      title: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int
+  ): Long
+  @native def nCheckBoxSetTitle(handle: Long, title: String): Unit
+  @native def nCheckBoxGetTitle(handle: Long): String
+  @native def nCheckBoxSetState(handle: Long, state: Int): Unit
+  @native def nCheckBoxGetState(handle: Long): Int
+  /** Whether this control's toolkit supports the mixed (tri-state) value. */
+  @native def nCheckBoxSupportsMixedState(handle: Long): Boolean
+  @native def nCheckBoxSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nCheckBoxIsEnabled(handle: Long): Boolean
+  @native def nCheckBoxSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nCheckBoxIsVisible(handle: Long): Boolean
+  @native def nCheckBoxSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nCheckBoxGetBounds(handle: Long, out: Array[Int]): Unit
+
   // ---- label (static text) ----
   // `alignment` is an osui.common.Alignment jniValue: 0=start, 1=center, 2=end.
   @native def nLabelCreate(
@@ -75,6 +99,31 @@ class JniBridge {
   @native def nLabelSetMaxLines(handle: Long, maxLines: Int): Unit
   @native def nLabelGetMaxLines(handle: Long): Int
 
+  // ---- text field (single-line editable input) ----
+  @native def nTextFieldCreate(
+      parent: Long,
+      text: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int
+  ): Long
+  @native def nTextFieldSetText(handle: Long, text: String): Unit
+  @native def nTextFieldGetText(handle: Long): String
+  @native def nTextFieldSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nTextFieldIsEnabled(handle: Long): Boolean
+  @native def nTextFieldSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nTextFieldIsVisible(handle: Long): Boolean
+  @native def nTextFieldSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nTextFieldGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Greyed-out hint shown while the field is empty. */
+  @native def nTextFieldSetPlaceholder(handle: Long, placeholder: String): Unit
+  @native def nTextFieldGetPlaceholder(handle: Long): String
+  /** Whether the text may be edited (false for a read-only display field). */
+  @native def nTextFieldSetEditable(handle: Long, editable: Boolean): Unit
+  @native def nTextFieldIsEditable(handle: Long): Boolean
+
   // ---- event wiring ----
   /**
    * Associate a Scala callback object with a native handle so events route
@@ -87,6 +136,30 @@ class JniBridge {
 
   /** Fire a click on the main queue as if the user clicked (for tests). */
   @native def nSimulateClick(handle: Long): Unit
+
+  /**
+   * Associate a text-change callback with a native handle. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nTextFieldSetTextChangeCallback(handle: Long, callback: TextChangeCallback): Unit
+
+  /**
+   * Replace a text field's contents and report it as a user edit, with the
+   * same old/new values the real typing path produces. For tests.
+   */
+  @native def nSimulateTextFieldEdit(handle: Long, text: String): Unit
+
+  /**
+   * Associate a toggle callback with a native handle. Passing `null` removes a
+   * previous registration.
+   */
+  @native def nCheckBoxSetStateChangedCallback(handle: Long, callback: ToggleCallback): Unit
+
+  /**
+   * Toggle a check box as if the user clicked it, routing the change through
+   * the same callback path. For tests.
+   */
+  @native def nSimulateToggle(handle: Long): Unit
 }
 
 /** The Scala-side callback contract the native code invokes on the main thread. */
@@ -98,4 +171,20 @@ trait ActionCallback {
 /** Scala-side contract invoked when the user closes a window. */
 trait WindowCloseCallback {
   def onClose(): Unit
+}
+
+/**
+ * Scala-side contract invoked when the text of a text field changes. The
+ * native layer supplies both values because AppKit reports only the new text.
+ */
+trait TextChangeCallback {
+  def onTextChanged(oldValue: String, newValue: String): Unit
+}
+
+/**
+ * Scala-side contract invoked when a check box is toggled. Both states are
+ * passed because AppKit reports only the state the control now holds.
+ */
+trait ToggleCallback {
+  def onStateChanged(oldState: Int, newState: Int): Unit
 }

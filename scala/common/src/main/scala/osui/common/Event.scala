@@ -28,3 +28,15 @@ trait EventListener {
 
 /** A token returned by `addXxxListener` allowing de-registration. */
 final case class Subscription(handle: Long)
+/**
+ * Fired when a check box (or similar toggle) changes state.
+ *
+ * Carries both states because a listener usually needs to know what changed
+ * in order to decide what else to do, and re-reading the control would race a
+ * second concurrent change.
+ */
+final case class ToggleEvent(
+     componentId: Long,
+     oldState: CheckState,
+     newState: CheckState
+ ) extends Event

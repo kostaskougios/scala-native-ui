@@ -49,6 +49,22 @@ object Ui {
     nativeBridge.nSimulateClick(button.nativeHandle)
 
   /**
+   * Replace a text field's contents on the native UI thread and report it as a
+   * user edit, so the text-change path can be exercised without a keyboard and
+   * a live event loop. Intended for tests and examples.
+   */
+  def simulateTextFieldEdit(field: TextField, value: String): Unit =
+    nativeBridge.nSimulateTextFieldEdit(field.nativeHandle, value)
+
+  /**
+   * Toggle a check box on the native UI thread and report it as a user click,
+   * so the toggle path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateToggle(box: CheckBox): Unit =
+    nativeBridge.nSimulateToggle(box.nativeHandle)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

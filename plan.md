@@ -10,6 +10,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - **Button** — DONE (native + common traits + macOS impl + 9 tests + example).
 - **Label / static text** — DONE (native `NSTextField` label style + `UiLabel`
   trait + macOS impl + 11 tests + example).
+- **Text field** — DONE (native editable `NSTextField` + `UiTextField` trait +
+  macOS impl + 16 tests + example).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -18,7 +20,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Text field** (single-line input), then **Check box**.
+- Next up: **Check box** (tri-state + toggle event), then **Text area**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -55,7 +57,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
 - [x] **Button** — text, enable/disable, visibility, bounds, click event
 - [x] Label / static text (incl. multi-line, alignment)
-- [ ] Text field (single-line input) + text-change event
+- [x] Text field (single-line input) + text-change event
 - [ ] Text area / multi-line edit + scrolling
 - [ ] Password field
 - [ ] Check box — tri-state + toggle event
