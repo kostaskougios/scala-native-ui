@@ -165,6 +165,30 @@ class JniBridge:
   @native def nTextFieldSetEditable(handle: Long, editable: Boolean): Unit
   @native def nTextFieldIsEditable(handle: Long): Boolean
 
+  // ---- text area (multi-line editable input) ----
+  // The handle is the NSTextView; the enclosing NSScrollView (the widget the
+  // user actually sees) is tracked natively alongside it.
+  @native def nTextAreaCreate(
+      parent: Long,
+      text: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int
+  ): Long
+  @native def nTextAreaSetText(handle: Long, text: String): Unit
+  @native def nTextAreaGetText(handle: Long): String
+  @native def nTextAreaSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nTextAreaIsEnabled(handle: Long): Boolean
+  @native def nTextAreaSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nTextAreaIsVisible(handle: Long): Boolean
+  @native def nTextAreaSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nTextAreaGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Whether the text may be edited (false for a read-only display area). */
+  @native def nTextAreaSetEditable(handle: Long, editable: Boolean): Unit
+  @native def nTextAreaIsEditable(handle: Long): Boolean
+
   // ---- event wiring ----
   /**
    * Associate a Scala callback object with a native handle so events route
@@ -189,6 +213,20 @@ class JniBridge:
    * same old/new values the real typing path produces. For tests.
    */
   @native def nSimulateTextFieldEdit(handle: Long, text: String): Unit
+
+  /**
+   * Associate a text-change callback with a text area's native handle. This
+   * shares the text field's callback contract: an area reports the same
+   * `ValueChangeEvent`, so both route through the same dispatch. Passing
+   * `null` removes a previous registration.
+   */
+  @native def nTextAreaSetTextChangeCallback(handle: Long, callback: TextChangeCallback): Unit
+
+  /**
+   * Replace a text area's contents and report it as a user edit, with the
+   * same old/new values the real typing path produces. For tests.
+   */
+  @native def nSimulateTextAreaEdit(handle: Long, text: String): Unit
 
   /**
    * Associate a toggle callback with a native handle. Passing `null` removes a

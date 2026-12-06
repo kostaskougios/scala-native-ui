@@ -186,6 +186,37 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEditable(JNIEnv
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextFieldEdit(JNIEnv *env, jobject thiz,
     jlong handle, jstring text);
 
+/* ---- text area (multi-line editable input) ---- */
+/* The handle is the NSTextView; the enclosing NSScrollView is tracked
+ * natively alongside it and receives geometry/visibility changes. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextAreaCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring text, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetText(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nTextAreaGetText(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Whether the text may be edited (false for a read-only display area). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetEditable(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean editable);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsEditable(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Replaces the area's contents and reports it as a user edit (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaEdit(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+
 /* ---- events ---- */
 /* Associate `callback` (an osui/macos/ActionCallback) with the native handle. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSetActionCallback(JNIEnv *env, jobject thiz,
@@ -194,6 +225,12 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSetActionCallback(JNIEnv *env,
 /* Associate `callback` (an osui/macos/TextChangeCallback) with the native
  * handle so text edits route back to Scala. NULL removes it. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetTextChangeCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Associate `callback` (an osui/macos/TextChangeCallback) with a text area's
+ * native handle. Shares the text field's registration table and dispatch.
+ * NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetTextChangeCallback(JNIEnv *env,
     jobject thiz, jlong handle, jobject callback);
 
 /* Associate `callback` (an osui/macos/ToggleCallback) with the native handle.

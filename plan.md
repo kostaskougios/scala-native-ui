@@ -17,6 +17,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   17 tests in `WindowSpec`).
 - **Check box** — DONE (native tri-state `NSButton` switch + `UiCheckBox`
   trait + macOS impl + 17 tests + example).
+- **Text area / multi-line edit** — DONE (native `NSTextView` inside an
+  `NSScrollView` + `UiTextArea` trait + macOS impl + 14 tests + example).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -25,7 +27,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Text area / multi-line edit**, then **Radio button + group**.
+- Next up: **Radio button + group**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -63,7 +65,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] **Button** — text, enable/disable, visibility, bounds, click event
 - [x] Label / static text (incl. multi-line, alignment)
 - [x] Text field (single-line input) + text-change event
-- [ ] Text area / multi-line edit + scrolling
+- [x] Text area / multi-line edit + scrolling
 - [ ] Password field
 - [x] Check box — tri-state + toggle event
 - [ ] Radio button + radio button group
@@ -108,7 +110,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field + check box)
+- [x] Value/text change notifications (text field, check box + text area)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -177,3 +179,21 @@ sees `0` for unlimited.
 `osui.common.Alignment` carries a stable `jniValue` (0=start, 1=center,
 2=end) decoded with `Alignment.fromJni`, so OS modules map one integer instead
 of each exposing its own native enum.
+
+### Text area event hook
+`NSTextView` is **not** an `NSControl`, so it does not post
+`NSControlTextDidChangeNotification`. Its edits are observed through the
+`NSTextViewDelegate` `textDidChange:` hook instead, which AppKit fires only
+while the user types or pastes — a programmatic `setString:` does **not** fire
+it (verified against the SDK and a standalone probe), so programmatic writes
+stay silent with no extra guarding, matching the text field contract. The area
+shares the text field's callback registration table and `TextChangeCallback`
+contract: it reports the same `ValueChangeEvent`. Geometry/visibility live on
+the enclosing `NSScrollView` (the widget on screen); the native handle is the
+text view.
+
+### Emoji over JNI (known limitation)
+Native→Java strings go through `NewStringUTF`, i.e. *modified* UTF-8:
+supplementary-plane characters (emoji above U+FFFF, e.g. 🎉) do not survive the
+round-trip and come back empty. Specs therefore stick to BMP characters (as
+`TextFieldSpec` does) until the conversion is upgraded to UTF-16 (`NewString`).

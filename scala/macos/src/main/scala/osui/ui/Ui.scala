@@ -57,6 +57,14 @@ object Ui:
     nativeBridge.nSimulateTextFieldEdit(field.nativeHandle, value)
 
   /**
+   * Replace a text area's contents on the native UI thread and report it as a
+   * user edit, so the text-change path can be exercised without a keyboard and
+   * a live event loop. Intended for tests and examples.
+   */
+  def simulateTextAreaEdit(area: TextArea, value: String): Unit =
+    nativeBridge.nSimulateTextAreaEdit(area.nativeHandle, value)
+
+  /**
    * Toggle a check box on the native UI thread and report it as a user click,
    * so the toggle path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.
