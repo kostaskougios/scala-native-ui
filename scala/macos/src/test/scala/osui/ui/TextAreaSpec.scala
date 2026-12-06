@@ -162,6 +162,25 @@ class TextAreaSpec extends AnyFlatSpec with Matchers:
       seenOld shouldBe "first"
       seenNew shouldBe "second"
 
+  it should "fire a text-change event through the real editing path" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Real Path Test", 400, 300)
+      val area = TextArea.create("hello", win)
+
+      val pairs = scala.collection.mutable.ArrayBuffer.empty[(String, String)]
+      area.onTextChanged(e => pairs += ((e.oldValue, e.newValue)))
+
+      // Drive AppKit's real editing entry point (insertText:) rather than the
+      // simulated replace path, so the NSTextViewDelegate hook — which no other
+      // test exercises — is genuinely run end to end. (The use-after-free that
+      // crashed the example is *not* reliably reproducible from here: a freed
+      // block that happens not to be reused reads back the stale value, so this
+      // guards the real path's behaviour rather than the UAF itself.)
+      Ui.simulateTextAreaType(area, "X")
+
+      pairs.toList shouldBe List(("hello", "helloX"))
+
   it should "chain old values across successive edits" in:
     startApp()
     onUi:

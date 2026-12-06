@@ -1276,10 +1276,16 @@ static void osui_fire_text_change(jlong handle, NSString *oldValue, NSString *ne
 -(void)controlTextDidChange:(NSNotification *)note {
   NSTextField *field = (NSTextField *)note.object;
   if (!field) return;
-  NSString *current = [field stringValue];
-  NSString *previous = self.lastValue ? self.lastValue : @"";
-  self.lastValue = current;
-  osui_fire_text_change(self->handle, previous, current);
+  @autoreleasepool {
+    NSString *current = [field stringValue];
+    // The `lastValue` setter below releases the value it replaces, so `previous`
+    // must not be a bare pointer to the ivar: keep a reference that survives for
+    // the duration of the fire. Otherwise `previous` dangles and
+    // osui_fire_text_change would message freed memory (a use-after-free).
+    NSString *previous = self.lastValue ? [[self.lastValue copy] autorelease] : @"";
+    self.lastValue = current;
+    osui_fire_text_change(self->handle, previous, current);
+  }
 }
 
 @end
@@ -1640,10 +1646,17 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextFieldEdit(JNIEnv *
 -(void)textDidChange:(NSNotification *)note {
   NSTextView *view = (NSTextView *)note.object;
   if (!view) return;
-  NSString *current = [view string] ?: @"";
-  NSString *previous = self.lastValue ? self.lastValue : @"";
-  self.lastValue = current;
-  osui_fire_text_change(self->handle, previous, current);
+  @autoreleasepool {
+    NSString *current = [view string] ?: @"";
+    // The `lastValue` setter below releases the value it replaces, so `previous`
+    // must not be a bare pointer to the ivar: keep a reference that survives for
+    // the duration of the fire. Otherwise `previous` dangles and
+    // osui_fire_text_change would message freed memory — the crash seen when the
+    // user first types into the area.
+    NSString *previous = self.lastValue ? [[self.lastValue copy] autorelease] : @"";
+    self.lastValue = current;
+    osui_fire_text_change(self->handle, previous, current);
+  }
 }
 
 @end
@@ -1921,6 +1934,36 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaEdit(JNIEnv *e
       [area setString:nsText];
       if (target) target.lastValue = nsText;
       osui_fire_text_change(handle, previous, nsText);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Test helper: insert text through AppKit's real editing entry point.
+//
+// nSimulateTextAreaEdit replaces the contents and fires the Scala callback
+// directly, which BYPASSES the NSTextViewDelegate hook. This instead calls
+// insertText: — the same entry point the keyboard uses — so the real
+// textDidChange: path (and the old/new value handling around it) is genuinely
+// exercised by the test suite for the first time.
+//
+// Note: the use-after-free this was added around is not reliably reproducible
+// from a test — a freed block that happens not to be reused reads back the
+// stale value — so this guards the real path's behaviour, not the UAF itself.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaType(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSString *nsText = osui_nsstring(env, text, "");
+  NSView *view = (NSView *)(intptr_t)handle;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSTextView *area = (NSTextView *)view;
+      if (!area) return;
+      // Append at the end, exactly as typing would.
+      NSRange end = NSMakeRange([[area string] length], 0);
+      [area insertText:nsText replacementRange:end];
     }
   });
 }

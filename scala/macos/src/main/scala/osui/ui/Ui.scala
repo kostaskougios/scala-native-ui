@@ -65,6 +65,15 @@ object Ui:
     nativeBridge.nSimulateTextAreaEdit(area.nativeHandle, value)
 
   /**
+   * Insert text into a text area through AppKit's real editing entry point
+   * (`insertText:`), driving the `NSTextViewDelegate` hook rather than
+   * bypassing it. Intended for tests and examples that must exercise the real
+   * typing path.
+   */
+  def simulateTextAreaType(area: TextArea, value: String): Unit =
+    nativeBridge.nSimulateTextAreaType(area.nativeHandle, value)
+
+  /**
    * Toggle a check box on the native UI thread and report it as a user click,
    * so the toggle path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

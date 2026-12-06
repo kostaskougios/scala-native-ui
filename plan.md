@@ -192,6 +192,29 @@ contract: it reports the same `ValueChangeEvent`. Geometry/visibility live on
 the enclosing `NSScrollView` (the widget on screen); the native handle is the
 text view.
 
+### MRC: never hold a raw pointer to `lastValue` across its setter
+The native module is compiled **without ARC**. The text-change observers'
+`lastValue` is a `(copy)` property whose synthesized setter runs
+`[_lastValue release]; _lastValue = [value copy];`. The hook used to do:
+
+    NSString *previous = self.lastValue;   // raw pointer to the ivar
+    self.lastValue = current;              // setter RELEASES that very object
+    osui_fire_text_change(handle, previous, current);   // ...then messages it
+
+— a use-after-free: `previous` dangled the instant the setter ran and the next
+line messaged freed memory. That was the crash when the user first typed into
+the text area (the text field carried the same latent bug). The fix keeps a
+reference that outlives the setter:
+
+    NSString *previous = self.lastValue ? [[self.lastValue copy] autorelease] : @"";
+
+Rule for this module: any `(copy)`/`retain` property read into a local and then
+reassigned must be retained (or copied + autoreleased) first, because the
+setter releases the old value. Note the UAF is not reliably reproducible from a
+test — a freed block that happens not to be reused reads back the stale value —
+so `TextAreaSpec` exercises the real `insertText:` path for behaviour, not as a
+deterministic UAF guard.
+
 ### Emoji over JNI (known limitation)
 Native→Java strings go through `NewStringUTF`, i.e. *modified* UTF-8:
 supplementary-plane characters (emoji above U+FFFF, e.g. 🎉) do not survive the

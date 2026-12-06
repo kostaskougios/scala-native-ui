@@ -229,6 +229,15 @@ class JniBridge:
   @native def nSimulateTextAreaEdit(handle: Long, text: String): Unit
 
   /**
+   * Insert text into a text area through AppKit's real editing entry point
+   * (`insertText:`), so the `NSTextViewDelegate` hook — and the old/new value
+   * handling around it — is genuinely exercised rather than bypassed. For
+   * tests. (The use-after-free this was added around is not reliably
+   * reproducible from a test; this guards the real path's behaviour.)
+   */
+  @native def nSimulateTextAreaType(handle: Long, text: String): Unit
+
+  /**
    * Associate a toggle callback with a native handle. Passing `null` removes a
    * previous registration.
    */

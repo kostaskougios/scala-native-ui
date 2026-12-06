@@ -216,6 +216,10 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsEditable(JNIEnv 
 /* Replaces the area's contents and reports it as a user edit (test helper). */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaEdit(JNIEnv *env, jobject thiz,
     jlong handle, jstring text);
+/* Inserts text through AppKit's real editing entry point, exercising the
+ * NSTextViewDelegate hook (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaType(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
 
 /* ---- events ---- */
 /* Associate `callback` (an osui/macos/ActionCallback) with the native handle. */
