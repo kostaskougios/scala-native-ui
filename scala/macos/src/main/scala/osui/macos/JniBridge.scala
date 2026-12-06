@@ -12,7 +12,7 @@ package osui.macos
  * The `handle` values are 64-bit native pointers returned by the OS as opaque
  * longs; Scala never dereferences them.
  */
-class JniBridge {
+class JniBridge:
   NativeLoader.ensureLoaded()
 
   // ---- application lifecycle ----
@@ -36,6 +36,47 @@ class JniBridge {
    * or ⌘W). Passing `null` removes a previous registration.
    */
   @native def nWindowSetCloseCallback(handle: Long, callback: WindowCloseCallback): Unit
+
+  /** Writes {x, y, width, height} into the supplied array. */
+  @native def nWindowGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Move and resize the window in one step. */
+  @native def nWindowSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+
+  /** Hide the window without destroying it, so it can be shown again. */
+  @native def nWindowHide(handle: Long): Unit
+  /** Whether the window is currently on screen. */
+  @native def nWindowIsVisible(handle: Long): Boolean
+
+  /** Minimise the window into the Dock. */
+  @native def nWindowMinimize(handle: Long): Unit
+  /** Restore a minimised window. */
+  @native def nWindowDeminiaturize(handle: Long): Unit
+  /** Whether the window is currently minimised. */
+  @native def nWindowIsMinimized(handle: Long): Boolean
+
+  /** Toggle maximised (zoomed) state. */
+  @native def nWindowMaximize(handle: Long): Unit
+  /** Whether the window is currently maximised. */
+  @native def nWindowIsMaximized(handle: Long): Boolean
+
+  /** Bring the window above every other window. */
+  @native def nWindowRaise(handle: Long): Unit
+  /** Send the window below every other window. */
+  @native def nWindowLower(handle: Long): Unit
+
+  /** Activate the application and make this window key. */
+  @native def nWindowActivate(handle: Long): Unit
+  /** Whether this window is the application's key window. */
+  @native def nWindowIsActive(handle: Long): Boolean
+  /** Whether the window may take keyboard focus at all. */
+  @native def nWindowSetFocusable(handle: Long, focusable: Boolean): Unit
+  /** Whether the window may take keyboard focus at all. */
+  @native def nWindowIsFocusable(handle: Long): Boolean
+  /**
+   * Make the view with the given native handle the window's first responder.
+   * `0L` releases first responder.
+   */
+  @native def nWindowSetFirstResponder(handle: Long, view: Long): Unit
 
   // ---- button ----
   @native def nButtonCreate(parent: Long, title: String, x: Int, y: Int, w: Int, h: Int): Long
@@ -160,31 +201,26 @@ class JniBridge {
    * the same callback path. For tests.
    */
   @native def nSimulateToggle(handle: Long): Unit
-}
 
 /** The Scala-side callback contract the native code invokes on the main thread. */
-trait ActionCallback {
+trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
   def onClick(nativeHandle: Long): Unit
-}
 
 /** Scala-side contract invoked when the user closes a window. */
-trait WindowCloseCallback {
+trait WindowCloseCallback:
   def onClose(): Unit
-}
 
 /**
  * Scala-side contract invoked when the text of a text field changes. The
  * native layer supplies both values because AppKit reports only the new text.
  */
-trait TextChangeCallback {
+trait TextChangeCallback:
   def onTextChanged(oldValue: String, newValue: String): Unit
-}
 
 /**
  * Scala-side contract invoked when a check box is toggled. Both states are
  * passed because AppKit reports only the state the control now holds.
  */
-trait ToggleCallback {
+trait ToggleCallback:
   def onStateChanged(oldState: Int, newState: Int): Unit
-}

@@ -1,6 +1,7 @@
 package osui.ui
 
-import osui.macos.{JniBridge, NativeLoader}
+import osui.macos.JniBridge
+import osui.macos.NativeLoader
 
 /**
  * Entry point to the native UI subsystem. Owns the singleton JNI bridge and
@@ -24,12 +25,11 @@ import osui.macos.{JniBridge, NativeLoader}
  *   - [[runAppInteractive]]  — builds the UI and then pumps the event loop
  *     until [[requestStop]] is called (used by the examples)
  */
-object Ui {
+object Ui:
   /** Lazily-created JNI facade. */
-  lazy val nativeBridge: JniBridge = {
+  lazy val nativeBridge: JniBridge =
     NativeLoader.ensureLoaded()
     new JniBridge
-  }
 
   /** Create the shared application object. Must be called before any UI work. */
   def start(): Long = nativeBridge.nAppStart()
@@ -68,11 +68,12 @@ object Ui {
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
-  def runApp(body: => Unit): Unit = {
+  def runApp(body: => Unit): Unit =
     start()
-    try body
-    finally stop()
-  }
+    try
+      body
+    finally
+      stop()
 
   /**
    * Interactive bootstrap: starts the native toolkit, builds the UI in `body`,
@@ -80,23 +81,20 @@ object Ui {
    * called — typically from an event listener such as a window-close handler.
    *
    * {{{
-   * Ui.runAppInteractive {
+   * Ui.runAppInteractive:
    *   val win = Window.create("Demo", 320, 200)
    *   val btn = Button.create("Click", win)
    *   btn.onAction(_ => println("clicked"))
    *   win.onClose(() => Ui.requestStop())
    *   win.open()
-   * }
    * }}}
    */
-  def runAppInteractive(body: => Unit): Unit = {
+  def runAppInteractive(body: => Unit): Unit =
     start()
-    try {
+    try
       body
       runLoop()
-    } finally stop()
-  }
+    finally stop()
 
   /** Ask [[runLoop]] to return; safe to call from any event listener. */
   def requestStop(): Unit = stop()
-}

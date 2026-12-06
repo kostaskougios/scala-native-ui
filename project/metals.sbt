@@ -3,8 +3,8 @@
 
 // This plugin enables semantic information to be produced by sbt.
 // It also adds support for debugging using the Debug Adapter Protocol
-
-addSbtPlugin("org.scalameta" % "sbt-metals" % "1.6.9")
+resolvers += "Sonatype OSS Snapshots" at "https://central.sonatype.com/repository/maven-snapshots"
+addSbtPlugin("org.scalameta" % "sbt-metals" % "1.6.9+116-9c2e09b4-SNAPSHOT")
 
 // This plugin adds the BSP debug capability to sbt server.
 

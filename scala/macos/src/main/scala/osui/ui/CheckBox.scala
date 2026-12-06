@@ -1,10 +1,18 @@
 package osui.ui
 
-import osui.common._
-import osui.macos.{JniBridge, ToggleCallback}
+import osui.common.CheckState
+import osui.common.Rectangle
+import osui.common.Subscription
+import osui.common.ToggleEvent
+import osui.common.UiCheckBox
+import osui.common.UiComponent
+import osui.common.WidgetIds
+import osui.macos.JniBridge
+import osui.macos.ToggleCallback
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A check box — `NSButton` in switch mode on macOS, `BS_AUTOCHECKBOX` on
@@ -19,107 +27,95 @@ import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
  * listener.
  */
 final class CheckBox private (
-     private[osui] val nativeHandle: Long,
-     private[osui] val bridge: JniBridge,
-     val componentId: Long
- ) extends UiCheckBox {
+    private[osui] val nativeHandle: Long,
+    private[osui] val bridge: JniBridge,
+    val componentId: Long
+) extends UiCheckBox:
 
-   /** Listeners registered against this box, keyed by subscription handle. */
-   private val listeners = new ConcurrentHashMap[Long, ToggleEvent => Unit]()
-   private val installMarker = new AtomicBoolean(false)
-   private val subCounter = new AtomicLong(0L)
+  /** Listeners registered against this box, keyed by subscription handle. */
+  private val listeners = new ConcurrentHashMap[Long, ToggleEvent => Unit]()
+  private val installMarker = new AtomicBoolean(false)
+  private val subCounter = new AtomicLong(0L)
 
-   override def id: Long = componentId
+  override def id: Long = componentId
 
-   override def text: String = bridge.nCheckBoxGetTitle(nativeHandle)
-   override def text_=(s: String): Unit = bridge.nCheckBoxSetTitle(nativeHandle, s)
+  override def text: String = bridge.nCheckBoxGetTitle(nativeHandle)
+  override def text_=(s: String): Unit = bridge.nCheckBoxSetTitle(nativeHandle, s)
 
-   override def isEnabled: Boolean = bridge.nCheckBoxIsEnabled(nativeHandle)
-   override def setEnabled(enabled: Boolean): Unit =
-     bridge.nCheckBoxSetEnabled(nativeHandle, enabled)
+  override def isEnabled: Boolean = bridge.nCheckBoxIsEnabled(nativeHandle)
+  override def setEnabled(enabled: Boolean): Unit =
+    bridge.nCheckBoxSetEnabled(nativeHandle, enabled)
 
-   override def isVisible: Boolean = bridge.nCheckBoxIsVisible(nativeHandle)
-   override def setVisible(visible: Boolean): Unit =
-     bridge.nCheckBoxSetVisible(nativeHandle, visible)
+  override def isVisible: Boolean = bridge.nCheckBoxIsVisible(nativeHandle)
+  override def setVisible(visible: Boolean): Unit =
+    bridge.nCheckBoxSetVisible(nativeHandle, visible)
 
-   override def bounds: Rectangle = {
-     val buf = Array.fill(4)(0)
-     bridge.nCheckBoxGetBounds(nativeHandle, buf)
-     Rectangle(buf(0), buf(1), buf(2), buf(3))
-   }
-   override def setBounds(r: Rectangle): Unit =
-     bridge.nCheckBoxSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
+  override def bounds: Rectangle =
+    val buf = Array.fill(4)(0)
+    bridge.nCheckBoxGetBounds(nativeHandle, buf)
+    Rectangle(buf(0), buf(1), buf(2), buf(3))
+  override def setBounds(r: Rectangle): Unit =
+    bridge.nCheckBoxSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
 
-   override def state: CheckState =
-     CheckState.fromJni(bridge.nCheckBoxGetState(nativeHandle))
-   override def state_=(s: CheckState): Unit =
-     bridge.nCheckBoxSetState(nativeHandle, s.jniValue)
+  override def state: CheckState =
+    CheckState.fromJni(bridge.nCheckBoxGetState(nativeHandle))
+  override def state_=(s: CheckState): Unit =
+    bridge.nCheckBoxSetState(nativeHandle, s.jniValue)
 
-   override def supportsMixedState: Boolean =
-     bridge.nCheckBoxSupportsMixedState(nativeHandle)
+  override def supportsMixedState: Boolean =
+    bridge.nCheckBoxSupportsMixedState(nativeHandle)
 
-   /** Register a toggle listener; installs the native callback once. */
-   override def onStateChanged(listener: ToggleEvent => Unit): Subscription = {
-     val sub = Subscription(subCounter.incrementAndGet())
-     listeners.put(sub.handle, listener)
-     ensureNativeListenerInstalled()
-     sub
-   }
+  /** Register a toggle listener; installs the native callback once. */
+  override def onStateChanged(listener: ToggleEvent => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    listeners.put(sub.handle, listener)
+    ensureNativeListenerInstalled()
+    sub
 
-   /** Remove a listener and detach from native when none remain. */
-   override def offStateChanged(sub: Subscription): Unit = {
-     if (sub != null) {
-       listeners.remove(sub.handle)
-       if (listeners.isEmpty) bridge.nCheckBoxSetStateChangedCallback(nativeHandle, null)
-     }
-   }
+  /** Remove a listener and detach from native when none remain. */
+  override def offStateChanged(sub: Subscription): Unit =
+    if sub != null then
+      listeners.remove(sub.handle)
+      if listeners.isEmpty then bridge.nCheckBoxSetStateChangedCallback(nativeHandle, null)
 
-   /** How many listeners are currently attached. Primarily for tests. */
-   def listenerCount: Int = listeners.size
+  /** How many listeners are currently attached. Primarily for tests. */
+  def listenerCount: Int = listeners.size
 
-   private def ensureNativeListenerInstalled(): Unit = {
-     if (installMarker.get()) return
-     installMarker.set(true)
-     bridge.nCheckBoxSetStateChangedCallback(
-       nativeHandle,
-       new ToggleCallback {
-         // The native layer reports the two state codes; the routing key is
-         // this widget, so events cannot cross between boxes.
-         override def onStateChanged(oldState: Int, newState: Int): Unit = {
-           val evt = ToggleEvent(
-             componentId,
-             CheckState.fromJni(oldState),
-             CheckState.fromJni(newState)
-           )
-           listeners.forEach((_, l) => l(evt))
-         }
-       }
-     )
-   }
- }
+  private def ensureNativeListenerInstalled(): Unit =
+    if installMarker.get() then return
+    installMarker.set(true)
+    val callback = new ToggleCallback:
+      // The native layer reports the two state codes; the routing key is
+      // this widget, so events cannot cross between boxes.
+      override def onStateChanged(oldState: Int, newState: Int): Unit =
+        val evt = ToggleEvent(
+          componentId,
+          CheckState.fromJni(oldState),
+          CheckState.fromJni(newState)
+        )
+        listeners.forEach((_, l) => l(evt))
+    bridge.nCheckBoxSetStateChangedCallback(nativeHandle, callback)
 
-object CheckBox {
-   /**
-    * Create a check box inside `parent`, using the given frame.
-    *
-    * @param title   the text shown beside the box
-    * @param checked initial state; defaults to unticked
-    */
-   def create(
-       title: String,
-       parent: Window,
-       bounds: Rectangle = DefaultBounds,
-       checked: Boolean = false
-   ): CheckBox = {
-     val bridge = Ui.nativeBridge
-     val handle = bridge.nCheckBoxCreate(
-       parent.nativeHandle, title, bounds.x, bounds.y, bounds.width, bounds.height
-     )
-     val box = new CheckBox(handle, bridge, WidgetIds.next())
-     if (checked) box.state = CheckState.On
-     box
-   }
+object CheckBox:
+  /**
+   * Create a check box inside `parent`, using the given frame.
+   *
+   * @param title   the text shown beside the box
+   * @param checked initial state; defaults to unticked
+   */
+  def create(
+      title: String,
+      parent: Window,
+      bounds: Rectangle = DefaultBounds,
+      checked: Boolean = false
+  ): CheckBox =
+    val bridge = Ui.nativeBridge
+    val handle = bridge.nCheckBoxCreate(
+      parent.nativeHandle, title, bounds.x, bounds.y, bounds.width, bounds.height
+    )
+    val box = new CheckBox(handle, bridge, WidgetIds.next())
+    if checked then box.state = CheckState.On
+    box
 
-   /** Default frame used by [[create]] when none is supplied. */
-   val DefaultBounds: Rectangle = Rectangle(20, 20, 220, 24)
- }
+  /** Default frame used by [[create]] when none is supplied. */
+  val DefaultBounds: Rectangle = Rectangle(20, 20, 220, 24)

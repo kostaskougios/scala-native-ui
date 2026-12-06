@@ -1,6 +1,9 @@
 package osui.ui
 
-import osui.common._
+import osui.common.Alignment
+import osui.common.Rectangle
+import osui.common.UiLabel
+import osui.common.WidgetIds
 import osui.macos.JniBridge
 
 /**
@@ -11,62 +14,58 @@ import osui.macos.JniBridge
  * event handlers (see `osui.examples.LabelExample`).
  */
 final class Label private (
-     private[osui] val nativeHandle: Long,
-     private[osui] val bridge: JniBridge,
-     val componentId: Long
- ) extends UiLabel {
+    private[osui] val nativeHandle: Long,
+    private[osui] val bridge: JniBridge,
+    val componentId: Long
+) extends UiLabel:
 
-   override def id: Long = componentId
+  override def id: Long = componentId
 
-   override def text: String = bridge.nLabelGetText(nativeHandle)
-   override def text_=(s: String): Unit = bridge.nLabelSetText(nativeHandle, s)
+  override def text: String = bridge.nLabelGetText(nativeHandle)
+  override def text_=(s: String): Unit = bridge.nLabelSetText(nativeHandle, s)
 
-   override def isEnabled: Boolean = bridge.nLabelIsEnabled(nativeHandle)
-   override def setEnabled(enabled: Boolean): Unit =
-     bridge.nLabelSetEnabled(nativeHandle, enabled)
+  override def isEnabled: Boolean = bridge.nLabelIsEnabled(nativeHandle)
+  override def setEnabled(enabled: Boolean): Unit =
+    bridge.nLabelSetEnabled(nativeHandle, enabled)
 
-   override def isVisible: Boolean = bridge.nLabelIsVisible(nativeHandle)
-   override def setVisible(visible: Boolean): Unit =
-     bridge.nLabelSetVisible(nativeHandle, visible)
+  override def isVisible: Boolean = bridge.nLabelIsVisible(nativeHandle)
+  override def setVisible(visible: Boolean): Unit =
+    bridge.nLabelSetVisible(nativeHandle, visible)
 
-   override def bounds: Rectangle = {
-     val buf = Array.fill(4)(0)
-     bridge.nLabelGetBounds(nativeHandle, buf)
-     Rectangle(buf(0), buf(1), buf(2), buf(3))
-   }
-   override def setBounds(r: Rectangle): Unit =
-     bridge.nLabelSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
+  override def bounds: Rectangle =
+    val buf = Array.fill(4)(0)
+    bridge.nLabelGetBounds(nativeHandle, buf)
+    Rectangle(buf(0), buf(1), buf(2), buf(3))
+  override def setBounds(r: Rectangle): Unit =
+    bridge.nLabelSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
 
-   override def alignment: Alignment =
-     Alignment.fromJni(bridge.nLabelGetAlignment(nativeHandle))
-   override def alignment_=(a: Alignment): Unit =
-     bridge.nLabelSetAlignment(nativeHandle, a.jniValue)
+  override def alignment: Alignment =
+    Alignment.fromJni(bridge.nLabelGetAlignment(nativeHandle))
+  override def alignment_=(a: Alignment): Unit =
+    bridge.nLabelSetAlignment(nativeHandle, a.jniValue)
 
-   override def maxLines: Int = bridge.nLabelGetMaxLines(nativeHandle)
-   override def maxLines_=(n: Int): Unit = bridge.nLabelSetMaxLines(nativeHandle, n)
- }
+  override def maxLines: Int = bridge.nLabelGetMaxLines(nativeHandle)
+  override def maxLines_=(n: Int): Unit = bridge.nLabelSetMaxLines(nativeHandle, n)
 
-object Label {
-   /** Create a label inside `parent`, using the given frame. */
-   def create(
-       text: String,
-       parent: Window,
-       bounds: Rectangle = DefaultBounds,
-       alignment: Alignment = Alignment.Start
-   ): Label = {
-     val bridge = Ui.nativeBridge
-     val handle = bridge.nLabelCreate(
-       parent.nativeHandle,
-       text,
-       bounds.x,
-       bounds.y,
-       bounds.width,
-       bounds.height,
-       alignment.jniValue
-     )
-     new Label(handle, bridge, WidgetIds.next())
-   }
+object Label:
+  /** Create a label inside `parent`, using the given frame. */
+  def create(
+      text: String,
+      parent: Window,
+      bounds: Rectangle = DefaultBounds,
+      alignment: Alignment = Alignment.Start
+  ): Label =
+    val bridge = Ui.nativeBridge
+    val handle = bridge.nLabelCreate(
+      parent.nativeHandle,
+      text,
+      bounds.x,
+      bounds.y,
+      bounds.width,
+      bounds.height,
+      alignment.jniValue
+    )
+    new Label(handle, bridge, WidgetIds.next())
 
-   /** Default frame used by [[create]] when none is supplied. */
-   val DefaultBounds: Rectangle = Rectangle(20, 20, 260, 24)
- }
+  /** Default frame used by [[create]] when none is supplied. */
+  val DefaultBounds: Rectangle = Rectangle(20, 20, 260, 24)

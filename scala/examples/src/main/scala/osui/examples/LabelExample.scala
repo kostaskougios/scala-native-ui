@@ -1,7 +1,11 @@
 package osui.examples
 
-import osui.common.{Alignment, Rectangle}
-import osui.ui.{Button, Label, Ui, Window}
+import osui.common.Alignment
+import osui.common.Rectangle
+import osui.ui.Button
+import osui.ui.Label
+import osui.ui.Ui
+import osui.ui.Window
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -9,9 +13,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Label example — static text driven by button events.
  *
  * Run with:
- {{{
-   sbt "examples/runMain osui.examples.LabelExample"
- }}}
+ * {{{
+ *   sbt "examples/runMain osui.examples.LabelExample"
+ * }}}
  *
  * Labels have no events of their own; they are the display half of a
  * controller/view pair, so every label on screen is written from a button's
@@ -27,79 +31,71 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * AppKit's origin is the **bottom-left** corner, so `y` grows upwards.
  */
-object LabelExample {
+object LabelExample:
 
-   private val WindowWidth  = 520
-   private val WindowHeight = 420
+  private val WindowWidth  = 520
+  private val WindowHeight = 420
 
-   def main(args: Array[String]): Unit = {
-     println("[LabelExample] starting native application...")
+  def main(args: Array[String]): Unit =
+    println("[LabelExample] starting native application...")
 
-     Ui.runAppInteractive {
-       val window = Window.create("Label Example", WindowWidth, WindowHeight)
+    Ui.runAppInteractive:
+      val window = Window.create("Label Example", WindowWidth, WindowHeight)
 
-       // --- 1. plain static text ---------------------------------------------
-       val heading = Label.create(
-         "Label example",
-         window,
-         Rectangle(40, 340, 440, 28),
-         Alignment.Center
-       )
-       println(s"[LabelExample] heading alignment = ${heading.alignment}")
+      // --- 1. plain static text ---------------------------------------------
+      val heading = Label.create(
+        "Label example",
+        window,
+        Rectangle(40, 340, 440, 28),
+        Alignment.Center
+      )
+      println(s"[LabelExample] heading alignment = ${heading.alignment}")
 
-       // --- 2. live counter label --------------------------------------------
-       val counterLabel = Label.create("0 clicks", window, Rectangle(200, 250, 160, 24))
-       val clicks = new AtomicInteger(0)
+      // --- 2. live counter label --------------------------------------------
+      val counterLabel = Label.create("0 clicks", window, Rectangle(200, 250, 160, 24))
+      val clicks = new AtomicInteger(0)
 
-       val increment = Button.create("Increment", window, Rectangle(40, 190, 140, 40))
-       increment.onAction { event =>
-         val n = clicks.incrementAndGet()
-         counterLabel.text = s"$n click${if (n == 1) "" else "s"}"
-         println(s"[LabelExample] '${event.actionName}' -> label now '${counterLabel.text}'")
-       }
+      val increment = Button.create("Increment", window, Rectangle(40, 190, 140, 40))
+      increment.onAction: event =>
+        val n = clicks.incrementAndGet()
+        counterLabel.text = s"$n click${if (n == 1) "" else "s"}"
+        println(s"[LabelExample] '${event.actionName}' -> label now '${counterLabel.text}'")
 
-       // --- 3. alignment switching --------------------------------------------
-       val alignLabel = Label.create("left aligned", window, Rectangle(40, 130, 440, 24))
-       var aligned = false
-       val alignButton = Button.create("Toggle Alignment", window, Rectangle(40, 70, 170, 40))
-       alignButton.onAction { _ =>
-         aligned = !aligned
-         alignLabel.alignment = if (aligned) Alignment.Center else Alignment.Start
-         println(s"[LabelExample] alignment -> ${alignLabel.alignment}")
-       }
+      // --- 3. alignment switching --------------------------------------------
+      val alignLabel = Label.create("left aligned", window, Rectangle(40, 130, 440, 24))
+      var aligned = false
+      val alignButton = Button.create("Toggle Alignment", window, Rectangle(40, 70, 170, 40))
+      alignButton.onAction: _ =>
+        aligned = !aligned
+        alignLabel.alignment = if (aligned) Alignment.Center else Alignment.Start
+        println(s"[LabelExample] alignment -> ${alignLabel.alignment}")
 
-       // --- 4. multi-line word-wrapping label ----------------------------------
-       val body = Label.create(
-         "This label has no line limit: set maxLines to 0 and the text wraps onto as many lines as it needs.",
-         window,
-         Rectangle(40, 20, 440, 60)
-       )
-       body.maxLines = 0
-       println(s"[LabelExample] body isMultiline = ${body.isMultiline} (maxLines=${body.maxLines})")
+      // --- 4. multi-line word-wrapping label ----------------------------------
+      val body = Label.create(
+        "This label has no line limit: set maxLines to 0 and the text wraps onto as many lines as it needs.",
+        window,
+        Rectangle(40, 20, 440, 60)
+      )
+      body.maxLines = 0
+      println(s"[LabelExample] body isMultiline = ${body.isMultiline} (maxLines=${body.maxLines})")
 
-       // --- 5. enable / visibility driven from the counter ---------------------
-       val statusLabel = Label.create("status: idle", window, Rectangle(200, 190, 200, 24))
-       increment.onAction { _ =>
-         val active = clicks.get() > 0
-         statusLabel.setEnabled(active)
-         statusLabel.text = if (active) "status: active" else "status: idle"
-       }
+      // --- 5. enable / visibility driven from the counter ---------------------
+      val statusLabel = Label.create("status: idle", window, Rectangle(200, 190, 200, 24))
+      increment.onAction: _ =>
+        val active = clicks.get() > 0
+        statusLabel.setEnabled(active)
+        statusLabel.text = if (active) "status: active" else "status: idle"
 
-       val quit = Button.create("Quit", window, Rectangle(360, 70, 120, 40))
-       quit.onAction { _ =>
-         println("[LabelExample] Quit clicked, closing window")
-         window.close()
-       }
+      val quit = Button.create("Quit", window, Rectangle(360, 70, 120, 40))
+      quit.onAction: _ =>
+        println("[LabelExample] Quit clicked, closing window")
+        window.close()
 
-       window.onClose { () =>
-         println("[LabelExample] window closed")
-         Ui.requestStop()
-       }
+      window.onClose: () =>
+        println("[LabelExample] window closed")
+        Ui.requestStop()
 
-       window.open()
-       println("[LabelExample] window open — click a button, or close the window to exit")
-     }
+      window.open()
+      println("[LabelExample] window open — click a button, or close the window to exit")
 
-     println("[LabelExample] done")
-   }
-}
+    println("[LabelExample] done")

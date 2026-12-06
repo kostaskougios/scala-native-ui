@@ -34,6 +34,19 @@ Do not navigate to any directory above the current directory. Again ask if you n
 
 As soon as you complete 1 UI element, put a check near it in plan.md so that next time you pick the next control. And then terminate.
 
+The following task progressed a lot but some things may be missing but also make sure all tests pass correctly:
 It seems the macos scala UI classes have a Mac prefix. We don't want that. We want the scala code using the UI classes to use the same
 class name across operating systems. We will then compile UI code using the macos module if we are on mac, or against the win or linux
 module if we are on win or linux. But our scala UI code should be the same across operating systems. Fix that first.
+
+Also do the window-related tasks first.
+
+Code standards, apply these and fix existing code if necessary:
+- Use identation based syntax. Fix any code that still uses brackets but only if you bump into it.
+- Don't use
+  catch { case _: Throwable => ... }
+  This now gives a warning in scala.
+  Instead use
+    import scala.util.control.NonFatal
+    catch
+      case t if NonFatal(t) =>

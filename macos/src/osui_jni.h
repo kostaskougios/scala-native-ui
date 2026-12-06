@@ -33,6 +33,46 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowShow(JNIEnv *env, jobjec
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback);
 
+/* ---- window geometry, z-order and activation ---- */
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Hide the window without destroying it (orderOut). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowHide(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Minimise into / restore from the Dock. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowMinimize(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowDeminiaturize(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsMinimized(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Zoom (maximise/restore toggle). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowMaximize(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsMaximized(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Z-order. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowRaise(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowLower(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Activation / focus. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowActivate(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsActive(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFocusable(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean focusable);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsFocusable(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFirstResponder(JNIEnv *env,
+    jobject thiz, jlong handle, jlong view);
+
 /* ---- button ---- */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, jobject thiz,
     jlong parent, jstring title, jint x, jint y, jint w, jint h);

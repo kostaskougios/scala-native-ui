@@ -5,7 +5,7 @@ package osui.common
  * trait. Implementations live in the per-OS modules and call into native code
  * via JNI.
  */
-trait UiComponent {
+trait UiComponent:
   /** Stable identifier for this component, used to route native events. */
   def id: Long
 
@@ -24,46 +24,94 @@ trait UiComponent {
   /** Outer bounds within the parent. */
   def bounds: Rectangle
   def setBounds(r: Rectangle): Unit
-}
 
 /** A component that can hold child components. */
-trait UiContainer extends UiComponent {
+trait UiContainer extends UiComponent:
   def children: Seq[UiComponent]
   def add(child: UiComponent): Unit
   def remove(child: UiComponent): Unit
-}
 
 /** A top-level window. */
-trait UiWindow extends UiContainer {
+trait UiWindow extends UiContainer:
   def title: String
   def title_=(s: String): Unit
 
-  /** Show the window (making it key/frontmost if possible). */
+  /** Show the window, centred and made key/frontmost if possible. */
   def open(): Unit
-  /** Hide the window without destroying it. */
+
+  /** Bring the window forward without necessarily making it key. */
   def show(): Unit
+
+  /** Hide the window without destroying it, so [[show]] can bring it back. */
+  def hide(): Unit
+
+  /** Whether the window is currently on screen. */
+  def isVisible: Boolean
+
   /** Close and release the window. */
   def close(): Unit
 
   /**
+   * The window's frame in screen coordinates. The origin convention belongs to
+   * the toolkit (AppKit's origin is the bottom-left), so treat this as an
+   * opaque round-trip of [[setBounds]] rather than portable screen maths.
+   */
+  def bounds: Rectangle
+
+  /** Move and resize the window. */
+  def setBounds(r: Rectangle): Unit
+
+  /** Minimise the window (into the Dock on macOS, the taskbar elsewhere). */
+  def minimize(): Unit
+
+  /** Restore a minimised window. */
+  def deminimize(): Unit
+
+  /** Whether the window is currently minimised. */
+  def isMinimized: Boolean
+
+  /** Toggle maximised state, as the window's zoom button would. */
+  def maximize(): Unit
+
+  /** Whether the window is currently maximised. */
+  def isMaximized: Boolean
+
+  /** Bring the window above every other window. */
+  def raise(): Unit
+
+  /** Send the window below every other window. */
+  def lower(): Unit
+
+  /** Activate the application and make this window the key (focused) window. */
+  def activate(): Unit
+
+  /** Whether this window is the application's key window. */
+  def isActive: Boolean
+
+  /** Whether the window may take keyboard focus at all. */
+  def isFocusable: Boolean
+  def setFocusable(focusable: Boolean): Unit
+
+  /**
    * Register a listener fired when the user closes the window (by clicking the
-   * close button, pressing ⌘W, or calling [[close]]). Examples use this to
-   * know when to stop the application's event loop.
+   * close button, pressing the platform's close shortcut, or calling
+   * [[close]]). Examples use this to know when to stop the event loop.
    */
   def onClose(listener: () => Unit): Subscription
-}
+
+  /** Remove a previously registered close listener. */
+  def offClose(sub: Subscription): Unit
 
 /**
  * A control that produces an event when the user activates it.
  * Common to buttons, check boxes, menu items, etc.
  */
-trait ActionComponent extends UiComponent {
+trait ActionComponent extends UiComponent:
   /** Register a listener fired on activation. Returns a de-registration token. */
   def onAction(listener: ActionEvent => Unit): Subscription
 
   /** Remove a previously registered listener. */
   def offAction(sub: Subscription): Unit
-}
 
 /**
  * A piece of non-interactive static text — `NSTextField` (label style) on
@@ -72,7 +120,7 @@ trait ActionComponent extends UiComponent {
  * Labels carry no events of their own: they are the display half of a
  * controller/view pair and are updated from other widgets' event handlers.
  */
-trait UiLabel extends UiComponent {
+trait UiLabel extends UiComponent:
   /** Horizontal placement of the text inside the widget. */
   def alignment: Alignment
   def alignment_=(a: Alignment): Unit
@@ -86,8 +134,6 @@ trait UiLabel extends UiComponent {
 
   /** True when this label may occupy more than one line of text. */
   def isMultiline: Boolean = maxLines != 1
-}
-
 
 /**
  * A single-line editable text input — `NSTextField` (editable style) on macOS,
@@ -96,7 +142,7 @@ trait UiLabel extends UiComponent {
  * Unlike [[UiLabel]] this control *is* interactive: it reports every text
  * change so Scala can react while the user types.
  */
-trait UiTextField extends UiComponent {
+trait UiTextField extends UiComponent:
   /**
    * Greyed-out hint shown by the widget while its text is empty.
    * The empty string means "no placeholder".
@@ -119,7 +165,6 @@ trait UiTextField extends UiComponent {
 
   /** Remove a previously registered listener. */
   def offTextChanged(sub: Subscription): Unit
-}
 
 /**
  * The state of a check box.
@@ -158,7 +203,7 @@ object CheckState:
  * one-off activation, so the event carries the new state and the state that
  * preceded it.
  */
-trait UiCheckBox extends UiComponent {
+trait UiCheckBox extends UiComponent:
   /** The current state of the box. */
   def state: CheckState
   def state_=(s: CheckState): Unit
@@ -182,4 +227,3 @@ trait UiCheckBox extends UiComponent {
 
   /** Remove a previously registered listener. */
   def offStateChanged(sub: Subscription): Unit
-}

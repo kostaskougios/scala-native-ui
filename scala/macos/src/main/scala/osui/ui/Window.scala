@@ -1,10 +1,18 @@
 package osui.ui
 
-import osui.common._
-import osui.macos.{JniBridge, WindowCloseCallback}
+import osui.common.Point
+import osui.common.Rectangle
+import osui.common.Subscription
+import osui.common.UiComponent
+import osui.common.UiWindow
+import osui.macos.JniBridge
+import osui.macos.WindowCloseCallback
 
-import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, TimeUnit}
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Top-level window — `NSWindow` on macOS, a registered window class on
@@ -14,93 +22,140 @@ import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
  * to know which platform it is compiled against.
  */
 final class Window private (
-     private[osui] val nativeHandle: Long,
-     private[osui] val bridge: JniBridge
- ) extends UiWindow {
+    private[osui] val nativeHandle: Long,
+    private[osui] val bridge: JniBridge
+) extends UiWindow:
 
-   private val kids = scala.collection.mutable.ArrayBuffer.empty[UiComponent]
+  private val kids = scala.collection.mutable.ArrayBuffer.empty[UiComponent]
 
-   /** Close listeners keyed by subscription handle. */
-   private val closeListeners = new ConcurrentHashMap[Long, () => Unit]()
-   private val closeFired = new AtomicBoolean(false)
-   private val closedSignal = new CountDownLatch(1)
-   private val subCounter = new AtomicLong(0L)
+  /** Close listeners keyed by subscription handle. */
+  private val closeListeners = new ConcurrentHashMap[Long, () => Unit]()
+  private val closeFired = new AtomicBoolean(false)
+  private val closedSignal = new CountDownLatch(1)
+  private val subCounter = new AtomicLong(0L)
 
-   override def id: Long = nativeHandle
-   override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
+  override def id: Long = nativeHandle
+  override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
 
-   override def title: String = bridge.nWindowTitle(nativeHandle)
-   override def title_=(s: String): Unit = bridge.nWindowSetTitle(nativeHandle, s)
+  override def title: String = bridge.nWindowTitle(nativeHandle)
+  override def title_=(s: String): Unit = bridge.nWindowSetTitle(nativeHandle, s)
 
-   override def add(child: UiComponent): Unit = kids.synchronized { kids += child }
-   override def remove(child: UiComponent): Unit = kids.synchronized {
-     val idx = kids.indexOf(child)
-     if (idx >= 0) kids.remove(idx)
-   }
+  override def add(child: UiComponent): Unit = kids.synchronized:
+    kids += child
+  override def remove(child: UiComponent): Unit = kids.synchronized:
+    val idx = kids.indexOf(child)
+    if idx >= 0 then kids.remove(idx)
 
-   override def text: String = title
-   override def text_=(s: String): Unit = title = s
-   override def isEnabled: Boolean = true
-   override def setEnabled(enabled: Boolean): Unit = {}
-   override def isVisible: Boolean = true
-   override def setVisible(visible: Boolean): Unit = {}
-   override def bounds: Rectangle = Rectangle(0, 0, 0, 0)
-   override def setBounds(r: Rectangle): Unit = {}
+  // A window's "text" *is* its title. A window is not enabled or disabled as a
+  // whole — that question belongs to the controls inside it.
+  override def text: String = title
+  override def text_=(s: String): Unit = title = s
+  override def isEnabled: Boolean = true
+  override def setEnabled(enabled: Boolean): Unit = ()
 
-   /** Show the window, centred and made key/frontmost. */
-   override def open(): Unit = {
-     bridge.nWindowOpen(nativeHandle)
-     installCloseListenerIfNeeded()
-   }
+  // --- geometry ---------------------------------------------------------
+  override def bounds: Rectangle =
+    val buf = Array.fill(4)(0)
+    bridge.nWindowGetBounds(nativeHandle, buf)
+    Rectangle(buf(0), buf(1), buf(2), buf(3))
+  override def setBounds(r: Rectangle): Unit =
+    bridge.nWindowSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
 
-   /** Order the window front without making it key. */
-   def show(): Unit = bridge.nWindowShow(nativeHandle)
+  // --- visibility -------------------------------------------------------
+  /** Whether the window is currently on screen. */
+  override def isVisible: Boolean = bridge.nWindowIsVisible(nativeHandle)
+  override def setVisible(visible: Boolean): Unit =
+    if visible then show() else hide()
 
-   /** Close the window, notifying any registered close listeners. */
-   override def close(): Unit = {
-     bridge.nWindowClose(nativeHandle)
-     notifyClosed()
-   }
+  /** Show the window, centred and made key/frontmost. */
+  override def open(): Unit =
+    bridge.nWindowOpen(nativeHandle)
+    installCloseListenerIfNeeded()
 
-   override def onClose(listener: () => Unit): Subscription = {
-     val sub = Subscription(subCounter.incrementAndGet())
-     closeListeners.put(sub.handle, listener)
-     installCloseListenerIfNeeded()
-     sub
-   }
+  /** Order the window front without making it key. */
+  override def show(): Unit = bridge.nWindowShow(nativeHandle)
 
-   /** Await the window being closed, up to `timeoutMs`. Used by examples. */
-   def awaitClose(timeoutMs: Long = 3600000L): Boolean =
-     closedSignal.await(timeoutMs, TimeUnit.MILLISECONDS)
+  /** Hide the window without destroying it; [[show]] brings it back. */
+  override def hide(): Unit = bridge.nWindowHide(nativeHandle)
 
-   /** True once the window has been closed. */
-   def isClosed: Boolean = closeFired.get()
+  /** Close the window, notifying any registered close listeners. */
+  override def close(): Unit =
+    bridge.nWindowClose(nativeHandle)
+    notifyClosed()
 
-   private val closeListenerInstalled = new AtomicBoolean(false)
+  // --- minimise / maximise ---------------------------------------------
+  override def minimize(): Unit = bridge.nWindowMinimize(nativeHandle)
+  override def deminimize(): Unit = bridge.nWindowDeminiaturize(nativeHandle)
+  override def isMinimized: Boolean = bridge.nWindowIsMinimized(nativeHandle)
 
-   private def installCloseListenerIfNeeded(): Unit = {
-     if (closeListenerInstalled.get()) return
-     closeListenerInstalled.set(true)
-     bridge.nWindowSetCloseCallback(
-       nativeHandle,
-       new WindowCloseCallback {
-         override def onClose(): Unit = notifyClosed()
-       }
-     )
-   }
+  /** Toggle maximised state, as the window's zoom button would. */
+  override def maximize(): Unit = bridge.nWindowMaximize(nativeHandle)
+  override def isMaximized: Boolean = bridge.nWindowIsMaximized(nativeHandle)
 
-   private def notifyClosed(): Unit = {
-     if (closeFired.compareAndSet(false, true)) {
-       closeListeners.forEach((_, l) => l())
-       closedSignal.countDown()
-     }
-   }
- }
+  // --- z-order ----------------------------------------------------------
+  override def raise(): Unit = bridge.nWindowRaise(nativeHandle)
+  override def lower(): Unit = bridge.nWindowLower(nativeHandle)
 
-object Window {
-   def create(title: String, width: Int, height: Int): Window = {
-     val bridge = Ui.nativeBridge
-     val handle = bridge.nWindowCreate(title, 0, 0, width, height)
-     new Window(handle, bridge)
-   }
- }
+  // --- activation / focus ----------------------------------------------
+  override def activate(): Unit =
+    bridge.nWindowActivate(nativeHandle)
+    installCloseListenerIfNeeded()
+  override def isActive: Boolean = bridge.nWindowIsActive(nativeHandle)
+  override def isFocusable: Boolean = bridge.nWindowIsFocusable(nativeHandle)
+  override def setFocusable(focusable: Boolean): Unit =
+    bridge.nWindowSetFocusable(nativeHandle, focusable)
+
+  /**
+   * Make the view with the given native handle the window's first responder.
+   * `0L` releases first responder.
+   */
+  def focusView(viewHandle: Long): Unit =
+    bridge.nWindowSetFirstResponder(nativeHandle, viewHandle)
+
+  // --- close event ------------------------------------------------------
+  override def onClose(listener: () => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    closeListeners.put(sub.handle, listener)
+    installCloseListenerIfNeeded()
+    sub
+
+  /** Remove a previously registered close listener. */
+  override def offClose(sub: Subscription): Unit =
+    if sub != null then closeListeners.remove(sub.handle)
+
+  /** How many close listeners are attached. Primarily for tests. */
+  def closeListenerCount: Int = closeListeners.size
+
+  /** Await the window being closed, up to `timeoutMs`. Used by examples. */
+  def awaitClose(timeoutMs: Long = 3600000L): Boolean =
+    closedSignal.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+  /** True once the window has been closed. */
+  def isClosed: Boolean = closeFired.get()
+
+  private val closeListenerInstalled = new AtomicBoolean(false)
+
+  private def installCloseListenerIfNeeded(): Unit =
+    if closeListenerInstalled.get() then return
+    closeListenerInstalled.set(true)
+    val callback = new WindowCloseCallback:
+      override def onClose(): Unit = notifyClosed()
+    bridge.nWindowSetCloseCallback(nativeHandle, callback)
+
+  private def notifyClosed(): Unit =
+    if closeFired.compareAndSet(false, true) then
+      closeListeners.forEach((_, l) => l())
+      closedSignal.countDown()
+
+object Window:
+  /**
+   * Create a window of the given size.
+   *
+   * `at` defaults to `null`, meaning "let the toolkit place it": the window is
+   * then centred on screen by [[Window.open]].
+   */
+  def create(title: String, width: Int, height: Int, at: Point = null): Window =
+    val bridge = Ui.nativeBridge
+    val (x, y) = if at == null then (0, 0) else (at.x, at.y)
+    val handle = bridge.nWindowCreate(title, x, y, width, height)
+    new Window(handle, bridge)

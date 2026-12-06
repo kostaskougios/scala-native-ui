@@ -12,6 +12,11 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait + macOS impl + 11 tests + example).
 - **Text field** — DONE (native editable `NSTextField` + `UiTextField` trait +
   macOS impl + 16 tests + example).
+- **Window tasks** — DONE (hide/show, minimise/deminimise, maximise/restore,
+  move/resize, z-order raise/lower, activation/focusability, first responder;
+  17 tests in `WindowSpec`).
+- **Check box** — DONE (native tri-state `NSButton` switch + `UiCheckBox`
+  trait + macOS impl + 17 tests + example).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -20,7 +25,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Check box** (tri-state + toggle event), then **Text area**.
+- Next up: **Text area / multi-line edit**, then **Radio button + group**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -38,9 +43,9 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
 - [x] Window (titled, closable, resizable) — creation, title, bounds
 - [x] Window — show / close (open, orderFront, close)
-- [ ] Window — hide (orderOut) / minimise / maximise
-- [ ] Window — move / resize programmatically
-- [ ] Window — activation, focus, z-order
+- [x] Window — hide (orderOut) / minimise / maximise
+- [x] Window — move / resize programmatically
+- [x] Window — activation, focus, z-order
 - [x] Window — close/termination notification to Scala
 - [ ] Dialog windows (modal / modeless), alert + message boxes
 - [ ] Menu bar (application menu, per-window menu)
@@ -60,7 +65,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Text field (single-line input) + text-change event
 - [ ] Text area / multi-line edit + scrolling
 - [ ] Password field
-- [ ] Check box — tri-state + toggle event
+- [x] Check box — tri-state + toggle event
 - [ ] Radio button + radio button group
 - [ ] Combo box / drop-down (editable + non-editable)
 - [ ] List box / list view — selection + selection-change event
@@ -103,7 +108,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [ ] Value/text change notifications
+- [x] Value/text change notifications (text field + check box)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -126,6 +131,22 @@ process main thread. Consequences:
 3. `-XstartOnFirstThread` is deliberately NOT applied to the scalatest JVM —
    it conflicts with the forked test runner. Synchronous JNI tests do not
    need the event loop.
+
+### Animated window state (miniaturise / deminiaturise)
+`miniaturize:` / `deminiaturize:` are animated: the `isMiniaturized` flag only
+flips once the run loop has serviced the animation, so a test JVM without an
+event loop would observe the stale state. `osui_pump_until` in
+`macos/src/osui_macos.m` drains the main run loop (bounded, 2 s) after issuing
+the change so a following `is...` query on the same thread sees the effect.
+`zoom:` (maximise) sets its flag synchronously and needs no pumping.
+
+### Window activation is a request, not a guarantee
+Recent macOS refuses to let a process launched in the background take focus:
+`activateIgnoringOtherApps:` / `[NSApp activate]` are silently ignored and
+`isKeyWindow` stays false (verified with a standalone AppKit probe on macOS
+27). `WindowSpec` therefore asserts what the bridge controls — the window
+survives `activate()` and stays visible — and does not assert `isActive`,
+which is an OS policy outcome.
 
 ### Event routing
 The native layer routes events by **native handle** and echoes the same handle
