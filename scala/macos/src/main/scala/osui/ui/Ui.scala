@@ -82,6 +82,14 @@ object Ui:
     nativeBridge.nSimulateToggle(box.nativeHandle)
 
   /**
+   * Click a radio button through AppKit's real click path, so the group's
+   * exclusivity and the callback dispatch are exercised without a mouse and
+   * a live event loop. Intended for tests and examples.
+   */
+  def simulateRadioClick(radio: RadioButton): Unit =
+    nativeBridge.nSimulateRadioClick(radio.nativeHandle)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

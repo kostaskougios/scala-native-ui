@@ -249,6 +249,49 @@ class JniBridge:
    */
   @native def nSimulateToggle(handle: Long): Unit
 
+  // ---- radio button group ----
+  // The group owns the AppKit action selector that keys its members' mutual
+  // exclusivity; buttons sharing the group's selector and superview form one
+  // native group. See the native module for the grouping mechanism.
+  @native def nRadioGroupCreate(parent: Long): Long
+
+  // ---- radio button ----
+  // Selection is On/Off only — a radio has no mixed state.
+  @native def nRadioButtonCreate(
+      group: Long,
+      title: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int
+  ): Long
+  @native def nRadioButtonSetTitle(handle: Long, title: String): Unit
+  @native def nRadioButtonGetTitle(handle: Long): String
+  @native def nRadioButtonSetSelected(handle: Long, selected: Boolean): Unit
+  @native def nRadioButtonIsSelected(handle: Long): Boolean
+  @native def nRadioButtonSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nRadioButtonIsEnabled(handle: Long): Boolean
+  @native def nRadioButtonSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nRadioButtonIsVisible(handle: Long): Boolean
+  @native def nRadioButtonSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nRadioButtonGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a toggle callback with a radio button's native handle. Shares
+   * the check box's registration table and `ToggleCallback` contract: a radio
+   * reports the same `ToggleEvent`, so both route through the same dispatch.
+   * Passing `null` removes a previous registration.
+   */
+  @native def nRadioButtonSetStateChangedCallback(handle: Long, callback: ToggleCallback): Unit
+
+  /**
+   * Click a radio button through AppKit's real click path (`performClick:`),
+   * so the group's exclusivity and the callback dispatch are genuinely
+   * exercised rather than bypassed. For tests.
+   */
+  @native def nSimulateRadioClick(handle: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

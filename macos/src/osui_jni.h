@@ -250,6 +250,52 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateClick(JNIEnv *env, job
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateToggle(JNIEnv *env, jobject thiz,
     jlong handle);
 
+/* ---- radio button group ---- */
+/* The group owns the AppKit action selector that keys its members' mutual
+ * exclusivity. `parent` is a window handle; the group's members share the
+ * window's content view as their superview. Returns 0 on failure. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRadioGroupCreate(JNIEnv *env, jobject thiz,
+    jlong parent);
+
+/* ---- radio button ---- */
+/* A radio button is created inside a group (`group` is a handle from
+ * nRadioGroupCreate). Selection is On/Off only — there is no mixed state. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRadioButtonCreate(JNIEnv *env, jobject thiz,
+    jlong group, jstring title, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nRadioButtonGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetSelected(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean selected);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nRadioButtonIsSelected(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nRadioButtonIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nRadioButtonIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/ToggleCallback) with a radio button's
+ * native handle. Shares the check box's registration table and contract: a
+ * radio reports the same ToggleEvent. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Click a radio button through AppKit's real click path, so the group's
+ * exclusivity and the callback dispatch are genuinely exercised (test
+ * helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateRadioClick(JNIEnv *env, jobject thiz,
+    jlong handle);
+
 #ifdef __cplusplus
 }
 #endif

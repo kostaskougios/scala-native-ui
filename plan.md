@@ -19,6 +19,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait + macOS impl + 17 tests + example).
 - **Text area / multi-line edit** — DONE (native `NSTextView` inside an
   `NSScrollView` + `UiTextArea` trait + macOS impl + 14 tests + example).
+- **Radio button + group** — DONE (native `NSButton` radio mode + per-group
+  AppKit action selectors + `UiRadioButton` / `UiRadioButtonGroup` traits +
+  macOS impl + 19 tests + example).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -27,7 +30,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Radio button + group**.
+- Next up: **Password field** (the secure sibling of the text field).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -68,7 +71,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Text area / multi-line edit + scrolling
 - [ ] Password field
 - [x] Check box — tri-state + toggle event
-- [ ] Radio button + radio button group
+- [x] Radio button + radio button group
 - [ ] Combo box / drop-down (editable + non-editable)
 - [ ] List box / list view — selection + selection-change event
 - [ ] Slider (horizontal / vertical, tick marks) + value-change event
@@ -110,7 +113,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field, check box + text area)
+- [x] Value/text change notifications (text field, check box + text area, radio button + group)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -220,3 +223,25 @@ Native→Java strings go through `NewStringUTF`, i.e. *modified* UTF-8:
 supplementary-plane characters (emoji above U+FFFF, e.g. 🎉) do not survive the
 round-trip and come back empty. Specs therefore stick to BMP characters (as
 `TextFieldSpec` does) until the conversion is upgraded to UTF-16 (`NewString`).
+
+### Radio groups over JNI
+AppKit groups `NSButton`s in radio mode *natively*: buttons sharing a
+superview AND an action selector form one mutually exclusive group, and
+selecting one clears the others — even for a programmatic `setState:`
+(verified with standalone AppKit probes; the action's target is NOT part of
+the grouping key). Consequences for the bridge:
+
+1. Every native group registers its own dynamically named action selector
+   (`sel_registerName` + `class_addMethod` on the shared target class), so
+   several groups can live in one window without interfering — there is no
+   group-count limit.
+2. The native layer never clears members itself: AppKit does, and the
+   targets' remembered "previous state" is re-synced afterwards
+   (`syncMemberStates`) so the next event never reports a stale old value.
+3. A member cleared by the exclusivity fires no event of its own — only the
+   button the user acted on reports one; the group reports the move once via
+   `SelectionChangeEvent`, deduplicated so re-clicking the selected member
+   stays silent.
+4. `performClick:` drives the real click path (state change, exclusivity,
+   action dispatch) without a live event loop, so `Ui.simulateRadioClick`
+   exercises it for genuine rather than reproduced.
