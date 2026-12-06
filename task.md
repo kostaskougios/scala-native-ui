@@ -32,7 +32,8 @@ Also maintain the .gitignore file as required.
 Command line tools available include sbt, scala, swing. DO NOT INSTALL ANYTHING. Ask for a tool if it is missing and terminate.
 Do not navigate to any directory above the current directory. Again ask if you need to do that and terminate.
 
-As soon as you complete 1 UI element, put a check near it in plan.md so that next time you pick the next control. And then terminate.
+As soon as you complete 1 UI element, put a check near it in plan.md so that next time you pick the next control. Then git commit
+with your name followed by ":" and then a paragraph describing the change. And then terminate.
 
 Code standards, apply these and fix existing code if necessary:
 - Use identation based syntax. Fix any code that still uses brackets but only if you bump into it.
