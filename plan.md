@@ -22,6 +22,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - **Radio button + group** — DONE (native `NSButton` radio mode + per-group
   AppKit action selectors + `UiRadioButton` / `UiRadioButtonGroup` traits +
   macOS impl + 19 tests + example).
+- **Password field** — DONE (native `NSSecureTextField` + `UiPasswordField`
+  trait extending `UiTextField` + macOS impl + 16 tests + example; the two
+  `nSimulate…Edit` test helpers' latent use-after-free fixed per the MRC
+  rule below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -30,7 +34,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Password field** (the secure sibling of the text field).
+- Next up: **Combo box / drop-down** (editable + non-editable).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -69,7 +73,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Label / static text (incl. multi-line, alignment)
 - [x] Text field (single-line input) + text-change event
 - [x] Text area / multi-line edit + scrolling
-- [ ] Password field
+- [x] Password field
 - [x] Check box — tri-state + toggle event
 - [x] Radio button + radio button group
 - [ ] Combo box / drop-down (editable + non-editable)
@@ -113,7 +117,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field, check box + text area, radio button + group)
+- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -216,7 +220,10 @@ reassigned must be retained (or copied + autoreleased) first, because the
 setter releases the old value. Note the UAF is not reliably reproducible from a
 test — a freed block that happens not to be reused reads back the stale value —
 so `TextAreaSpec` exercises the real `insertText:` path for behaviour, not as a
-deterministic UAF guard.
+deterministic UAF guard. The same latent pattern also sat in the
+`nSimulateTextFieldEdit` / `nSimulateTextAreaEdit` test helpers (they read
+`lastValue` into a bare local and then reassigned it); both were fixed with the
+copy + autorelease rule when the password field was added.
 
 ### Emoji over JNI (known limitation)
 Native→Java strings go through `NewStringUTF`, i.e. *modified* UTF-8:

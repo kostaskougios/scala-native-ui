@@ -186,6 +186,43 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextFieldIsEditable(JNIEnv
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextFieldEdit(JNIEnv *env, jobject thiz,
     jlong handle, jstring text);
 
+/* ---- password field (single-line secret input) ---- */
+/* An NSSecureTextField: the same surface as the text field above, but every
+ * character is rendered as a bullet. The handle is the field itself; its
+ * text is still reported unmasked (masking is a rendering concern). */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPasswordFieldCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring text, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetText(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nPasswordFieldGetText(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPasswordFieldIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPasswordFieldIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+/* Greyed-out hint shown while the field is empty. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle, jstring placeholder);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nPasswordFieldGetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Whether the field accepts typing (false for a read-only display field). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetEditable(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean editable);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPasswordFieldIsEditable(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Replaces the field's contents and reports it as a user edit (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulatePasswordFieldEdit(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text);
+
 /* ---- text area (multi-line editable input) ---- */
 /* The handle is the NSTextView; the enclosing NSScrollView is tracked
  * natively alongside it and receives geometry/visibility changes. */
@@ -229,6 +266,12 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSetActionCallback(JNIEnv *env,
 /* Associate `callback` (an osui/macos/TextChangeCallback) with the native
  * handle so text edits route back to Scala. NULL removes it. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextFieldSetTextChangeCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Associate `callback` (an osui/macos/TextChangeCallback) with a password
+ * field's native handle. Shares the text field's registration table and
+ * dispatch. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPasswordFieldSetTextChangeCallback(JNIEnv *env,
     jobject thiz, jlong handle, jobject callback);
 
 /* Associate `callback` (an osui/macos/TextChangeCallback) with a text area's

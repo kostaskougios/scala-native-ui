@@ -165,6 +165,34 @@ class JniBridge:
   @native def nTextFieldSetEditable(handle: Long, editable: Boolean): Unit
   @native def nTextFieldIsEditable(handle: Long): Boolean
 
+  // ---- password field (single-line secret input) ----
+  // An NSSecureTextField: the same surface as the text field above, but every
+  // character is rendered as a bullet. The handle is the field itself; its
+  // text is still reported unmasked (masking is a rendering concern).
+  @native def nPasswordFieldCreate(
+      parent: Long,
+      text: String,
+      x: Int,
+      y: Int,
+      w: Int,
+      h: Int
+  ): Long
+  @native def nPasswordFieldSetText(handle: Long, text: String): Unit
+  @native def nPasswordFieldGetText(handle: Long): String
+  @native def nPasswordFieldSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nPasswordFieldIsEnabled(handle: Long): Boolean
+  @native def nPasswordFieldSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nPasswordFieldIsVisible(handle: Long): Boolean
+  @native def nPasswordFieldSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nPasswordFieldGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Greyed-out hint shown while the field is empty. */
+  @native def nPasswordFieldSetPlaceholder(handle: Long, placeholder: String): Unit
+  @native def nPasswordFieldGetPlaceholder(handle: Long): String
+  /** Whether the text may be edited (false for a read-only display field). */
+  @native def nPasswordFieldSetEditable(handle: Long, editable: Boolean): Unit
+  @native def nPasswordFieldIsEditable(handle: Long): Boolean
+
   // ---- text area (multi-line editable input) ----
   // The handle is the NSTextView; the enclosing NSScrollView (the widget the
   // user actually sees) is tracked natively alongside it.
@@ -209,10 +237,25 @@ class JniBridge:
   @native def nTextFieldSetTextChangeCallback(handle: Long, callback: TextChangeCallback): Unit
 
   /**
+   * Associate a text-change callback with a password field's native handle.
+   * Shares the text field's registration table and `TextChangeCallback`
+   * contract: a secure field reports the same `ValueChangeEvent`, so both
+   * route through the same dispatch. Passing `null` removes a previous
+   * registration.
+   */
+  @native def nPasswordFieldSetTextChangeCallback(handle: Long, callback: TextChangeCallback): Unit
+
+  /**
    * Replace a text field's contents and report it as a user edit, with the
    * same old/new values the real typing path produces. For tests.
    */
   @native def nSimulateTextFieldEdit(handle: Long, text: String): Unit
+
+  /**
+   * Replace a password field's contents and report it as a user edit, with
+   * the same old/new values the real typing path produces. For tests.
+   */
+  @native def nSimulatePasswordFieldEdit(handle: Long, text: String): Unit
 
   /**
    * Associate a text-change callback with a text area's native handle. This
