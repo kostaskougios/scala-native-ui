@@ -405,6 +405,42 @@ class JniBridge:
    */
   @native def nSimulateListBoxSelect(handle: Long, index: Int): Unit
 
+  // ---- slider (NSSlider) ----
+  // The range, value, orientation and tick marks all round-trip on the
+  // control; `value` clamps an out-of-range write to the range.
+  @native def nSliderCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSliderSetMinValue(handle: Long, min: Double): Unit
+  @native def nSliderGetMinValue(handle: Long): Double
+  @native def nSliderSetMaxValue(handle: Long, max: Double): Unit
+  @native def nSliderGetMaxValue(handle: Long): Double
+  /** An out-of-range value is clamped to the range, not ignored. */
+  @native def nSliderSetValue(handle: Long, value: Double): Unit
+  @native def nSliderGetValue(handle: Long): Double
+  @native def nSliderSetVertical(handle: Long, vertical: Boolean): Unit
+  @native def nSliderIsVertical(handle: Long): Boolean
+  @native def nSliderSetNumberOfTickMarks(handle: Long, count: Int): Unit
+  @native def nSliderGetNumberOfTickMarks(handle: Long): Int
+  @native def nSliderSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSliderIsEnabled(handle: Long): Boolean
+  @native def nSliderSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSliderIsVisible(handle: Long): Boolean
+  @native def nSliderSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSliderGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a value-change callback with a slider's native handle. The
+   * slider reports both the value it replaced and the new one. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nSliderSetValueChangedCallback(handle: Long, callback: ValueCallback): Unit
+
+  /**
+   * Move a slider's knob to `value` as if the user dragged it there, routing
+   * the change through the same callback the real move reaches. For tests.
+   */
+  @native def nSimulateSliderChange(handle: Long, value: Double): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -434,3 +470,11 @@ trait ToggleCallback:
  */
 trait SelectionCallback:
   def onSelectionChanged(selectedIndex: Int): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a slider's value. Both
+ * values are passed because the native layer knows the value the control held
+ * before the move; a listener needs both to decide what else to do.
+ */
+trait ValueCallback:
+  def onValueChanged(oldValue: Double, newValue: Double): Unit

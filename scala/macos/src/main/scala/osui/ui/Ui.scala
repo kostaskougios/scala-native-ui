@@ -114,6 +114,14 @@ object Ui:
     nativeBridge.nSimulateListBoxSelect(list.nativeHandle, index)
 
   /**
+   * Move a slider's knob to `value` as if the user dragged it there, so the
+   * value-change path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateSliderChange(slider: Slider, value: Double): Unit =
+    nativeBridge.nSimulateSliderChange(slider.nativeHandle, value)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

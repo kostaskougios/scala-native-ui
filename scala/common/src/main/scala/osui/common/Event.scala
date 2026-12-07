@@ -17,6 +17,14 @@ final case class ValueChangeEvent(componentId: Long, oldValue: String, newValue:
 /** Fired when selection changes in a list/combobox. */
 final case class SelectionChangeEvent(componentId: Long, selectedIndex: Int) extends Event
 
+/**
+ * Fired when a numeric control (e.g. a slider) changes its value. Carries both
+ * values because a listener usually needs the one it replaced to decide what
+ * else to do, and re-reading the control would race a second concurrent change.
+ */
+final case class NumericChangeEvent(componentId: Long, oldValue: Double, newValue: Double)
+    extends Event
+
 /** Fired when a control gains/loses keyboard focus. */
 final case class FocusEvent(componentId: Long, focused: Boolean) extends Event
 

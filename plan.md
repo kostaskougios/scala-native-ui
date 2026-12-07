@@ -34,6 +34,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   `UiListBox` trait + macOS impl + 16 tests + example; selection events need no
   deferral — the table's `selectedRow` is settled before the delegate runs —
   but a replaced list needs an explicit silent deselect — see the note below).
+- **Slider** — DONE (native `NSSlider` + `UiSlider` trait + macOS impl + 16
+  tests + example; the value-change event reports the replaced and the new
+  value; programmatic writes are silent but keep the remembered value in step
+  — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -42,7 +46,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Slider** (horizontal / vertical, tick marks) + value-change event.
+- Next up: **Progress bar** (determinate + indeterminate).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -86,7 +90,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Radio button + radio button group
 - [x] Combo box / drop-down (editable + non-editable)
 - [x] List box / list view — selection + selection-change event
-- [ ] Slider (horizontal / vertical, tick marks) + value-change event
+- [x] Slider (horizontal / vertical, tick marks) + value-change event
 - [ ] Progress bar (determinate + indeterminate)
 - [ ] Spin box / numeric stepper
 - [ ] Date picker / time picker
@@ -125,7 +129,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field)
+- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -306,3 +310,28 @@ behaviours, all verified with standalone probes:
 
 Re-picking the already-selected row fires nothing (AppKit dedupes), matching
 the combo box's silent re-pick; out-of-range indices are ignored by the bridge.
+
+### Slider: the action is the event, and the remembered value
+An `NSSlider` reports value changes only through its target/action mechanism:
+AppKit sends the action when the user moves the knob, and **never** for a
+programmatic `setDoubleValue:` (verified with a standalone probe). The bridge
+therefore keeps an `OsuiSliderTarget` as the control's action target; its
+`osuiSliderAction:` is the real AppKit action method, and it remembers the
+last value so the event can carry both the replaced and the new one.
+Consequences:
+
+1. Programmatic writes (`value = ...`) are silent by default — no suppression
+   flag is needed — but every write path (`setValue`, `setMinValue`,
+   `setMaxValue`, and the text round-trip) re-syncs `lastValue` to whatever the
+   control now holds, so the next user move never reports a stale "old".
+2. An out-of-range write is **clamped** by AppKit into the range, not ignored —
+   the behaviour every OS toolkit gives a slider, unlike the combo box / list
+   box, which ignore out-of-range indices.
+3. There is no headless "drag the knob" API, so `Ui.simulateSliderChange` sets
+   the value through the real control and then sends the slider's real action
+   to its real target — the same method AppKit sends — and the whole path is
+   synchronous, so the caller observes the event before the JNI call returns.
+4. The SDK exposes orientation as `vertical` (`isVertical` / `setVertical:`),
+   not the old `orientation` / `setOrientation:` pair, which no longer exists;
+   tick marks are visual only — they do not clamp programmatic values unless
+   `allowsTickMarkValuesOnly` is on, which the bridge leaves off.

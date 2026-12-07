@@ -432,6 +432,57 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetSelectionChangedCall
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateListBoxSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- slider (NSSlider) ---- */
+/* The range, value, orientation and tick marks all round-trip on the control
+ * itself; `value` clamps an out-of-range write to the range. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSliderCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetMinValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble min);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSliderGetMinValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetMaxValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble max);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSliderGetMaxValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range value is clamped to the range, not ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble value);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSliderGetValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetVertical(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean vertical);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSliderIsVertical(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetNumberOfTickMarks(JNIEnv *env,
+    jobject thiz, jlong handle, jint count);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nSliderGetNumberOfTickMarks(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSliderIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSliderIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/ValueCallback) with a slider's native
+ * handle. The slider reports both the value it replaced and the new one.
+ * NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetValueChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Move the knob to `value` as if the user dragged it there, routing the change
+ * through the real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSliderChange(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble value);
+
 #ifdef __cplusplus
 }
 #endif
