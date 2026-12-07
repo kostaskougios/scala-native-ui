@@ -604,6 +604,42 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetValueChangedCallb
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDatePickerChange(JNIEnv *env,
     jobject thiz, jlong handle, jlong millis);
 
+/* ---- colour well (NSColorWell) ---- */
+/* The colour is carried as its sRGB components (red, green, blue, alpha), each
+ * in the 0.0-1.0 range; they round-trip exactly. The well reports colour
+ * changes through its target/action mechanism, like the slider. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nColorWellCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* Writes {red, green, blue, alpha} into the supplied 4-element jdoubleArray. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetColor(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble red, jdouble green, jdouble blue, jdouble alpha);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellGetColor(JNIEnv *env, jobject thiz,
+    jlong handle, jdoubleArray out);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nColorWellIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nColorWellIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/ColorCallback) with a colour well's
+ * native handle. Each callback argument is a 4-element jdoubleArray of sRGB
+ * components (red, green, blue, alpha). NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetColorChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Change the colour as if the user picked it, routing the change through the
+ * real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateColorWellChange(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue, jdouble alpha);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,5 +1,6 @@
 package osui.ui
 
+import osui.common.Rgb
 import osui.macos.JniBridge
 import osui.macos.NativeLoader
 
@@ -136,6 +137,16 @@ object Ui:
    */
   def simulateDatePickerChange(picker: DatePicker, millis: Long): Unit =
     nativeBridge.nSimulateDatePickerChange(picker.nativeHandle, millis)
+
+  /**
+   * Change a colour well's colour as if the user picked it, so the
+   * colour-change path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateColorWellChange(well: ColorWell, color: Rgb): Unit =
+    nativeBridge.nSimulateColorWellChange(
+      well.nativeHandle, color.red, color.green, color.blue, color.alpha
+    )
 
   /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and

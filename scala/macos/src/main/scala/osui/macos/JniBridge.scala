@@ -528,6 +528,35 @@ class JniBridge:
    */
   @native def nSimulateDatePickerChange(handle: Long, millis: Long): Unit
 
+  // ---- colour well (NSColorWell) ----
+  // The colour is carried as its sRGB components (red, green, blue, alpha),
+  // each in the 0.0-1.0 range; they round-trip exactly. The well reports colour
+  // changes through its target/action mechanism, like the slider.
+  @native def nColorWellCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nColorWellSetColor(handle: Long, red: Double, green: Double, blue: Double, alpha: Double): Unit
+  /** Writes {red, green, blue, alpha} into the supplied array. */
+  @native def nColorWellGetColor(handle: Long, out: Array[Double]): Unit
+  @native def nColorWellSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nColorWellIsEnabled(handle: Long): Boolean
+  @native def nColorWellSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nColorWellIsVisible(handle: Long): Boolean
+  @native def nColorWellSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nColorWellGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a colour-change callback with a colour well's native handle. Each
+   * callback argument is a 4-element array of sRGB components (red, green,
+   * blue, alpha). Passing `null` removes a previous registration.
+   */
+  @native def nColorWellSetColorChangedCallback(handle: Long, callback: ColorCallback): Unit
+
+  /**
+   * Change a colour well's colour as if the user picked it, routing the change
+   * through the same callback the real change reaches. For tests.
+   */
+  @native def nSimulateColorWellChange(handle: Long, red: Double, green: Double, blue: Double, alpha: Double): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -574,3 +603,12 @@ trait ValueCallback:
  */
 trait DateCallback:
   def onValueChanged(oldValue: Long, newValue: Long): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a colour well's colour.
+ * Each colour is passed as a 4-element array of sRGB components (red, green,
+ * blue, alpha), because the native layer knows the colour the control held
+ * before the change; a listener needs both to decide what else to do.
+ */
+trait ColorCallback:
+  def onColorChanged(oldColor: Array[Double], newColor: Array[Double]): Unit

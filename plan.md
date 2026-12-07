@@ -50,6 +50,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait + macOS impl + 13 tests + example; the picked instant is carried as
   epoch millis, which round-trip exactly; the date-change event has its own
   dispatch — see the note below).
+- **Colour chooser / colour well** — DONE (native `NSColorWell` + `UiColorWell`
+  trait reusing the common `Rgb` + macOS impl + 13 tests + example; the colour
+  is carried as sRGB components, which round-trip exactly, and `text` is its hex
+  form — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -58,7 +62,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Colour chooser / colour well**.
+- Next up: **Font chooser**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -106,7 +110,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Progress bar (determinate + indeterminate)
 - [x] Spin box / numeric stepper
 - [x] Date picker / time picker
-- [ ] Colour chooser / colour well
+- [x] Colour chooser / colour well
 - [ ] Font chooser
 - [ ] File chooser (open / save dialogs)
 - [ ] Folder chooser
@@ -405,3 +409,27 @@ slider's value dispatch (the payload is a `Long`, not a `Double`): its own
 `g_dates` table, `osui_fire_date_change` and `DateCallback.onValueChanged(JJ)V`.
 `Ui.simulateDatePickerChange` sets the value through the real control and sends
 the real action to the real target; the path is synchronous.
+
+### Colour well: sRGB components in, hex out
+An `NSColorWell` is an `NSControl` that reports colour changes through its
+target/action mechanism exactly like the slider, spin box and date picker —
+AppKit sends the action when the user changes the colour and never for a
+programmatic `setColor:` (verified with a standalone probe). The bridge keeps
+the same pattern: an `OsuiColorWellTarget` as the real action target and a
+remembered colour (its four sRGB components) that every write path re-syncs so
+the next user change never reports a stale "old".
+
+The colour is carried as its **sRGB components** (red, green, blue, alpha), each
+in the `0.0`–`1.0` range, reusing the common `Rgb` type rather than inventing a
+new one; they round-trip exactly (verified with a standalone probe), so the
+spec's `color = X; color shouldBe X` is deterministic. The colour-change
+dispatch is separate from the other dispatches because the payload is two
+colours: its own `g_colors` table, `osui_fire_color_change` and
+`ColorCallback.onColorChanged([D[D)V`, each colour a 4-element
+`jdoubleArray`.
+
+`Ui.simulateColorWellChange` sets the colour through the real control and sends
+the real action to the real target; the path is synchronous. `text` is the
+colour's **hex** form (`#RRGGBBAA`, 8-bit sRGB): a colour well's human-readable
+value is a hex colour, and the 8-bit rounding is inherent to that form — the
+`color` property itself stays full-precision.
