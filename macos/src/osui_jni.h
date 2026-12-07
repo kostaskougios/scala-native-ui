@@ -483,6 +483,44 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSliderSetValueChangedCallback(
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSliderChange(JNIEnv *env, jobject thiz,
     jlong handle, jdouble value);
 
+/* ---- progress bar (NSProgressIndicator) ---- */
+/* The bar is display-only and fires no events. A freshly created bar is
+ * determinate; `value` clamps an out-of-range write to the range. Setting
+ * `indeterminate` also starts/stops the native indeterminate animation.
+ * `enabled` is remembered intent: the control has no native disabled state. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nProgressBarCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetMinValue(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble min);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nProgressBarGetMinValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetMaxValue(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble max);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nProgressBarGetMaxValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range value is clamped to the range, not ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble value);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nProgressBarGetValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetIndeterminate(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean indeterminate);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nProgressBarIsIndeterminate(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nProgressBarIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nProgressBarIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
 #ifdef __cplusplus
 }
 #endif

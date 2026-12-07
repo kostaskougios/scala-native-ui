@@ -441,6 +441,30 @@ class JniBridge:
    */
   @native def nSimulateSliderChange(handle: Long, value: Double): Unit
 
+  // ---- progress bar (NSProgressIndicator) ----
+  // The bar is display-only and fires no events. A freshly created bar is
+  // determinate; `value` clamps an out-of-range write to the range. Setting
+  // `indeterminate` also starts/stops the native animation. `enabled` is
+  // remembered intent: the control has no native disabled state.
+  @native def nProgressBarCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nProgressBarSetMinValue(handle: Long, min: Double): Unit
+  @native def nProgressBarGetMinValue(handle: Long): Double
+  @native def nProgressBarSetMaxValue(handle: Long, max: Double): Unit
+  @native def nProgressBarGetMaxValue(handle: Long): Double
+  /** An out-of-range value is clamped to the range, not ignored. */
+  @native def nProgressBarSetValue(handle: Long, value: Double): Unit
+  @native def nProgressBarGetValue(handle: Long): Double
+  @native def nProgressBarSetIndeterminate(handle: Long, indeterminate: Boolean): Unit
+  @native def nProgressBarIsIndeterminate(handle: Long): Boolean
+  /** Remembered intent: the control has no native disabled state. */
+  @native def nProgressBarSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nProgressBarIsEnabled(handle: Long): Boolean
+  @native def nProgressBarSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nProgressBarIsVisible(handle: Long): Boolean
+  @native def nProgressBarSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nProgressBarGetBounds(handle: Long, out: Array[Int]): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

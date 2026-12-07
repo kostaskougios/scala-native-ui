@@ -38,6 +38,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   tests + example; the value-change event reports the replaced and the new
   value; programmatic writes are silent but keep the remembered value in step
   — see the note below).
+- **Progress bar** — DONE (native `NSProgressIndicator` + `UiProgressBar`
+  trait + macOS impl + 10 tests + example; display-only, no events; the bar
+  starts determinate and `setIndeterminate` pairs with the native animation —
+  see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -46,7 +50,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Progress bar** (determinate + indeterminate).
+- Next up: **Spin box / numeric stepper**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -91,7 +95,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Combo box / drop-down (editable + non-editable)
 - [x] List box / list view — selection + selection-change event
 - [x] Slider (horizontal / vertical, tick marks) + value-change event
-- [ ] Progress bar (determinate + indeterminate)
+- [x] Progress bar (determinate + indeterminate)
 - [ ] Spin box / numeric stepper
 - [ ] Date picker / time picker
 - [ ] Colour chooser / colour well
@@ -335,3 +339,24 @@ Consequences:
    not the old `orientation` / `setOrientation:` pair, which no longer exists;
    tick marks are visual only — they do not clamp programmatic values unless
    `allowsTickMarkValuesOnly` is on, which the bridge leaves off.
+
+### Progress bar: display-only, and two AppKit surprises
+`NSProgressIndicator` is the display half of a task, so the bridge gives it no
+events and no simulate helper. Two AppKit behaviours (both verified with
+standalone probes) shape the macOS module:
+
+1. **It is an `NSView`, not an `NSControl`** — it has no native enabled state.
+   The user's enabled intent is therefore remembered on a target and
+   round-tripped (the same trick the text views use for their switches), with
+   no native switch to apply it to.
+2. **A freshly created indicator is indeterminate by default.** The bridge
+   creates it determinate — the common case, and what makes `value` meaningful
+   from the start — and pairs `setIndeterminate:` with `startAnimation:` /
+   `stopAnimation:` so an indeterminate bar actually shows motion. Both
+   animation calls are safe with no run loop, and an un-stopped animation
+   thread does not keep the process alive (so the forked test JVM exits
+   cleanly even if a test leaves a bar animating).
+
+Like the slider, an out-of-range write is clamped into the range by AppKit, not
+ignored; unlike the slider, there is no remembered value to keep in step,
+because nothing ever reads an "old" value.
