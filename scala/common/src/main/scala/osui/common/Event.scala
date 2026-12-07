@@ -40,6 +40,13 @@ final case class DateChangeEvent(componentId: Long, oldValue: Long, newValue: Lo
  */
 final case class ColorChangeEvent(componentId: Long, oldColor: Rgb, newColor: Rgb) extends Event
 
+/**
+ * Fired when a font chooser changes the font it holds. Carries both fonts
+ * because a listener usually needs the one it replaced to decide what else to
+ * do, and re-reading the control would race a second concurrent change.
+ */
+final case class FontChangeEvent(componentId: Long, oldFont: Font, newFont: Font) extends Event
+
 /** Fired when a control gains/loses keyboard focus. */
 final case class FocusEvent(componentId: Long, focused: Boolean) extends Event
 

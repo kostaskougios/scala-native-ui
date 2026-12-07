@@ -557,6 +557,39 @@ class JniBridge:
    */
   @native def nSimulateColorWellChange(handle: Long, red: Double, green: Double, blue: Double, alpha: Double): Unit
 
+  // ---- font chooser (font panel + a button that shows the font) ----
+  // The font is carried as its family (a string) and point size (a double). The
+  // chooser opens the toolkit's font panel; a change arrives through the
+  // target/action path, like the other controls.
+  @native def nFontChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nFontChooserSetFamily(handle: Long, family: String): Unit
+  @native def nFontChooserGetFamily(handle: Long): String
+  @native def nFontChooserSetFontSize(handle: Long, size: Double): Unit
+  @native def nFontChooserGetFontSize(handle: Long): Double
+  @native def nFontChooserSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nFontChooserIsEnabled(handle: Long): Boolean
+  @native def nFontChooserSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nFontChooserIsVisible(handle: Long): Boolean
+  @native def nFontChooserSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nFontChooserGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a font-change callback with a font chooser's native handle. The
+   * callback reports both the font it replaced and the new one, as a family
+   * string and a point size. Passing `null` removes a previous registration.
+   */
+  @native def nFontChooserSetFontChangedCallback(handle: Long, callback: FontCallback): Unit
+
+  /** Open the toolkit's font chooser so the user can pick a font. */
+  @native def nFontChooserShowChooser(handle: Long): Unit
+
+  /**
+   * Change a font chooser's font as if the user picked it, routing the change
+   * through the same callback the real change reaches. For tests.
+   */
+  @native def nSimulateFontChooserChange(handle: Long, family: String, size: Double): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -612,3 +645,12 @@ trait DateCallback:
  */
 trait ColorCallback:
   def onColorChanged(oldColor: Array[Double], newColor: Array[Double]): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a font chooser's font. Both
+ * fonts are passed — each as a family string and a point size — because the
+ * native layer knows the font the control held before the change; a listener
+ * needs both to decide what else to do.
+ */
+trait FontCallback:
+  def onFontChanged(oldFamily: String, oldSize: Double, newFamily: String, newSize: Double): Unit

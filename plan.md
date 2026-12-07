@@ -54,6 +54,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait reusing the common `Rgb` + macOS impl + 13 tests + example; the colour
   is carried as sRGB components, which round-trip exactly, and `text` is its hex
   form — see the note below).
+- **Font chooser** — DONE (native font panel + a button that shows the font +
+  `UiFontChooser` trait reusing the common `Font` + macOS impl + 16 tests +
+  example; the font is carried as family + point size, and a change arrives as
+  `changeFont:` up the responder chain — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -62,7 +66,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Font chooser**.
+- Next up: **File chooser** (open / save dialogs).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -111,7 +115,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Spin box / numeric stepper
 - [x] Date picker / time picker
 - [x] Colour chooser / colour well
-- [ ] Font chooser
+- [x] Font chooser
 - [ ] File chooser (open / save dialogs)
 - [ ] Folder chooser
 - [ ] Toggle / switch button
@@ -433,3 +437,27 @@ the real action to the real target; the path is synchronous. `text` is the
 colour's **hex** form (`#RRGGBBAA`, 8-bit sRGB): a colour well's human-readable
 value is a hex colour, and the 8-bit rounding is inherent to that form — the
 `color` property itself stays full-precision.
+
+### Font chooser: a panel, not a control — two objects, one widget
+AppKit has no embedded font control: the font chooser is the **shared font
+panel**, and a change arrives as `changeFont:` propagated up the responder
+chain, carrying the `NSFontManager` whose `selectedFont` is the new font. The
+bridge therefore pairs two native objects behind one `jlong` handle:
+
+* `OsuiFontChooserButton` — the visible control (an `NSButton`). It shows the
+  current family, opens the panel when clicked, and conforms to `NSFontChanging`
+  so AppKit delivers `changeFont:` to it; it hands the sender to its target.
+* `OsuiFontChooserTarget` — owns the font (family + size) so the next change can
+  report the font it replaced, and fires the Scala callback. Its
+  `osuiHandleFontChangeFromManager:` reads the new font off the sender's
+  `selectedFont` — exactly what a real panel pick delivers.
+
+The font is carried as its **family** (a string) and **point size** (a double),
+reusing the common `Font` type rather than inventing a new one; both survive the
+font manager's `convertFont:toFamily:` exactly for real families (verified with
+standalone probes; an unknown family falls back to the system font). The font
+panel is global, so the chooser starts with the app's current `selectedFont`
+(nil before anything has set one). `text` is `"<family> <size>"`, parsed back by
+splitting on the last space so families may contain spaces. `Ui.simulateFontChooserChange`
+sets the font the panel would show and sends the real change handler the real
+sender it would receive; the path is synchronous.

@@ -19,3 +19,10 @@ object Rgb:
   val Black: Rgb = Rgb(0.0, 0.0, 0.0)
   val Red: Rgb = Rgb(0.9, 0.1, 0.1)
   val Gray: Rgb = Rgb(0.5, 0.5, 0.5)
+
+/**
+ * A font: a family (typeface) and a point size. The size is a `Double` because
+ * the native toolkits carry it as one (`NSFont.pointSize` is a `CGFloat`), even
+ * though callers usually use whole numbers.
+ */
+final case class Font(family: String, size: Double) extends Serializable

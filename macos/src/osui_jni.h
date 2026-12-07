@@ -640,6 +640,49 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nColorWellSetColorChangedCallba
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateColorWellChange(JNIEnv *env,
     jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue, jdouble alpha);
 
+/* ---- font chooser (font panel + a button that shows the font) ---- */
+/* The font is carried as its family (a string) and point size (a double). The
+ * chooser opens the toolkit's font panel; a change arrives through the
+ * target/action path, like the other controls. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFontChooserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetFamily(JNIEnv *env, jobject thiz,
+    jlong handle, jstring family);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nFontChooserGetFamily(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetFontSize(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble size);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nFontChooserGetFontSize(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFontChooserIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFontChooserIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/FontCallback) with a font chooser's
+ * native handle. The callback reports both the font it replaced and the new
+ * one, as a family string and a point size. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserSetFontChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Open the toolkit's font chooser so the user can pick a font. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserShowChooser(JNIEnv *env,
+    jobject thiz, jlong handle);
+
+/* Change the font as if the user picked it, routing the change through the
+ * real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFontChooserChange(JNIEnv *env,
+    jobject thiz, jlong handle, jstring family, jdouble size);
+
 #ifdef __cplusplus
 }
 #endif

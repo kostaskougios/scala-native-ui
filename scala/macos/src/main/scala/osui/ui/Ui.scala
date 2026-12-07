@@ -1,5 +1,6 @@
 package osui.ui
 
+import osui.common.Font
 import osui.common.Rgb
 import osui.macos.JniBridge
 import osui.macos.NativeLoader
@@ -146,6 +147,16 @@ object Ui:
   def simulateColorWellChange(well: ColorWell, color: Rgb): Unit =
     nativeBridge.nSimulateColorWellChange(
       well.nativeHandle, color.red, color.green, color.blue, color.alpha
+    )
+
+  /**
+   * Change a font chooser's font as if the user picked it, so the font-change
+   * path can be exercised without a mouse and a live event loop. Intended for
+   * tests and examples.
+   */
+  def simulateFontChooserChange(chooser: FontChooser, font: Font): Unit =
+    nativeBridge.nSimulateFontChooserChange(
+      chooser.nativeHandle, font.family, font.size
     )
 
   /**
