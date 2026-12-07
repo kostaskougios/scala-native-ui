@@ -390,6 +390,48 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetSelectionChangedCal
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateComboBoxSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- list box (single-column NSTableView) ---- */
+/* The handle is the NSTableView; geometry and visibility live on the
+ * enclosing NSScrollView, which the native layer owns. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nListBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `items` is a java.lang.String[]; replaces the whole list and clears the
+ * selection. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetItems(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray items);
+/* Returns the current list as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nListBoxGetItems(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range index is ignored; a list box cannot be deselected. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nListBoxGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nListBoxIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nListBoxIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a list box's
+ * native handle. Shares the selection-dispatch contract with the combo box:
+ * the list box reports the newly selected index. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select an item as if the user picked it from the list, routing the change
+ * through the real delegate/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateListBoxSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 #ifdef __cplusplus
 }
 #endif

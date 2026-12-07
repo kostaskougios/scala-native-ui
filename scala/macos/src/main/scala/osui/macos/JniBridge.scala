@@ -371,6 +371,40 @@ class JniBridge:
    */
   @native def nSimulateComboBoxSelect(handle: Long, index: Int): Unit
 
+  // ---- list box (single-column NSTableView) ----
+  // A list box shows the whole list and reports the picked row. The handle is
+  // the NSTableView; geometry/visibility live on the enclosing scroll view.
+  // `text` has no native counterpart: the Scala class derives it from the
+  // selection.
+  @native def nListBoxCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Replaces the whole list and clears the selection. */
+  @native def nListBoxSetItems(handle: Long, items: Array[String]): Unit
+  @native def nListBoxGetItems(handle: Long): Array[String]
+  /** An out-of-range index is ignored; a list box cannot be deselected. */
+  @native def nListBoxSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nListBoxGetSelectedIndex(handle: Long): Int
+  @native def nListBoxSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nListBoxIsEnabled(handle: Long): Boolean
+  @native def nListBoxSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nListBoxIsVisible(handle: Long): Boolean
+  @native def nListBoxSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nListBoxGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a selection-change callback with a list box's native handle.
+   * Shares the combo box's SelectionCallback contract. Passing `null` removes
+   * a previous registration.
+   */
+  @native def nListBoxSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+   * Select an item in a list box as if the user picked it from the list,
+   * routing the change through the same callback the real selection reaches.
+   * For tests.
+   */
+  @native def nSimulateListBoxSelect(handle: Long, index: Int): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

@@ -30,6 +30,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   macOS impl + 17 tests + example; AppKit exposes no selected-index accessor so
   the index is tracked natively, and the delegate defers resolution one turn of
   the main queue — see the note below).
+- **List box / list view** — DONE (native single-column `NSTableView` +
+  `UiListBox` trait + macOS impl + 16 tests + example; selection events need no
+  deferral — the table's `selectedRow` is settled before the delegate runs —
+  but a replaced list needs an explicit silent deselect — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -38,7 +42,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **List box / list view** (selection + selection-change event).
+- Next up: **Slider** (horizontal / vertical, tick marks) + value-change event.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -81,7 +85,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Check box — tri-state + toggle event
 - [x] Radio button + radio button group
 - [x] Combo box / drop-down (editable + non-editable)
-- [ ] List box / list view — selection + selection-change event
+- [x] List box / list view — selection + selection-change event
 - [ ] Slider (horizontal / vertical, tick marks) + value-change event
 - [ ] Progress bar (determinate + indeterminate)
 - [ ] Spin box / numeric stepper
@@ -279,3 +283,26 @@ thread only, where draining cannot deadlock the queue. Programmatic writes stay
 silent via the `suppressEvent` flag (AppKit fires the delegate even for
 `selectItemAtIndex:`), and `nComboBoxSetSelectedIndex` records the index
 directly, so the silent path never touches the deferred machinery.
+
+### List box: no deferral, but an explicit silent deselect
+AppKit has no dedicated list-box control; a single-column `NSTableView`
+(`OsuiListBoxTarget`, the table's data source AND delegate) is the idiomatic
+equivalent and the foundation the table/grid item will build on. Three
+behaviours, all verified with standalone probes:
+
+1. `tableViewSelectionDidChange:` is delivered as the notification itself (the
+   table view is its `object`) — like the combo box, the argument must not be
+   messaged as the table. But unlike the combo box, `selectedRow` is **already
+   settled** when the delegate runs, so the index is read synchronously: no
+   deferral, no pending count, and `Ui.simulateListBoxSelect` observes the
+   event before the JNI call returns.
+2. `reloadData` **keeps** the selection when the selected row is still in range
+   (it only drops it when the row falls off the end), so `nListBoxSetItems`
+   deselects explicitly after the reload — wrapped in `suppressEvent` because
+   `deselectAll:` drives the delegate too.
+3. The table is an `NSControl`, so `setEnabled:`/`isEnabled` round-trip on the
+   control itself (no remembered flag as the text views need); a disabled table
+   silently refuses selection, which the specs therefore never exercise.
+
+Re-picking the already-selected row fires nothing (AppKit dedupes), matching
+the combo box's silent re-pick; out-of-range indices are ignored by the bridge.

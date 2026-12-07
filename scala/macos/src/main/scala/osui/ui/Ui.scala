@@ -106,6 +106,14 @@ object Ui:
     nativeBridge.nSimulateComboBoxSelect(combo.nativeHandle, index)
 
   /**
+   * Select an item in a list box as if the user picked it from the list, so
+   * the selection-change path can be exercised without a mouse and a live
+   * event loop. Intended for tests and examples.
+   */
+  def simulateListBoxSelect(list: ListBox, index: Int): Unit =
+    nativeBridge.nSimulateListBoxSelect(list.nativeHandle, index)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
