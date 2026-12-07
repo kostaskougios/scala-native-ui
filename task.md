@@ -44,3 +44,4 @@ Code standards, apply these and fix existing code if necessary:
     import scala.util.control.NonFatal
     catch
       case t if NonFatal(t) =>
+- Tests should be agent-friendly, i.e. they should have a reasonable timeout so that they don't get stuck while an agent runs them

@@ -339,6 +339,57 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRadioButtonSetStateChangedCall
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateRadioClick(JNIEnv *env, jobject thiz,
     jlong handle);
 
+/* ---- combo box (drop-down list) ---- */
+/* An NSComboBox. The selected index is tracked natively: AppKit exposes no
+ * `selectedIndex` accessor, so the native delegate remembers it and fires the
+ * selection event when the user picks an item. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nComboBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `items` is a java.lang.String[]; replaces the whole list. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetItems(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray items);
+/* Returns the current list as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nComboBoxGetItems(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nComboBoxGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Whether the user may type an arbitrary value (vs. picking from the list). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetEditable(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean editable);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nComboBoxIsEditable(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* The field's current value (the selected item, or typed text). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetText(JNIEnv *env, jobject thiz,
+    jlong handle, jstring text);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nComboBoxGetText(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nComboBoxIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nComboBoxIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a combo box's
+ * native handle. Shares the selection-dispatch contract: the combo box reports
+ * the newly selected index. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nComboBoxSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select an item as if the user picked it from the drop-down, routing the
+ * change through the real delegate/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateComboBoxSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 #ifdef __cplusplus
 }
 #endif

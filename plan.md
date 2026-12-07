@@ -26,6 +26,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait extending `UiTextField` + macOS impl + 16 tests + example; the two
   `nSimulate…Edit` test helpers' latent use-after-free fixed per the MRC
   rule below).
+- **Combo box / drop-down** — DONE (native `NSComboBox` + `UiComboBox` trait +
+  macOS impl + 17 tests + example; AppKit exposes no selected-index accessor so
+  the index is tracked natively, and the delegate defers resolution one turn of
+  the main queue — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -34,7 +38,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Combo box / drop-down** (editable + non-editable).
+- Next up: **List box / list view** (selection + selection-change event).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -76,7 +80,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Password field
 - [x] Check box — tri-state + toggle event
 - [x] Radio button + radio button group
-- [ ] Combo box / drop-down (editable + non-editable)
+- [x] Combo box / drop-down (editable + non-editable)
 - [ ] List box / list view — selection + selection-change event
 - [ ] Slider (horizontal / vertical, tick marks) + value-change event
 - [ ] Progress bar (determinate + indeterminate)
@@ -252,3 +256,26 @@ the grouping key). Consequences for the bridge:
 4. `performClick:` drives the real click path (state change, exclusivity,
    action dispatch) without a live event loop, so `Ui.simulateRadioClick`
    exercises it for genuine rather than reproduced.
+
+### Combo box selection: two AppKit traps, deferred resolution
+`NSComboBox` has **no selected-index accessor**, so the index is tracked by the
+widget's delegate (`OsuiComboTarget`). Two AppKit behaviours make a synchronous
+read impossible (both verified with standalone probes):
+
+1. `comboBoxSelectionDidChange:` is delivered as the
+   `NSComboBoxSelectionDidChangeNotification` **itself**, not the combo box, so
+   the argument must never be messaged as one — the target operates on the combo
+   box it owns (via its stored handle) and ignores `sender`.
+2. The notification is posted **before** AppKit writes the new selection into
+   `stringValue`, so resolving the index right in the delegate reads the stale
+   (empty) value and reports `-1`.
+
+The delegate therefore defers resolution one turn of the main queue
+(`dispatch_async`), by which point `stringValue` is settled. To keep the event
+observable **synchronously** (as every other widget's event is), the delegate
+counts in-flight resolutions in `g_pending_selections` and
+`nSimulateComboBoxSelect` drains on that count — bounded (1 s) and off the main
+thread only, where draining cannot deadlock the queue. Programmatic writes stay
+silent via the `suppressEvent` flag (AppKit fires the delegate even for
+`selectItemAtIndex:`), and `nComboBoxSetSelectedIndex` records the index
+directly, so the silent path never touches the deferred machinery.

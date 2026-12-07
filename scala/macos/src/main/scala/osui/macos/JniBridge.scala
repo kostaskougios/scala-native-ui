@@ -335,6 +335,42 @@ class JniBridge:
    */
   @native def nSimulateRadioClick(handle: Long): Unit
 
+  // ---- combo box (drop-down list) ----
+  // An NSComboBox. The selected index is tracked natively (AppKit exposes no
+  // `selectedIndex` accessor); the native delegate fires the selection event
+  // when the user picks an item. `text` is the field's current value.
+  @native def nComboBoxCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nComboBoxSetItems(handle: Long, items: Array[String]): Unit
+  @native def nComboBoxGetItems(handle: Long): Array[String]
+  @native def nComboBoxSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nComboBoxGetSelectedIndex(handle: Long): Int
+  /** Whether the user may type an arbitrary value (vs. picking from the list). */
+  @native def nComboBoxSetEditable(handle: Long, editable: Boolean): Unit
+  @native def nComboBoxIsEditable(handle: Long): Boolean
+  /** The field's current value (the selected item, or typed text). */
+  @native def nComboBoxSetText(handle: Long, text: String): Unit
+  @native def nComboBoxGetText(handle: Long): String
+  @native def nComboBoxSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nComboBoxIsEnabled(handle: Long): Boolean
+  @native def nComboBoxSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nComboBoxIsVisible(handle: Long): Boolean
+  @native def nComboBoxSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nComboBoxGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a selection-change callback with a combo box's native handle.
+   * Passing `null` removes a previous registration.
+   */
+  @native def nComboBoxSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+   * Select an item in a combo box as if the user picked it from the drop-down,
+   * routing the change through the same callback the real selection reaches.
+   * For tests.
+   */
+  @native def nSimulateComboBoxSelect(handle: Long, index: Int): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -357,3 +393,10 @@ trait TextChangeCallback:
  */
 trait ToggleCallback:
   def onStateChanged(oldState: Int, newState: Int): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a combo box's selection.
+ * AppKit reports only the new selection, so the index is passed directly.
+ */
+trait SelectionCallback:
+  def onSelectionChanged(selectedIndex: Int): Unit
