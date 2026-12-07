@@ -42,6 +42,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait + macOS impl + 10 tests + example; display-only, no events; the bar
   starts determinate and `setIndeterminate` pairs with the native animation —
   see the note below).
+- **Spin box / numeric stepper** — DONE (native `NSStepper` + `UiSpinBox`
+  trait + macOS impl + 15 tests + example; the value-change event shares the
+  slider's dispatch; programmatic writes are silent but keep the remembered
+  value in step — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -50,7 +54,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Spin box / numeric stepper**.
+- Next up: **Date picker / time picker**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -96,7 +100,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] List box / list view — selection + selection-change event
 - [x] Slider (horizontal / vertical, tick marks) + value-change event
 - [x] Progress bar (determinate + indeterminate)
-- [ ] Spin box / numeric stepper
+- [x] Spin box / numeric stepper
 - [ ] Date picker / time picker
 - [ ] Colour chooser / colour well
 - [ ] Font chooser
@@ -133,7 +137,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider)
+- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -360,3 +364,20 @@ standalone probes) shape the macOS module:
 Like the slider, an out-of-range write is clamped into the range by AppKit, not
 ignored; unlike the slider, there is no remembered value to keep in step,
 because nothing ever reads an "old" value.
+
+### Spin box: the slider's action machinery, reused
+An `NSStepper` is an `NSControl` that reports value changes through its
+target/action mechanism exactly like the slider — AppKit sends the action when
+the user steps the value and never for a programmatic `setDoubleValue:`
+(verified with a standalone probe). The bridge therefore reuses the slider's
+whole pattern: an `OsuiSpinBoxTarget` as the real action target, a remembered
+`lastValue` that every write path (value, min, max, text) re-syncs so the next
+user step never reports a stale "old", and the shared `g_values` registration
+table and `osui_fire_value_change` dispatch — a spin box reports the same
+`NumericChangeEvent` as a slider, so both route through one dispatch.
+`Ui.simulateSpinBoxChange` sets the value through the real control and sends
+the real action to the real target; the path is synchronous. Notes: the
+control's own defaults are odd (max 59, `valueWraps` on) but the bridge never
+depends on them; `valueWraps` only affects user steps (a programmatic
+out-of-range write is clamped even when wrapping is on), and the bridge leaves
+it at the native default.

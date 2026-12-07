@@ -521,6 +521,54 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarSetBounds(JNIEnv *e
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nProgressBarGetBounds(JNIEnv *env,
     jobject thiz, jlong handle, jintArray out);
 
+/* ---- spin box / numeric stepper (NSStepper) ---- */
+/* The range, step and value all round-trip on the control; `value` clamps an
+ * out-of-range write to the range. The stepper reports value changes through
+ * its target/action mechanism, like the slider. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSpinBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetMinValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble min);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSpinBoxGetMinValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetMaxValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble max);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSpinBoxGetMaxValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetIncrement(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble increment);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSpinBoxGetIncrement(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range value is clamped to the range, not ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetValue(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble value);
+JNIEXPORT jdouble JNICALL Java_osui_macos_JniBridge_nSpinBoxGetValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSpinBoxIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSpinBoxIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/ValueCallback) with a spin box's native
+ * handle. Shares the slider's value-change dispatch: the spin box reports both
+ * the value it replaced and the new one. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetValueChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Step the value to `value` as if the user stepped it there, routing the change
+ * through the real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSpinBoxChange(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble value);
+
 #ifdef __cplusplus
 }
 #endif

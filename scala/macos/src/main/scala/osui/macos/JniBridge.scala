@@ -465,6 +465,41 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nProgressBarGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- spin box / numeric stepper (NSStepper) ----
+  // The range, step and value all round-trip on the control; `value` clamps an
+  // out-of-range write to the range. The stepper reports value changes through
+  // its target/action mechanism, like the slider.
+  @native def nSpinBoxCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSpinBoxSetMinValue(handle: Long, min: Double): Unit
+  @native def nSpinBoxGetMinValue(handle: Long): Double
+  @native def nSpinBoxSetMaxValue(handle: Long, max: Double): Unit
+  @native def nSpinBoxGetMaxValue(handle: Long): Double
+  @native def nSpinBoxSetIncrement(handle: Long, increment: Double): Unit
+  @native def nSpinBoxGetIncrement(handle: Long): Double
+  /** An out-of-range value is clamped to the range, not ignored. */
+  @native def nSpinBoxSetValue(handle: Long, value: Double): Unit
+  @native def nSpinBoxGetValue(handle: Long): Double
+  @native def nSpinBoxSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSpinBoxIsEnabled(handle: Long): Boolean
+  @native def nSpinBoxSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSpinBoxIsVisible(handle: Long): Boolean
+  @native def nSpinBoxSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSpinBoxGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a value-change callback with a spin box's native handle. Shares
+   * the slider's ValueCallback contract. Passing `null` removes a previous
+   * registration.
+   */
+  @native def nSpinBoxSetValueChangedCallback(handle: Long, callback: ValueCallback): Unit
+
+  /**
+   * Step a spin box's value to `value` as if the user stepped it there, routing
+   * the change through the same callback the real step reaches. For tests.
+   */
+  @native def nSimulateSpinBoxChange(handle: Long, value: Double): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

@@ -122,6 +122,14 @@ object Ui:
     nativeBridge.nSimulateSliderChange(slider.nativeHandle, value)
 
   /**
+   * Step a spin box's value to `value` as if the user stepped it there, so the
+   * value-change path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateSpinBoxChange(spin: SpinBox, value: Double): Unit =
+    nativeBridge.nSimulateSpinBoxChange(spin.nativeHandle, value)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
