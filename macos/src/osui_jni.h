@@ -683,6 +683,45 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFontChooserShowChooser(JNIEnv 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFontChooserChange(JNIEnv *env,
     jobject thiz, jlong handle, jstring family, jdouble size);
 
+/* ---- file chooser (open/save panels) ---- */
+/* The chooser holds the path of the file that was picked (the empty string
+ * when nothing has been picked). A pick arrives through the target/action
+ * path, like the other controls. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetPath(JNIEnv *env, jobject thiz,
+    jlong handle, jstring path);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nFileChooserGetPath(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFileChooserIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFileChooserIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/FileCallback) with a file chooser's
+ * native handle. The callback reports the path of the file that was picked.
+ * NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetFileChosenCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Open the toolkit's file chooser so the user can pick a file. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserShowChooser(JNIEnv *env,
+    jobject thiz, jlong handle);
+
+/* Pick `path` as if the user chose it, routing the change through the real
+ * action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFileChooserChange(JNIEnv *env,
+    jobject thiz, jlong handle, jstring path);
+
 #ifdef __cplusplus
 }
 #endif

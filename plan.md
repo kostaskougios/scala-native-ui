@@ -58,6 +58,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   `UiFontChooser` trait reusing the common `Font` + macOS impl + 16 tests +
   example; the font is carried as family + point size, and a change arrives as
   `changeFont:` up the responder chain — see the note below).
+- **File chooser** — DONE (native open panel + a button that shows the picked
+  path + `UiFileChooser` trait + macOS impl + 12 tests + example; the panel is
+  modal and user-driven, so a pick is routed through the same target method the
+  panel's result would — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -66,7 +70,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **File chooser** (open / save dialogs).
+- Next up: **Folder chooser**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -116,7 +120,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Date picker / time picker
 - [x] Colour chooser / colour well
 - [x] Font chooser
-- [ ] File chooser (open / save dialogs)
+- [x] File chooser (open / save dialogs)
 - [ ] Folder chooser
 - [ ] Toggle / switch button
 - [ ] Segmented control
@@ -461,3 +465,23 @@ panel is global, so the chooser starts with the app's current `selectedFont`
 splitting on the last space so families may contain spaces. `Ui.simulateFontChooserChange`
 sets the font the panel would show and sends the real change handler the real
 sender it would receive; the path is synchronous.
+
+### File chooser: a modal panel, routed through the same target method
+AppKit has no embedded file-chooser control either: the chooser is the **open
+panel**, opened on demand. The bridge pairs two native objects behind one
+handle, the same shape as the font chooser: the visible control (an `NSButton`
+that shows the picked path, or a `Choose...` placeholder while nothing has been
+picked) and `OsuiFileChooserTarget` (which owns the picked path and fires the
+Scala callback).
+
+The panel is modal and driven by the user, so a real pick cannot be exercised
+headlessly — `NSOpenPanel.runModal` would block with no one to answer it. The
+bridge therefore routes a pick through `osuiHandleChosenPath:`, the same target
+method the panel's result would call: `Ui.simulateFileChooserChange` sets the
+path and sends that method, so registration and dispatch are genuinely exercised
+and the caller observes the event synchronously. `showChooser` opens the real
+panel (best-effort; never called by the specs). A programmatic write
+(`path = ...` / `text = ...`) updates the path silently. The path is carried as
+a plain string and round-trips exactly for ASCII; the module's known
+`NewStringUTF` limitation for supplementary-plane characters applies to paths
+too.

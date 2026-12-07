@@ -47,6 +47,12 @@ final case class ColorChangeEvent(componentId: Long, oldColor: Rgb, newColor: Rg
  */
 final case class FontChangeEvent(componentId: Long, oldFont: Font, newFont: Font) extends Event
 
+/**
+ * Fired when a file chooser picks a file. Carries the picked file's path,
+ * because a listener needs to know which file was chosen.
+ */
+final case class FileChosenEvent(componentId: Long, path: String) extends Event
+
 /** Fired when a control gains/loses keyboard focus. */
 final case class FocusEvent(componentId: Long, focused: Boolean) extends Event
 

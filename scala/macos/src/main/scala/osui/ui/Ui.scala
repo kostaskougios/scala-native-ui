@@ -160,6 +160,14 @@ object Ui:
     )
 
   /**
+   * Pick `path` in a file chooser as if the user chose it, so the file-chosen
+   * path can be exercised without a mouse and a live event loop. Intended for
+   * tests and examples.
+   */
+  def simulateFileChooserChange(chooser: FileChooser, path: String): Unit =
+    nativeBridge.nSimulateFileChooserChange(chooser.nativeHandle, path)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

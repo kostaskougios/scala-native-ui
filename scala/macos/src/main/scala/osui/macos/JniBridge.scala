@@ -590,6 +590,37 @@ class JniBridge:
    */
   @native def nSimulateFontChooserChange(handle: Long, family: String, size: Double): Unit
 
+  // ---- file chooser (open/save panels) ----
+  // The chooser holds the path of the file that was picked (the empty string
+  // when nothing has been picked). A pick arrives through the target/action
+  // path, like the other controls.
+  @native def nFileChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nFileChooserSetPath(handle: Long, path: String): Unit
+  @native def nFileChooserGetPath(handle: Long): String
+  @native def nFileChooserSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nFileChooserIsEnabled(handle: Long): Boolean
+  @native def nFileChooserSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nFileChooserIsVisible(handle: Long): Boolean
+  @native def nFileChooserSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nFileChooserGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a file-chosen callback with a file chooser's native handle. The
+   * callback reports the path of the file that was picked. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nFileChooserSetFileChosenCallback(handle: Long, callback: FileCallback): Unit
+
+  /** Open the toolkit's file chooser so the user can pick a file. */
+  @native def nFileChooserShowChooser(handle: Long): Unit
+
+  /**
+   * Pick `path` in a file chooser as if the user chose it, routing the change
+   * through the same callback the real pick reaches. For tests.
+   */
+  @native def nSimulateFileChooserChange(handle: Long, path: String): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -654,3 +685,11 @@ trait ColorCallback:
  */
 trait FontCallback:
   def onFontChanged(oldFamily: String, oldSize: Double, newFamily: String, newSize: Double): Unit
+
+/**
+ * Scala-side contract invoked when the user picks a file in a file chooser. The
+ * path of the picked file is passed, because a listener needs to know which
+ * file was chosen.
+ */
+trait FileCallback:
+  def onFileChosen(path: String): Unit
