@@ -569,6 +569,41 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSpinBoxSetValueChangedCallback
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSpinBoxChange(JNIEnv *env,
     jobject thiz, jlong handle, jdouble value);
 
+/* ---- date picker (NSDatePicker) ---- */
+/* The picked instant is carried as epoch milliseconds and round-trips exactly;
+ * the control holds whatever instant it is given. The picker reports changes
+ * through its target/action mechanism, like the slider. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nDatePickerCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetValue(JNIEnv *env, jobject thiz,
+    jlong handle, jlong millis);
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nDatePickerGetValue(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nDatePickerIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nDatePickerIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/DateCallback) with a date picker's
+ * native handle. The picker reports both the instant it replaced and the new
+ * one, as epoch milliseconds. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDatePickerSetValueChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Pick `millis` as if the user chose it, routing the change through the real
+ * action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDatePickerChange(JNIEnv *env,
+    jobject thiz, jlong handle, jlong millis);
+
 #ifdef __cplusplus
 }
 #endif

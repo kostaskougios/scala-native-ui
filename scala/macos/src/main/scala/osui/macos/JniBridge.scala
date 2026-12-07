@@ -500,6 +500,34 @@ class JniBridge:
    */
   @native def nSimulateSpinBoxChange(handle: Long, value: Double): Unit
 
+  // ---- date picker (NSDatePicker) ----
+  // The picked instant is carried as epoch milliseconds and round-trips
+  // exactly; the control holds whatever instant it is given. The picker reports
+  // changes through its target/action mechanism, like the slider.
+  @native def nDatePickerCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nDatePickerSetValue(handle: Long, millis: Long): Unit
+  @native def nDatePickerGetValue(handle: Long): Long
+  @native def nDatePickerSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nDatePickerIsEnabled(handle: Long): Boolean
+  @native def nDatePickerSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nDatePickerIsVisible(handle: Long): Boolean
+  @native def nDatePickerSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nDatePickerGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a date-change callback with a date picker's native handle. The
+   * picker reports both the instant it replaced and the new one, as epoch
+   * milliseconds. Passing `null` removes a previous registration.
+   */
+  @native def nDatePickerSetValueChangedCallback(handle: Long, callback: DateCallback): Unit
+
+  /**
+   * Pick `millis` in a date picker as if the user chose it, routing the change
+   * through the same callback the real pick reaches. For tests.
+   */
+  @native def nSimulateDatePickerChange(handle: Long, millis: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -537,3 +565,12 @@ trait SelectionCallback:
  */
 trait ValueCallback:
   def onValueChanged(oldValue: Double, newValue: Double): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a date picker's pick. Both
+ * instants are passed, as epoch milliseconds, because the native layer knows
+ * the instant the control held before the pick; a listener needs both to decide
+ * what else to do.
+ */
+trait DateCallback:
+  def onValueChanged(oldValue: Long, newValue: Long): Unit

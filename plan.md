@@ -46,6 +46,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   trait + macOS impl + 15 tests + example; the value-change event shares the
   slider's dispatch; programmatic writes are silent but keep the remembered
   value in step — see the note below).
+- **Date picker / time picker** — DONE (native `NSDatePicker` + `UiDatePicker`
+  trait + macOS impl + 13 tests + example; the picked instant is carried as
+  epoch millis, which round-trip exactly; the date-change event has its own
+  dispatch — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -54,7 +58,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Date picker / time picker**.
+- Next up: **Colour chooser / colour well**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -101,7 +105,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Slider (horizontal / vertical, tick marks) + value-change event
 - [x] Progress bar (determinate + indeterminate)
 - [x] Spin box / numeric stepper
-- [ ] Date picker / time picker
+- [x] Date picker / time picker
 - [ ] Colour chooser / colour well
 - [ ] Font chooser
 - [ ] File chooser (open / save dialogs)
@@ -137,7 +141,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [ ] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
-- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box)
+- [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [ ] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
@@ -381,3 +385,23 @@ control's own defaults are odd (max 59, `valueWraps` on) but the bridge never
 depends on them; `valueWraps` only affects user steps (a programmatic
 out-of-range write is clamped even when wrapping is on), and the bridge leaves
 it at the native default.
+
+### Date picker: the instant is epoch millis, with its own dispatch
+An `NSDatePicker` is an `NSControl` that reports changes through its
+target/action mechanism exactly like the slider and spin box — AppKit sends the
+action when the user picks an instant and never for a programmatic
+`setDateValue:` (verified with a standalone probe). The bridge keeps the same
+pattern: an `OsuiDatePickerTarget` as the real action target and a remembered
+`lastMillis` that every write path re-syncs so the next user pick never reports
+a stale "old".
+
+The picked instant is carried as **epoch milliseconds**, not a wall-clock
+date: a calendar date depends on the picker's calendar and time zone, whereas
+millis are unambiguous. The millis ↔ `NSDate` conversion round-trips exactly
+(verified with a standalone probe across the epoch, the Apple reference date,
+sub-second and negative instants), so the spec's `dateValue = X; dateValue
+shouldBe X` is deterministic. The date-change dispatch is separate from the
+slider's value dispatch (the payload is a `Long`, not a `Double`): its own
+`g_dates` table, `osui_fire_date_change` and `DateCallback.onValueChanged(JJ)V`.
+`Ui.simulateDatePickerChange` sets the value through the real control and sends
+the real action to the real target; the path is synchronous.

@@ -130,6 +130,14 @@ object Ui:
     nativeBridge.nSimulateSpinBoxChange(spin.nativeHandle, value)
 
   /**
+   * Pick `millis` in a date picker as if the user chose it, so the
+   * date-change path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateDatePickerChange(picker: DatePicker, millis: Long): Unit =
+    nativeBridge.nSimulateDatePickerChange(picker.nativeHandle, millis)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
