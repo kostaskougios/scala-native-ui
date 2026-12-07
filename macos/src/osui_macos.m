@@ -6139,10 +6139,13 @@ static NSString *osui_file_title(NSString *path) {
   jlong handle;
 }
 
-- (instancetype)initWithHandle:(jlong)h path:(NSString *)p;
+- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders;
 
 /// The path of the file that was picked; the empty string before anything has.
 @property(nonatomic, copy) NSString *path;
+
+/// Whether the panel picks directories instead of files.
+@property(nonatomic) BOOL foldersOnly;
 
 /// The button's action: open the panel, and route its result through
 /// `osuiHandleChosenPath:`.
@@ -6154,18 +6157,19 @@ static NSString *osui_file_title(NSString *path) {
 
 @implementation OsuiFileChooserTarget
 
-- (instancetype)initWithHandle:(jlong)h path:(NSString *)p {
+- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders {
   if (self = [super init]) {
     self->handle = h;
     _path = [p copy];   // `copy` property: retained for the chooser's lifetime
+    _foldersOnly = folders;
   }
   return self;
 }
 
 - (void)osuiOpenChooser:(id)sender {
   NSOpenPanel *panel = [NSOpenPanel openPanel];   // autoreleased; we do not own it
-  [panel setCanChooseFiles:YES];
-  [panel setCanChooseDirectories:NO];
+  [panel setCanChooseFiles:!self.foldersOnly];
+  [panel setCanChooseDirectories:self.foldersOnly];
   NSInteger result = [panel runModal];
   if (result == NSModalResponseOK) {
     NSURL *url = [[panel URLs] firstObject];
@@ -6251,7 +6255,39 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env
       NSButton *button = [[NSButton alloc] initWithFrame:frame];
       [button setTitle:osui_file_title(path)];
       OsuiFileChooserTarget *target = [[OsuiFileChooserTarget alloc]
-          initWithHandle:(jlong)(intptr_t)button path:path];
+          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:NO];
+      [button setTarget:target];
+      [button setAction:@selector(osuiOpenChooser:)];
+
+      if (!g_fileTargets) g_fileTargets = [[NSMutableDictionary alloc] init];
+      g_fileTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)button]] = target;
+
+      osui_attach_view(parentWindow, button);
+      chooser = button;
+    }
+  });
+  return (jlong)(intptr_t)chooser;
+}
+
+// The folder chooser: the same control, but its panel picks directories instead
+// of files. Everything else (path, enabled, visibility, bounds, the
+// file-chosen callback, showChooser) is shared with the file chooser, so only
+// creation differs.
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFolderChooserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  __block NSButton *chooser = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      // A fresh chooser holds no folder yet, so its button shows the placeholder.
+      NSString *path = @"";
+      NSButton *button = [[NSButton alloc] initWithFrame:frame];
+      [button setTitle:osui_file_title(path)];
+      OsuiFileChooserTarget *target = [[OsuiFileChooserTarget alloc]
+          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:YES];
       [button setTarget:target];
       [button setAction:@selector(osuiOpenChooser:)];
 

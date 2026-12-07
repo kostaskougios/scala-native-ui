@@ -595,6 +595,11 @@ class JniBridge:
   // when nothing has been picked). A pick arrives through the target/action
   // path, like the other controls.
   @native def nFileChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /**
+   * The folder chooser: the same control, but its panel picks directories
+   * instead of files. Everything else is shared with the file chooser.
+   */
+  @native def nFolderChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
   @native def nFileChooserSetPath(handle: Long, path: String): Unit
   @native def nFileChooserGetPath(handle: Long): String
   @native def nFileChooserSetEnabled(handle: Long, enabled: Boolean): Unit

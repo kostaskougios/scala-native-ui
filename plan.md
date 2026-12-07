@@ -62,6 +62,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   path + `UiFileChooser` trait + macOS impl + 12 tests + example; the panel is
   modal and user-driven, so a pick is routed through the same target method the
   panel's result would — see the note below).
+- **Folder chooser** — DONE (the file chooser with its panel restricted to
+  directories + `UiFolderChooser extends UiFileChooser` trait + macOS impl + 13
+  tests + example; only creation differs, everything else is shared — see the
+  note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -70,7 +74,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Folder chooser**.
+- Next up: **Toggle / switch button**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -121,7 +125,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Colour chooser / colour well
 - [x] Font chooser
 - [x] File chooser (open / save dialogs)
-- [ ] Folder chooser
+- [x] Folder chooser
 - [ ] Toggle / switch button
 - [ ] Segmented control
 - [ ] Rating / star control
@@ -485,3 +489,14 @@ panel (best-effort; never called by the specs). A programmatic write
 a plain string and round-trips exactly for ASCII; the module's known
 `NewStringUTF` limitation for supplementary-plane characters applies to paths
 too.
+
+### Folder chooser: the file chooser with its panel restricted to directories
+A folder chooser is a file chooser whose open panel picks directories instead of
+files, so the bridge shares everything but creation: `UiFolderChooser extends
+UiFileChooser` (the same path, the same `FileChosenEvent` and `FileCallback`, the
+same `showChooser`), and the native `OsuiFileChooserTarget` gains a `foldersOnly`
+flag that `osuiOpenChooser:` reads to set `canChooseFiles` /
+`canChooseDirectories`. Only `nFolderChooserCreate` is new; the folder chooser
+reuses the file chooser's path / enabled / visibility / bounds / callback /
+simulate JNI. The specs verify the shared behaviour and that a folder chooser and
+a file chooser in one window keep their events separate.

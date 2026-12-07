@@ -689,6 +689,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFontChooserChange(JNIE
  * path, like the other controls. */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h);
+/* The folder chooser: the same control, but its panel picks directories instead
+ * of files. Everything else is shared with the file chooser. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFolderChooserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserSetPath(JNIEnv *env, jobject thiz,
     jlong handle, jstring path);
 JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nFileChooserGetPath(JNIEnv *env,
