@@ -756,6 +756,34 @@ class JniBridge:
    */
   @native def nSimulateSearchFieldSearch(handle: Long): Unit
 
+  // ---- panel (container) ----
+  // A panel is the generic container: a plain NSBox placed inside a window (or
+  // another container) that adopts child widgets as subviews. It fires no
+  // events of its own. `enabled` is the user intent remembered natively: the
+  // NSBox is an NSView, not an NSControl, so it has no native disabled state.
+  @native def nPanelCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nPanelSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nPanelIsEnabled(handle: Long): Boolean
+  @native def nPanelSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nPanelIsVisible(handle: Long): Boolean
+  @native def nPanelSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nPanelGetBounds(handle: Long, out: Array[Int]): Unit
+
+  // ---- group box (titled container) ----
+  // A group box is a panel in all but appearance: the same NSBox, but its
+  // border carries a title. Only creation and the title differ from the panel.
+  @native def nGroupBoxCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nGroupBoxSetTitle(handle: Long, title: String): Unit
+  @native def nGroupBoxGetTitle(handle: Long): String
+  @native def nGroupBoxSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nGroupBoxIsEnabled(handle: Long): Boolean
+  @native def nGroupBoxSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nGroupBoxIsVisible(handle: Long): Boolean
+  @native def nGroupBoxSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nGroupBoxGetBounds(handle: Long, out: Array[Int]): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

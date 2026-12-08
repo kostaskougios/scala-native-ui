@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.Rectangle
 import osui.common.RatingChangeEvent
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiRatingControl
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -104,7 +105,7 @@ object RatingControl:
    * given frame. The rating starts at 0 (unrated).
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       maxRating: Int = 5
   ): RatingControl =

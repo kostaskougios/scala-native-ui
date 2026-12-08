@@ -2,6 +2,7 @@ package osui.ui
 
 import osui.common.Alignment
 import osui.common.Rectangle
+import osui.common.UiContainer
 import osui.common.UiLabel
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -51,7 +52,7 @@ object Label:
   /** Create a label inside `parent`, using the given frame. */
   def create(
       text: String,
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       alignment: Alignment = Alignment.Start
   ): Label =

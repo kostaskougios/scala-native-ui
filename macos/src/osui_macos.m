@@ -119,6 +119,11 @@ static NSMutableDictionary *g_fileTargets = NULL;
 // remembered rating in step, and the stars can be redrawn.
 static NSMutableDictionary *g_ratingTargets = NULL;
 
+// Panel / group box handle -> its target (which remembers the user's enabled
+// intent: the NSBox is an NSView, not an NSControl, so it has no native
+// disabled state of its own).
+static NSMutableDictionary *g_boxTargets = NULL;
+
 static OsuiCloseReg *g_closes = NULL;   // close callbacks, per window
 static int g_closeCount = 0;
 static int g_closeCap   = 0;
@@ -298,15 +303,35 @@ static int osui_visible_window_count(void) {
 // ---------------------------------------------------------------------------
 // View helpers shared by every widget
 // ---------------------------------------------------------------------------
-// Attach `view` to the window's content view, or make it the content view when
-// the window has none yet. This lets several widgets coexist in one window.
-static void osui_attach_view(NSWindow *win, NSView *view) {
-  if (!win || !view) return;
-  NSView *content = [win contentView];
-  if (content && ![content isKindOfClass:[NSControl class]]) {
-    [content addSubview:view];
-  } else {
-    [win setContentView:view];
+// The view a container parents its children into: a window's content view, or
+// the container view itself when the parent is a panel / group box (an NSView
+// subclass). Returns nil for a parent that is neither.
+static NSView *osui_container_view(id parent) {
+  if ([parent isKindOfClass:[NSWindow class]]) {
+    return [(NSWindow *)parent contentView];
+  }
+  if ([parent isKindOfClass:[NSView class]]) {
+    return (NSView *)parent;
+  }
+  return nil;
+}
+
+// Attach `view` to the parent container. A window parent gets the existing
+// content-view behaviour (attach to the content view, or make `view` the
+// content view when the window has none yet) so several widgets can coexist in
+// one window; a panel / group box parent simply adopts `view` as a subview.
+static void osui_attach_view(id parent, NSView *view) {
+  if (!parent || !view) return;
+  if ([parent isKindOfClass:[NSWindow class]]) {
+    NSWindow *win = (NSWindow *)parent;
+    NSView *content = [win contentView];
+    if (content && ![content isKindOfClass:[NSControl class]]) {
+      [content addSubview:view];
+    } else {
+      [win setContentView:view];
+    }
+  } else if ([parent isKindOfClass:[NSView class]]) {
+    [(NSView *)parent addSubview:view];
   }
 }
 
@@ -1007,7 +1032,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, job
   (void)thiz;
   osui_store_vm(env);
   NSString *nsTitle = osui_nsstring(env, title, "Button");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSButton *btn = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -1020,7 +1045,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, job
       [btn setTarget:target];
       [btn setAction:@selector(fire:)];
 
-      osui_attach_view(parentWindow, btn);
+      osui_attach_view(parentView, btn);
     }
   });
   return (jlong)(intptr_t)btn;
@@ -1206,7 +1231,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nLabelCreate(JNIEnv *env, jobj
   (void)thiz;
   osui_store_vm(env);
   NSString *nsText = osui_nsstring(env, text, "");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSTextField *lbl = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -1225,7 +1250,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nLabelCreate(JNIEnv *env, jobj
       // Default to a single-line label; callers widen it via setMaxLines.
       osui_label_apply_lines(lbl, 1);
 
-      osui_attach_view(parentWindow, lbl);
+      osui_attach_view(parentView, lbl);
     }
   });
   return (jlong)(intptr_t)lbl;
@@ -1471,7 +1496,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextFieldCreate(JNIEnv *env, 
   (void)thiz;
   osui_store_vm(env);
   NSString *nsText = osui_nsstring(env, text, "");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSTextField *field = nil;
   __block OsuiTextTarget *target = nil;
   osui_on_main(^{
@@ -1503,7 +1528,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextFieldCreate(JNIEnv *env, 
       if (!g_textTargets) g_textTargets = [[NSMutableDictionary alloc] init];
       g_textTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)field]] = target;
 
-      osui_attach_view(parentWindow, field);
+      osui_attach_view(parentView, field);
     }
   });
   return (jlong)(intptr_t)field;
@@ -1742,7 +1767,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPasswordFieldCreate(JNIEnv *e
   (void)thiz;
   osui_store_vm(env);
   NSString *nsText = osui_nsstring(env, text, "");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSSecureTextField *field = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -1773,7 +1798,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPasswordFieldCreate(JNIEnv *e
       if (!g_textTargets) g_textTargets = [[NSMutableDictionary alloc] init];
       g_textTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)field]] = target;
 
-      osui_attach_view(parentWindow, field);
+      osui_attach_view(parentView, field);
     }
   });
   return (jlong)(intptr_t)field;
@@ -2096,7 +2121,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextAreaCreate(JNIEnv *env, j
   (void)thiz;
   osui_store_vm(env);
   NSString *nsText = osui_nsstring(env, text, "");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSTextView *view = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -2130,7 +2155,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextAreaCreate(JNIEnv *env, j
       if (!g_areaTargets) g_areaTargets = [[NSMutableDictionary alloc] init];
       g_areaTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)view]] = target;
 
-      osui_attach_view(parentWindow, scroll);
+      osui_attach_view(parentView, scroll);
     }
   });
   return (jlong)(intptr_t)view;
@@ -2508,7 +2533,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCheckBoxCreate(JNIEnv *env, j
   (void)thiz;
   osui_store_vm(env);
   NSString *nsTitle = osui_nsstring(env, title, "Check box");
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSButton *box = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -2526,7 +2551,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCheckBoxCreate(JNIEnv *env, j
       [box setTarget:target];
       [box setAction:@selector(fire:)];
 
-      osui_attach_view(parentWindow, box);
+      osui_attach_view(parentView, box);
     }
   });
   return (jlong)(intptr_t)box;
@@ -2810,7 +2835,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSwitchButtonCreate(JNIEnv *en
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSSwitch *sw = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -2823,7 +2848,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSwitchButtonCreate(JNIEnv *en
       [sw setTarget:target];
       [sw setAction:@selector(fire:)];
 
-      osui_attach_view(parentWindow, sw);
+      osui_attach_view(parentView, sw);
     }
   });
   return (jlong)(intptr_t)sw;
@@ -3191,17 +3216,21 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRadioGroupCreate(JNIEnv *env,
     jlong parent) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *win = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block OsuiRadioGroup *group = nil;
   osui_on_main(^{
     @autoreleasepool {
-      if (!win) return;
+      if (!parentView) return;
       SEL action = osui_radio_group_selector();
       if (!action) return;
-      // The members' superview is the window's content view: every widget of
-      // a window shares it (see osui_attach_view), and the grouping key
-      // requires all members of a group to sit in the very same view.
-      group = [[OsuiRadioGroup alloc] initWithParent:[win contentView] action:action];
+      // The members' superview is the parent container's view: every widget of
+      // a container shares it (see osui_attach_view), and the grouping key
+      // requires all members of a group to sit in the very same view. The
+      // parent may be a window (its content view) or a panel / group box (the
+      // view itself).
+      NSView *container = osui_container_view(parentView);
+      if (!container) return;
+      group = [[OsuiRadioGroup alloc] initWithParent:container action:action];
     }
   });
   return (jlong)(intptr_t)group;
@@ -3570,7 +3599,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nComboBoxCreate(JNIEnv *env, j
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSComboBox *combo = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -3579,7 +3608,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nComboBoxCreate(JNIEnv *env, j
       OsuiComboTarget *target = [[OsuiComboTarget alloc]
           initWithHandle:(jlong)(intptr_t)combo];
       [combo setDelegate:target];
-      osui_attach_view(parentWindow, combo);
+      osui_attach_view(parentView, combo);
     }
   });
   return (jlong)(intptr_t)combo;
@@ -3985,7 +4014,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nListBoxCreate(JNIEnv *env, jo
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSTableView *table = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -4014,7 +4043,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nListBoxCreate(JNIEnv *env, jo
       if (!g_listTargets) g_listTargets = [[NSMutableDictionary alloc] init];
       g_listTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)table]] = target;
 
-      osui_attach_view(parentWindow, scroll);
+      osui_attach_view(parentView, scroll);
     }
   });
   return (jlong)(intptr_t)table;
@@ -4413,7 +4442,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSliderCreate(JNIEnv *env, job
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSSlider *slider = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -4427,7 +4456,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSliderCreate(JNIEnv *env, job
       if (!g_sliderTargets) g_sliderTargets = [[NSMutableDictionary alloc] init];
       g_sliderTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)slider]] = target;
 
-      osui_attach_view(parentWindow, slider);
+      osui_attach_view(parentView, slider);
     }
   });
   return (jlong)(intptr_t)slider;
@@ -4766,7 +4795,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nProgressBarCreate(JNIEnv *env
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSProgressIndicator *bar = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -4783,7 +4812,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nProgressBarCreate(JNIEnv *env
       if (!g_progressTargets) g_progressTargets = [[NSMutableDictionary alloc] init];
       g_progressTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)bar]] = target;
 
-      osui_attach_view(parentWindow, bar);
+      osui_attach_view(parentView, bar);
     }
   });
   return (jlong)(intptr_t)bar;
@@ -5036,7 +5065,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSpinBoxCreate(JNIEnv *env, jo
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSStepper *spin = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -5050,7 +5079,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSpinBoxCreate(JNIEnv *env, jo
       if (!g_spinTargets) g_spinTargets = [[NSMutableDictionary alloc] init];
       g_spinTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)spin]] = target;
 
-      osui_attach_view(parentWindow, spin);
+      osui_attach_view(parentView, spin);
     }
   });
   return (jlong)(intptr_t)spin;
@@ -5433,7 +5462,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nDatePickerCreate(JNIEnv *env,
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSDatePicker *picker = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -5448,7 +5477,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nDatePickerCreate(JNIEnv *env,
       if (!g_dateTargets) g_dateTargets = [[NSMutableDictionary alloc] init];
       g_dateTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)picker]] = target;
 
-      osui_attach_view(parentWindow, picker);
+      osui_attach_view(parentView, picker);
     }
   });
   return (jlong)(intptr_t)picker;
@@ -5783,7 +5812,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nColorWellCreate(JNIEnv *env, 
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSColorWell *well = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -5797,7 +5826,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nColorWellCreate(JNIEnv *env, 
       if (!g_colorTargets) g_colorTargets = [[NSMutableDictionary alloc] init];
       g_colorTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)well]] = target;
 
-      osui_attach_view(parentWindow, well);
+      osui_attach_view(parentView, well);
     }
   });
   return (jlong)(intptr_t)well;
@@ -6158,7 +6187,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFontChooserCreate(JNIEnv *env
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSButton *chooser = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -6180,7 +6209,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFontChooserCreate(JNIEnv *env
       if (!g_fontTargets) g_fontTargets = [[NSMutableDictionary alloc] init];
       g_fontTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)button]] = target;
 
-      osui_attach_view(parentWindow, button);
+      osui_attach_view(parentView, button);
       chooser = button;
     }
   });
@@ -6544,7 +6573,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSButton *chooser = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -6561,7 +6590,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env
       if (!g_fileTargets) g_fileTargets = [[NSMutableDictionary alloc] init];
       g_fileTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)button]] = target;
 
-      osui_attach_view(parentWindow, button);
+      osui_attach_view(parentView, button);
       chooser = button;
     }
   });
@@ -6576,7 +6605,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFolderChooserCreate(JNIEnv *e
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSButton *chooser = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -6593,7 +6622,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFolderChooserCreate(JNIEnv *e
       if (!g_fileTargets) g_fileTargets = [[NSMutableDictionary alloc] init];
       g_fileTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)button]] = target;
 
-      osui_attach_view(parentWindow, button);
+      osui_attach_view(parentView, button);
       chooser = button;
     }
   });
@@ -6874,7 +6903,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSegmentedControlCreate(JNIEnv
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSSegmentedControl *seg = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -6886,7 +6915,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSegmentedControlCreate(JNIEnv
       [seg setTarget:target];
       [seg setAction:@selector(fire:)];
 
-      osui_attach_view(parentWindow, seg);
+      osui_attach_view(parentView, seg);
     }
   });
   return (jlong)(intptr_t)seg;
@@ -7293,7 +7322,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRatingControlCreate(JNIEnv *e
     jlong parent, jint x, jint y, jint w, jint h, jint maxRating) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSView *container = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -7326,7 +7355,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRatingControlCreate(JNIEnv *e
       if (!g_ratingTargets) g_ratingTargets = [[NSMutableDictionary alloc] init];
       g_ratingTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)container]] = target;
 
-      osui_attach_view(parentWindow, container);
+      osui_attach_view(parentView, container);
     }
   });
   return (jlong)(intptr_t)container;
@@ -7579,7 +7608,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSearchFieldCreate(JNIEnv *env
     jlong parent, jint x, jint y, jint w, jint h) {
   (void)thiz;
   osui_store_vm(env);
-  NSWindow *parentWindow = (NSWindow *)(intptr_t)parent;
+  id parentView = (id)(intptr_t)parent;
   __block NSSearchField *field = nil;
   osui_on_main(^{
     @autoreleasepool {
@@ -7603,7 +7632,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSearchFieldCreate(JNIEnv *env
       if (!g_textTargets) g_textTargets = [[NSMutableDictionary alloc] init];
       g_textTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)field]] = target;
 
-      osui_attach_view(parentWindow, field);
+      osui_attach_view(parentView, field);
     }
   });
   return (jlong)(intptr_t)field;
@@ -7848,4 +7877,285 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldSearch(JNIE
       [target fire:field];
     }
   });
+}
+// ---------------------------------------------------------------------------
+// Panel / group box target
+//
+// The NSBox is an NSView, not an NSControl, so it has no native disabled state
+// of its own. The user's enabled intent is therefore remembered on this target
+// and round-tripped (the same trick the progress bar uses for its switch), with
+// no native switch to apply it to.
+//
+// Lifetime: the target is created with alloc/init and deliberately never
+// released (this module is compiled without ARC), so it outlives the box it
+// serves.
+// ---------------------------------------------------------------------------
+
+@interface OsuiBoxTarget : NSObject
+{
+  jlong handle;
+}
+
+- (instancetype)initWithHandle:(jlong)h;
+
+/// The user's enabled intent; the box has no native switch to apply it to.
+@property(nonatomic) BOOL userEnabled;
+@end
+
+@implementation OsuiBoxTarget
+
+- (instancetype)initWithHandle:(jlong)h {
+  if (self = [super init]) {
+    self->handle = h;
+    _userEnabled = YES;
+  }
+  return self;
+}
+
+@end
+
+// The target for the panel / group box with the given handle, or NULL. Must be
+// called on the main thread (the dictionary is main-thread only), which is
+// always the case inside an osui_on_main block.
+static OsuiBoxTarget *osui_box_target(jlong handle) {
+  if (!g_boxTargets) return NULL;
+  OsuiBoxTarget *t = g_boxTargets[[NSNumber numberWithLongLong:handle]];
+  return [t isKindOfClass:[OsuiBoxTarget class]] ? t : NULL;
+}
+
+// ---------------------------------------------------------------------------
+// Panel (NSBox container)
+//
+// A panel is the generic container: a plain NSBox placed inside a window (or
+// another container) that adopts child widgets as subviews. It fires no events
+// of its own — it is the surface other widgets are laid out on. The handle is
+// the NSBox.
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  id parentView = (id)(intptr_t)parent;
+  __block NSBox *box = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      box = [[NSBox alloc] initWithFrame:frame];
+      // A plain panel: a box without a titled border.
+      [box setBoxType:NSBoxSecondary];
+
+      OsuiBoxTarget *target =
+          [[OsuiBoxTarget alloc] initWithHandle:(jlong)(intptr_t)box];
+      if (!g_boxTargets) g_boxTargets = [[NSMutableDictionary alloc] init];
+      g_boxTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)box]] = target;
+
+      osui_attach_view(parentView, box);
+    }
+  });
+  return (jlong)(intptr_t)box;
+}
+
+// The box has no native enabled state (it is an NSView, not an NSControl),
+// so `enabled` is the user intent remembered on the target.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  (void)env;
+  osui_store_vm(env);
+  osui_on_main(^{
+    OsuiBoxTarget *target = osui_box_target(handle);
+    if (target) target.userEnabled = (enabled ? YES : NO);
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPanelIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block BOOL e = YES;
+  osui_on_main(^{
+    OsuiBoxTarget *target = osui_box_target(handle);
+    e = target ? target.userEnabled : YES;
+  });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPanelIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [box isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (box) {
+    osui_on_main(^{ frame = [box frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+// ---------------------------------------------------------------------------
+// Group box (titled NSBox container)
+//
+// A group box is a panel in all but appearance: the same NSBox, but its border
+// carries a title labelling the group. Only creation and the title differ from
+// the panel; the enabled/visibility/bounds operations are the same.
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nGroupBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  id parentView = (id)(intptr_t)parent;
+  __block NSBox *box = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      box = [[NSBox alloc] initWithFrame:frame];
+      // A group box: a box with a titled border, starting untitled.
+      [box setBoxType:NSBoxPrimary];
+      [box setTitle:@""];
+
+      OsuiBoxTarget *target =
+          [[OsuiBoxTarget alloc] initWithHandle:(jlong)(intptr_t)box];
+      if (!g_boxTargets) g_boxTargets = [[NSMutableDictionary alloc] init];
+      g_boxTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)box]] = target;
+
+      osui_attach_view(parentView, box);
+    }
+  });
+  return (jlong)(intptr_t)box;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title) {
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
+  osui_on_main(^{
+    [box setTitle:nsTitle];
+  });
+}
+
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nGroupBoxGetTitle(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  __block NSString *t = @"";
+  if (box) {
+    osui_on_main(^{ t = [box title]; });
+  }
+  if (!t) t = @"";
+  return (*env)->NewStringUTF(env, [t UTF8String]);
+}
+
+// The box has no native enabled state (it is an NSView, not an NSControl),
+// so `enabled` is the user intent remembered on the target.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  (void)env;
+  osui_store_vm(env);
+  osui_on_main(^{
+    OsuiBoxTarget *target = osui_box_target(handle);
+    if (target) target.userEnabled = (enabled ? YES : NO);
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGroupBoxIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block BOOL e = YES;
+  osui_on_main(^{
+    OsuiBoxTarget *target = osui_box_target(handle);
+    e = target ? target.userEnabled : YES;
+  });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGroupBoxIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [box isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (box) {
+    osui_on_main(^{ frame = [box frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
 }

@@ -4,6 +4,7 @@ import osui.common.Rectangle
 import osui.common.SelectionChangeEvent
 import osui.common.Subscription
 import osui.common.UiComboBox
+import osui.common.UiContainer
 import osui.common.WidgetIds
 import osui.macos.JniBridge
 import osui.macos.SelectionCallback
@@ -108,7 +109,7 @@ object ComboBox:
    */
   def create(
       items: Seq[String],
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       editable: Boolean = false
   ): ComboBox =

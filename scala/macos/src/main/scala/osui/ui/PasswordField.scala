@@ -2,6 +2,7 @@ package osui.ui
 
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiPasswordField
 import osui.common.ValueChangeEvent
 import osui.common.WidgetIds
@@ -96,7 +97,7 @@ object PasswordField:
   /** Create a secure text field inside `parent`, using the given frame. */
   def create(
       text: String,
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       placeholder: String = ""
   ): PasswordField =

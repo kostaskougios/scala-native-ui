@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.NumericChangeEvent
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiSpinBox
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -116,7 +117,7 @@ object SpinBox:
    * [[UiSpinBox.maxValue_=`]] / [[UiSpinBox.increment_=`]] to reshape them.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): SpinBox =
     val bridge = Ui.nativeBridge

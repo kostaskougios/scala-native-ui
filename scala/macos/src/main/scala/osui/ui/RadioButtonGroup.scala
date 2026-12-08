@@ -2,6 +2,7 @@ package osui.ui
 
 import osui.common.SelectionChangeEvent
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiRadioButton
 import osui.common.UiRadioButtonGroup
 import osui.common.WidgetIds
@@ -105,7 +106,7 @@ object RadioButtonGroup:
    * Each group gets its own native exclusivity key, so several groups can
    * live in one window without interfering.
    */
-  def create(parent: Window): RadioButtonGroup =
+  def create(parent: UiContainer): RadioButtonGroup =
     val bridge = Ui.nativeBridge
     val handle = bridge.nRadioGroupCreate(parent.nativeHandle)
     new RadioButtonGroup(handle, bridge, WidgetIds.next())

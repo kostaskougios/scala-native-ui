@@ -2,6 +2,7 @@ package osui.ui
 
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiTextArea
 import osui.common.ValueChangeEvent
 import osui.common.WidgetIds
@@ -91,7 +92,7 @@ object TextArea:
   /** Create a multi-line editable text area inside `parent`, using the given frame. */
   def create(
       text: String,
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): TextArea =
     val bridge = Ui.nativeBridge

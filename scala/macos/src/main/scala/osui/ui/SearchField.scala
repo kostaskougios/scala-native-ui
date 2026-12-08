@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.ActionEvent
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiSearchField
 import osui.common.ValueChangeEvent
 import osui.common.WidgetIds
@@ -125,7 +126,7 @@ object SearchField:
    * field starts empty.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       placeholder: String = ""
   ): SearchField =

@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.Rectangle
 import osui.common.SelectionChangeEvent
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiSegmentedControl
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -109,7 +110,7 @@ object SegmentedControl:
    */
   def create(
       segments: Seq[String],
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): SegmentedControl =
     val bridge = Ui.nativeBridge

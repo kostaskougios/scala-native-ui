@@ -87,6 +87,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   distinctive behaviour is the submit, reusing the text field's text-change
   dispatch and the button's action dispatch — which exposed and forced the fix
   of a latent JNI bug in `osui_fire_click`, see the note below).
+- **Panel / group box** — DONE (native `NSBox` + `UiPanel` / `UiGroupBox`
+  traits + macOS impl + 15 tests + example; the first container, which
+  generalised widget parenting so any container can adopt children — see the
+  note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -95,7 +99,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Panel / group box** (the first container).
+- Next up: **Stack / card layout** (the next container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -154,7 +158,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
 ## 3. Containers
 
-- [ ] Panel / group box
+- [x] Panel / group box
 - [ ] Stack / card layout
 - [ ] Flow / grid layout containers
 - [ ] Border / constraint layout helpers
@@ -640,3 +644,20 @@ from the callback's interface, never from one callback's runtime class.
 ### Core widgets are complete
 With the search field, every widget in section 2 is implemented. The next
 elements are the section 3 containers, starting with the panel / group box.
+
+### Panel / group box: the first container — generalised parenting
+The panel is the first container: a plain `NSBox` placed inside a window that
+adopts child widgets as subviews; the group box is the same `NSBox` whose border
+carries a title. Making a container a real parent required generalising the
+parenting mechanism. Previously every widget's `create` took `parent: Window`
+and the native `osui_attach_view` always attached to the window's content view.
+Now `UiContainer` exposes the native handle and the widget `create` methods take
+`parent: UiContainer`, so a widget can be parented into a window *or* into a
+panel / group box; the native `osui_attach_view` branches on the parent's type
+(window → its content view, view → a subview), and the radio group — whose
+members' shared superview is AppKit's grouping key — reads the same container
+view. Two AppKit facts shape the module: the `NSBox` is an `NSView`, not an
+`NSControl`, so it has no native disabled state and the enabled intent is
+remembered on a target (the progress bar's trick); and an untitled frame needs
+the deprecated `NSBoxSecondary` box type — the only way to get one, so the
+deprecation warning is benign and left in place.

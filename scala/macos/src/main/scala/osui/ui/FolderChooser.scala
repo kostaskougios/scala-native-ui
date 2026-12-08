@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.FileChosenEvent
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiFolderChooser
 import osui.common.WidgetIds
 import osui.macos.FileCallback
@@ -101,7 +102,7 @@ object FolderChooser:
    * path, or [[UiFolderChooser.showChooser]] to let the user pick one.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): FolderChooser =
     val bridge = Ui.nativeBridge

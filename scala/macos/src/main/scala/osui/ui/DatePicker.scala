@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.DateChangeEvent
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiDatePicker
 import osui.common.WidgetIds
 import osui.macos.DateCallback
@@ -104,7 +105,7 @@ object DatePicker:
    * to move it.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): DatePicker =
     val bridge = Ui.nativeBridge

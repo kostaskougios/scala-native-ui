@@ -5,6 +5,7 @@ import osui.common.Rectangle
 import osui.common.Rgb
 import osui.common.Subscription
 import osui.common.UiColorWell
+import osui.common.UiContainer
 import osui.common.WidgetIds
 import osui.macos.ColorCallback
 import osui.macos.JniBridge
@@ -106,7 +107,7 @@ object ColorWell:
    * the toolkit's default colour; set [[UiColorWell.color_=`]] to replace it.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): ColorWell =
     val bridge = Ui.nativeBridge

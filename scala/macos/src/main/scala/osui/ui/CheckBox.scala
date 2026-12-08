@@ -6,6 +6,7 @@ import osui.common.Subscription
 import osui.common.ToggleEvent
 import osui.common.UiCheckBox
 import osui.common.UiComponent
+import osui.common.UiContainer
 import osui.common.WidgetIds
 import osui.macos.JniBridge
 import osui.macos.ToggleCallback
@@ -105,7 +106,7 @@ object CheckBox:
    */
   def create(
       title: String,
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       checked: Boolean = false
   ): CheckBox =

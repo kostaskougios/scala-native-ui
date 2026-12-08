@@ -4,6 +4,7 @@ import osui.common.Font
 import osui.common.FontChangeEvent
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiFontChooser
 import osui.common.WidgetIds
 import osui.macos.FontCallback
@@ -115,7 +116,7 @@ object FontChooser:
    * to replace it, or [[UiFontChooser.showChooser]] to let the user pick one.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): FontChooser =
     val bridge = Ui.nativeBridge

@@ -1,6 +1,7 @@
 package osui.ui
 
 import osui.common.Rectangle
+import osui.common.UiContainer
 import osui.common.UiProgressBar
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -78,7 +79,7 @@ object ProgressBar:
    * [[UiProgressBar.setIndeterminate]] for motion instead of a value.
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): ProgressBar =
     val bridge = Ui.nativeBridge

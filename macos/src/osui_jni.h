@@ -888,6 +888,50 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldEdit(JNIEnv
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldSearch(JNIEnv *env,
     jobject thiz, jlong handle);
 
+/* ---- panel (container) ---- */
+/* A panel is a plain container: an NSBox placed inside a window (or another
+ * container) that adopts child widgets as subviews. It fires no events of its
+ * own. The handle is the NSBox. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPanelIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPanelIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* ---- group box (titled container) ---- */
+/* A group box is a panel in all but appearance: the same NSBox, but its border
+ * carries a title. Only creation and the title differ from the panel; the
+ * enabled/visibility/bounds operations are the same. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nGroupBoxCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nGroupBoxGetTitle(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGroupBoxIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGroupBoxIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 #ifdef __cplusplus
 }
 #endif

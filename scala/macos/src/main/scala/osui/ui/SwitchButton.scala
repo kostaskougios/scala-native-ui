@@ -4,6 +4,7 @@ import osui.common.CheckState
 import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.ToggleEvent
+import osui.common.UiContainer
 import osui.common.UiSwitchButton
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -106,7 +107,7 @@ object SwitchButton:
    * @param on initial state; defaults to off
    */
   def create(
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       on: Boolean = false
   ): SwitchButton =

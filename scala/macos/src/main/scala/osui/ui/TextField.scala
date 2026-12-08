@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.UiComponent
+import osui.common.UiContainer
 import osui.common.UiTextField
 import osui.common.ValueChangeEvent
 import osui.common.WidgetIds
@@ -95,7 +96,7 @@ object TextField:
   /** Create an editable text field inside `parent`, using the given frame. */
   def create(
       text: String,
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds,
       placeholder: String = ""
   ): TextField =

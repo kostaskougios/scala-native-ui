@@ -5,6 +5,7 @@ import osui.common.ActionComponent
 import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.UiComponent
+import osui.common.UiContainer
 import osui.common.WidgetIds
 import osui.macos.ActionCallback
 import osui.macos.JniBridge
@@ -88,7 +89,7 @@ object Button:
   private[osui] def nextSubscription: Long = subCounter.incrementAndGet()
 
   /** Create a button inside `parent`, using the given frame. */
-  def create(title: String, parent: Window, bounds: Rectangle = DefaultBounds): Button =
+  def create(title: String, parent: UiContainer, bounds: Rectangle = DefaultBounds): Button =
     val bridge = Ui.nativeBridge
     val handle = bridge.nButtonCreate(
       parent.nativeHandle, title, bounds.x, bounds.y, bounds.width, bounds.height

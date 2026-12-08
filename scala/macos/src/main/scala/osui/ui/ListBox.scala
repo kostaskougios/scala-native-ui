@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.Rectangle
 import osui.common.SelectionChangeEvent
 import osui.common.Subscription
+import osui.common.UiContainer
 import osui.common.UiListBox
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -108,7 +109,7 @@ object ListBox:
    */
   def create(
       items: Seq[String],
-      parent: Window,
+      parent: UiContainer,
       bounds: Rectangle = DefaultBounds
   ): ListBox =
     val bridge = Ui.nativeBridge
