@@ -685,6 +685,35 @@ class JniBridge:
    */
   @native def nSimulateSegmentedControlSelect(handle: Long, index: Int): Unit
 
+  // ---- rating / star control (composite: a row of star buttons) ----
+  // AppKit has no dedicated rating control, so the bridge builds one from a
+  // row of star buttons in a container view. The rating is an Int (0 = unrated,
+  // 1..maxRating = that many stars lit); an out-of-range write is clamped into
+  // 0..maxRating. It reports through its own RatingCallback contract, because a
+  // rating is neither a toggle nor a selection.
+  @native def nRatingControlCreate(parent: Long, x: Int, y: Int, w: Int, h: Int, maxRating: Int): Long
+  @native def nRatingControlGetRating(handle: Long): Int
+  @native def nRatingControlSetRating(handle: Long, rating: Int): Unit
+  @native def nRatingControlSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nRatingControlIsEnabled(handle: Long): Boolean
+  @native def nRatingControlSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nRatingControlIsVisible(handle: Long): Boolean
+  @native def nRatingControlSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nRatingControlGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a rating callback with a rating control's native handle. Passing
+   * `null` removes a previous registration.
+   */
+  @native def nRatingControlSetRatingChangedCallback(handle: Long, callback: RatingCallback): Unit
+
+  /**
+   * Rate `rating` stars as if the user clicked that star, routing the change
+   * through the same callback the real click reaches. For tests.
+   */
+  @native def nSimulateRatingControlChange(handle: Long, rating: Int): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -757,3 +786,11 @@ trait FontCallback:
  */
 trait FileCallback:
   def onFileChosen(path: String): Unit
+
+/**
+ * Scala-side contract invoked when the user changes a rating control's rating.
+ * The new rating is passed, because a listener needs to know what the rating
+ * moved to in order to decide what else to do.
+ */
+trait RatingCallback:
+  def onRatingChanged(rating: Int): Unit

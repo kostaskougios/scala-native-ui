@@ -804,6 +804,41 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetSelectionCh
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSegmentedControlSelect(JNIEnv *env,
     jobject thiz, jlong handle, jint index);
 
+/* ---- rating / star control (composite: a row of star buttons) ---- */
+/* AppKit has no dedicated rating control, so the bridge builds one from a row
+ * of star buttons in a container view. The rating is an Int (0 = unrated,
+ * 1..maxRating = that many stars lit); an out-of-range write is clamped into
+ * 0..maxRating. `maxRating` is fixed at creation. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nRatingControlCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h, jint maxRating);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nRatingControlGetRating(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetRating(JNIEnv *env,
+    jobject thiz, jlong handle, jint rating);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nRatingControlIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nRatingControlIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/RatingCallback) with a rating control's
+ * native handle. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetRatingChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Rate `rating` stars as if the user clicked that star, routing the change
+ * through the real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateRatingControlChange(JNIEnv *env,
+    jobject thiz, jlong handle, jint rating);
+
 #ifdef __cplusplus
 }
 #endif

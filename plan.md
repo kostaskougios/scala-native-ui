@@ -76,6 +76,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   with the combo box / list box — but with two AppKit traps of its own: an
   out-of-range write throws, and a re-pick re-fires, so the target bounds-checks
   and dedupes — see the note below).
+- **Rating / star control** — DONE (AppKit has no dedicated rating control, so
+  the bridge builds a composite: a row of star buttons in a container view +
+  `UiRatingControl` trait + macOS impl + 16 tests + example; the first composite
+  widget, with its own `RatingCallback` / `RatingChangeEvent` family — an
+  out-of-range rating is clamped and a re-rating stays silent — see the note
+  below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -84,7 +90,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Rating / star control**.
+- Next up: **Search field**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -138,7 +144,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Folder chooser
 - [x] Toggle / switch button
 - [x] Segmented control
-- [ ] Rating / star control
+- [x] Rating / star control
 - [ ] Search field
 
 ## 3. Containers
@@ -562,3 +568,36 @@ resizing the count, and setting the labels; a replaced list starts with nothing
 selected, the same contract the list box follows. `Ui.simulateSegmentedControlSelect`
 moves the control through the real control and sends the real action to the real
 target; the path is synchronous.
+
+### Rating / star control: the first composite — AppKit has no rating control
+AppKit has **no dedicated rating control** (there is no `NSRatingControl`; the
+nearest native widget, `NSLevelIndicator`, is a level indicator, not stars), so
+the bridge builds one as its first **composite**: a container `NSView` holding a
+row of star `NSButton`s. The container is the widget on screen (geometry and
+visibility apply to it); each star reports its own click through the
+target/action mechanism. `OsuiRatingTarget` owns the stars and the remembered
+rating, fires the Scala callback when the user rates, and repaints the stars
+(the first `rating` lit, the rest not). Three behaviours (verified with a
+standalone probe) shape the module:
+
+1. **The container is a plain `NSView`, which has no native disabled state**, so
+   the user's enabled intent is applied to every star and remembered on the
+   target — the same trick the progress bar uses for its switch.
+2. **A star's click is identified by the star's `tag`** (its 0-based index), so
+   one action method (`starClicked:`) serves every star: the rating is the tag
+   + 1.
+3. **A re-rating of the same value reports nothing**: the target remembers the
+   rating and only reports a change, matching every other stateful widget's
+   "a programmatic write / re-pick stays silent" contract.
+
+The rating is carried as an Int (0 = unrated, `1..maxRating` = that many stars
+lit) through its **own** `RatingCallback` / `RatingChangeEvent` family — a
+rating is neither a toggle nor a selection, so it routes through its own
+dispatch rather than borrowing one. `maxRating` is fixed at creation, so the
+Scala class carries it on the instance rather than reading it back. An
+out-of-range `rating = ...` is **clamped** into `0..maxRating` (the behaviour
+every OS toolkit gives a rating control, unlike the combo box / list box, which
+ignore an out-of-range index). `Ui.simulateRatingChange` sends the star's real
+action to its real target — the same method AppKit sends when the user clicks a
+star — so registration and dispatch are genuinely exercised; the path is
+synchronous.

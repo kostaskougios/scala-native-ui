@@ -193,6 +193,14 @@ object Ui:
     nativeBridge.nSimulateSegmentedControlSelect(control.nativeHandle, index)
 
   /**
+   * Rate `rating` stars in a rating control as if the user clicked that star,
+   * so the rating-change path can be exercised without a mouse and a live
+   * event loop. Intended for tests and examples.
+   */
+  def simulateRatingChange(control: RatingControl, rating: Int): Unit =
+    nativeBridge.nSimulateRatingControlChange(control.nativeHandle, rating)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

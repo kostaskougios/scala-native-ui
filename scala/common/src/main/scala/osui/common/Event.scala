@@ -53,6 +53,14 @@ final case class FontChangeEvent(componentId: Long, oldFont: Font, newFont: Font
  */
 final case class FileChosenEvent(componentId: Long, path: String) extends Event
 
+/**
+ * Fired when a rating control changes the rating it holds. Carries the new
+ * rating, because a listener needs to know what the rating moved to in order
+ * to decide what else to do, and re-reading the control would race a second
+ * concurrent change.
+ */
+final case class RatingChangeEvent(componentId: Long, rating: Int) extends Event
+
 /** Fired when a control gains/loses keyboard focus. */
 final case class FocusEvent(componentId: Long, focused: Boolean) extends Event
 
