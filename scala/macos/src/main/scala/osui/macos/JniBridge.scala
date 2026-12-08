@@ -626,6 +626,34 @@ class JniBridge:
    */
   @native def nSimulateFileChooserChange(handle: Long, path: String): Unit
 
+  // ---- toggle / switch button (NSSwitch) ----
+  // A switch button is a check box in all but appearance: the same on/off state
+  // and the same toggle event, rendered as a sliding switch. It carries no title
+  // and has no true mixed state: a Mixed write settles as On.
+  @native def nSwitchButtonCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSwitchButtonSetState(handle: Long, state: Int): Unit
+  @native def nSwitchButtonGetState(handle: Long): Int
+  @native def nSwitchButtonSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSwitchButtonIsEnabled(handle: Long): Boolean
+  @native def nSwitchButtonSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSwitchButtonIsVisible(handle: Long): Boolean
+  @native def nSwitchButtonSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSwitchButtonGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a toggle callback with a switch button's native handle. Shares
+   * the check box's ToggleCallback contract. Passing `null` removes a previous
+   * registration.
+   */
+  @native def nSwitchButtonSetStateChangedCallback(handle: Long, callback: ToggleCallback): Unit
+
+  /**
+   * Toggle a switch button as if the user clicked it, routing the change through
+   * the same callback the real toggle reaches. For tests.
+   */
+  @native def nSimulateSwitchButtonToggle(handle: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

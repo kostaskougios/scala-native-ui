@@ -66,6 +66,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   directories + `UiFolderChooser extends UiFileChooser` trait + macOS impl + 13
   tests + example; only creation differs, everything else is shared — see the
   note below).
+- **Toggle / switch button** — DONE (native `NSSwitch` + `UiSwitchButton extends
+  UiCheckBox` trait + macOS impl + 18 tests + example; a check box in all but
+  appearance — bare (no title) and with no true mixed state, a Mixed write
+  settling as On — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -74,7 +78,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Toggle / switch button**.
+- Next up: **Segmented control**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -126,7 +130,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Font chooser
 - [x] File chooser (open / save dialogs)
 - [x] Folder chooser
-- [ ] Toggle / switch button
+- [x] Toggle / switch button
 - [ ] Segmented control
 - [ ] Rating / star control
 - [ ] Search field
@@ -500,3 +504,25 @@ flag that `osuiOpenChooser:` reads to set `canChooseFiles` /
 reuses the file chooser's path / enabled / visibility / bounds / callback /
 simulate JNI. The specs verify the shared behaviour and that a folder chooser and
 a file chooser in one window keep their events separate.
+
+### Switch button: a check box in all but appearance — with one SDK surprise
+An `NSSwitch` is an `NSControl` (not an `NSButton`), so it gets its own action
+target (`OsuiSwitchTarget`) — the check box's `OsuiCheckTarget` messages its
+handle as an `NSButton` and cannot be reused — but it reports the same on/off
+state through the same toggle dispatch: `UiSwitchButton extends UiCheckBox`, the
+shared `g_toggles` table, `osui_fire_toggle` and `ToggleCallback`, so a switch
+and a check box in one window keep their events separate by native handle. Two
+differences from the check box, both by design:
+
+1. **Bare switch**: an `NSSwitch` carries no title, so `text` is always the
+   empty string and writing it does nothing.
+2. **No true mixed state**: the SDK *keeps* a `Mixed` write as-is (discovered
+   by the spec: a Mixed write read back as Mixed), but the control can only
+   represent Off/On and `supportsMixedState` is false, so the bridge settles a
+   Mixed write as On — the ticked side — in
+   `nSwitchButtonSetState`. A programmatic write re-syncs the remembered state
+   to what the control now holds, so the next real toggle never reports a stale
+   "previous".
+
+`Ui.simulateSwitchButtonToggle` flips the state through the real control and
+sends the real action to the real target; the path is synchronous.

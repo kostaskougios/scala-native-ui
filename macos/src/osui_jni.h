@@ -726,6 +726,43 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserShowChooser(JNIEnv 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFileChooserChange(JNIEnv *env,
     jobject thiz, jlong handle, jstring path);
 
+/* ---- toggle / switch button (NSSwitch) ---- */
+/* A switch button is a check box in all but appearance: the same on/off state
+ * and the same toggle event, rendered as a sliding switch. It carries no title
+ * and has no true mixed state: the SDK keeps a Mixed write as-is, but the
+ * control can only represent Off/On, so a Mixed write is settled as On.
+ * `state` is an osui.common.CheckState jniValue: 0=off, 1=on. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSwitchButtonCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetState(JNIEnv *env, jobject thiz,
+    jlong handle, jint state);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nSwitchButtonGetState(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSwitchButtonIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSwitchButtonIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/ToggleCallback) with a switch button's
+ * native handle. Shares the check box's toggle-dispatch contract: the switch
+ * reports the same ToggleEvent. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Toggle the switch as if the user clicked it, routing the change through the
+ * real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSwitchButtonToggle(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 #ifdef __cplusplus
 }
 #endif

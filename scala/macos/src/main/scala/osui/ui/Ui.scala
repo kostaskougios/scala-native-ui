@@ -177,6 +177,14 @@ object Ui:
     nativeBridge.nSimulateFileChooserChange(chooser.nativeHandle, path)
 
   /**
+   * Toggle a switch button as if the user clicked it, so the toggle path can be
+   * exercised without a mouse and a live event loop. Intended for tests and
+   * examples.
+   */
+  def simulateSwitchButtonToggle(sw: SwitchButton): Unit =
+    nativeBridge.nSimulateSwitchButtonToggle(sw.nativeHandle)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
