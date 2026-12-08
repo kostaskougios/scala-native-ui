@@ -82,6 +82,11 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   widget, with its own `RatingCallback` / `RatingChangeEvent` family — an
   out-of-range rating is clamped and a re-rating stays silent — see the note
   below).
+- **Search field** — DONE (native `NSSearchField` + `UiSearchField extends
+  UiTextField` trait + macOS impl + 18 tests + example; a text field whose
+  distinctive behaviour is the submit, reusing the text field's text-change
+  dispatch and the button's action dispatch — which exposed and forced the fix
+  of a latent JNI bug in `osui_fire_click`, see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -90,7 +95,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Search field**.
+- Next up: **Panel / group box** (the first container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -145,7 +150,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Toggle / switch button
 - [x] Segmented control
 - [x] Rating / star control
-- [ ] Search field
+- [x] Search field
 
 ## 3. Containers
 
@@ -601,3 +606,37 @@ ignore an out-of-range index). `Ui.simulateRatingChange` sends the star's real
 action to its real target — the same method AppKit sends when the user clicks a
 star — so registration and dispatch are genuinely exercised; the path is
 synchronous.
+
+### Search field: a text field plus a submit — and a latent JNI trap it exposed
+An `NSSearchField` is an `NSTextField`, so the search field is the text field
+machinery plus its distinctive behaviour: the user submits what they typed
+(presses Return). `UiSearchField extends UiTextField` (the same text surface and
+the same `ValueChangeEvent` text-change event, routed through the text field's
+shared `g_texts` / `TextChangeCallback` dispatch), plus an `onSearch` submit
+routed through the button's shared `g_cbs` / `ActionCallback` dispatch. The
+native `OsuiSearchTarget` plays two roles — the text-change observer (inherited
+from `OsuiTextTarget`) and the control's action target (its `fire:` method, which
+AppKit sends on submit). `Ui.simulateSearchFieldEdit` /
+`Ui.simulateSearchFieldSearch` drive both real paths synchronously.
+
+**The latent JNI trap it exposed.** Wiring the search field's submit through the
+button's `ActionCallback` dispatch crashed the whole test JVM with
+`-[NSSearchField title]: unrecognized selector`. The cause was in `osui_fire_click`
+itself, not the search field: it looked its `onClick` methodID up from the
+callback's **runtime class** (`cls ? cls : ...`) and cached that one methodID in
+a `static`. Every button shares a single anonymous `ActionCallback` class, so
+the cached methodID was always valid for a button — but the search field's
+callback is a *different* anonymous class, and invoking it with a methodID taken
+from the button's class is invalid JNI: it dispatched into `nButtonGetTitle`
+against an `NSSearchField` and trapped. Every other fire function (`osui_fire_text_change`,
+`osui_fire_toggle`, `osui_fire_selection`, …) already looks its methodID up from
+the callback's **interface**, which is valid for every implementation and
+dispatches virtually — that is why the shared dispatch had worked for every
+widget until a *second* widget type joined the action dispatch. The fix makes
+`osui_fire_click` look its methodID up from the `ActionCallback` interface like
+all the others. Rule for this module: a fire function must take its methodID
+from the callback's interface, never from one callback's runtime class.
+
+### Core widgets are complete
+With the search field, every widget in section 2 is implemented. The next
+elements are the section 3 containers, starting with the panel / group box.

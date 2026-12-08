@@ -714,6 +714,48 @@ class JniBridge:
    */
   @native def nSimulateRatingControlChange(handle: Long, rating: Int): Unit
 
+  // ---- search field (NSSearchField) ----
+  // A search field is a text field whose distinctive behaviour is the submit:
+  // the user types a query and submits it (presses Return). It reuses the text
+  // field's text-change machinery (the same OsuiTextTarget observer, the same
+  // g_texts table and TextChangeCallback contract) and the button's action
+  // machinery (the generic nSetActionCallback / g_cbs table and ActionCallback
+  // contract) for the submit, because a search reports the same events. A
+  // fresh field starts empty.
+  @native def nSearchFieldCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSearchFieldGetText(handle: Long): String
+  @native def nSearchFieldSetText(handle: Long, text: String): Unit
+  @native def nSearchFieldGetPlaceholder(handle: Long): String
+  @native def nSearchFieldSetPlaceholder(handle: Long, placeholder: String): Unit
+  @native def nSearchFieldIsEditable(handle: Long): Boolean
+  @native def nSearchFieldSetEditable(handle: Long, editable: Boolean): Unit
+  @native def nSearchFieldSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSearchFieldIsEnabled(handle: Long): Boolean
+  @native def nSearchFieldSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSearchFieldIsVisible(handle: Long): Boolean
+  @native def nSearchFieldSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSearchFieldGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a text-change callback with a search field's native handle.
+   * Shares the text field's TextChangeCallback contract. Passing `null` removes
+   * a previous registration.
+   */
+  @native def nSearchFieldSetTextChangeCallback(handle: Long, callback: TextChangeCallback): Unit
+
+  /**
+   * Replace the field's contents and report it as a user edit, routing the
+   * change through the same callback the real typing path reaches. For tests.
+   */
+  @native def nSimulateSearchFieldEdit(handle: Long, text: String): Unit
+
+  /**
+   * Submit the field as if the user pressed Return, routing the activation
+   * through the same action callback the real submit reaches. For tests.
+   */
+  @native def nSimulateSearchFieldSearch(handle: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

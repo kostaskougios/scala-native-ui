@@ -839,6 +839,55 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRatingControlSetRatingChangedC
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateRatingControlChange(JNIEnv *env,
     jobject thiz, jlong handle, jint rating);
 
+/* ---- search field (NSSearchField) ---- */
+/* A search field is a text field whose distinctive behaviour is the submit:
+ * the user types a query and submits it (presses Return). It reuses the text
+ * field's text-change machinery and the button's action machinery for the
+ * submit. A fresh field starts empty. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSearchFieldCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nSearchFieldGetText(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetText(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nSearchFieldGetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetPlaceholder(JNIEnv *env,
+    jobject thiz, jlong handle, jstring placeholder);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSearchFieldIsEditable(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetEditable(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean editable);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSearchFieldIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSearchFieldIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/TextChangeCallback) with a search field's
+ * native handle. Shares the text field's text-change-dispatch contract. NULL
+ * removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSearchFieldSetTextChangeCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Replace the field's contents and report it as a user edit, routing the change
+ * through the same callback the real typing path reaches (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldEdit(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text);
+
+/* Submit the field as if the user pressed Return, routing the activation
+ * through the same action callback the real submit reaches (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldSearch(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 #ifdef __cplusplus
 }
 #endif

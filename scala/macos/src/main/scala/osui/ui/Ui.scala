@@ -201,6 +201,22 @@ object Ui:
     nativeBridge.nSimulateRatingControlChange(control.nativeHandle, rating)
 
   /**
+   * Replace a search field's contents and report it as a user edit, so the
+   * text-change path can be exercised without a keyboard and a live event
+   * loop. Intended for tests and examples.
+   */
+  def simulateSearchFieldEdit(field: SearchField, value: String): Unit =
+    nativeBridge.nSimulateSearchFieldEdit(field.nativeHandle, value)
+
+  /**
+   * Submit a search field as if the user pressed Return, so the search path
+   * can be exercised without a keyboard and a live event loop. Intended for
+   * tests and examples.
+   */
+  def simulateSearchFieldSearch(field: SearchField): Unit =
+    nativeBridge.nSimulateSearchFieldSearch(field.nativeHandle)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
