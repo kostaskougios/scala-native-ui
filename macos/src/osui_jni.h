@@ -763,6 +763,47 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSwitchButtonSetStateChangedCal
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSwitchButtonToggle(JNIEnv *env,
     jobject thiz, jlong handle);
 
+/* ---- segmented control (NSSegmentedControl) ---- */
+/* A row of labelled segments of which the user picks exactly one. Selection is
+ * reported through the same SelectionCallback contract as the combo box / list
+ * box. A fresh control selects nothing (-1); an out-of-range index is ignored
+ * (AppKit throws NSRangeException on an out-of-range setSelectedSegment:, so
+ * the bridge bounds-checks). */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSegmentedControlCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetSegments(JNIEnv *env,
+    jobject thiz, jlong handle, jobjectArray segments);
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nSegmentedControlGetSegments(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nSegmentedControlGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSegmentedControlIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSegmentedControlIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a segmented
+ * control's native handle. Shares the combo box / list box selection-dispatch
+ * contract. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSegmentedControlSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select a segment as if the user picked it, routing the change through the
+ * real action/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSegmentedControlSelect(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+
 #ifdef __cplusplus
 }
 #endif

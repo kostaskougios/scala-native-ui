@@ -654,6 +654,37 @@ class JniBridge:
    */
   @native def nSimulateSwitchButtonToggle(handle: Long): Unit
 
+  // ---- segmented control (NSSegmentedControl) ----
+  // A row of labelled segments of which the user picks exactly one. Selection
+  // is reported through the same SelectionCallback contract as the combo box /
+  // list box, because a segmented control reports the same SelectionChangeEvent.
+  // A fresh control selects nothing (-1); an out-of-range index is ignored.
+  @native def nSegmentedControlCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSegmentedControlSetSegments(handle: Long, segments: Array[String]): Unit
+  @native def nSegmentedControlGetSegments(handle: Long): Array[String]
+  @native def nSegmentedControlGetSelectedIndex(handle: Long): Int
+  @native def nSegmentedControlSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nSegmentedControlSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSegmentedControlIsEnabled(handle: Long): Boolean
+  @native def nSegmentedControlSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSegmentedControlIsVisible(handle: Long): Boolean
+  @native def nSegmentedControlSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSegmentedControlGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a selection callback with a segmented control's native handle.
+   * Shares the combo box / list box SelectionCallback contract. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nSegmentedControlSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+   * Select a segment as if the user picked it, routing the change through the
+   * same callback the real pick reaches. For tests.
+   */
+  @native def nSimulateSegmentedControlSelect(handle: Long, index: Int): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

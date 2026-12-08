@@ -70,6 +70,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   UiCheckBox` trait + macOS impl + 18 tests + example; a check box in all but
   appearance — bare (no title) and with no true mixed state, a Mixed write
   settling as On — see the note below).
+- **Segmented control** — DONE (native `NSSegmentedControl` +
+  `UiSegmentedControl` trait + macOS impl + 16 tests + example; a row of
+  labelled segments of which the user picks one, sharing the selection dispatch
+  with the combo box / list box — but with two AppKit traps of its own: an
+  out-of-range write throws, and a re-pick re-fires, so the target bounds-checks
+  and dedupes — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -78,7 +84,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Segmented control**.
+- Next up: **Rating / star control**.
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -131,7 +137,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] File chooser (open / save dialogs)
 - [x] Folder chooser
 - [x] Toggle / switch button
-- [ ] Segmented control
+- [x] Segmented control
 - [ ] Rating / star control
 - [ ] Search field
 
@@ -526,3 +532,33 @@ differences from the check box, both by design:
 
 `Ui.simulateSwitchButtonToggle` flips the state through the real control and
 sends the real action to the real target; the path is synchronous.
+
+### Segmented control: two AppKit traps, both handled natively
+An `NSSegmentedControl` is an `NSControl` that reports its pick through the
+target/action mechanism exactly like the slider, spin box and switch button —
+AppKit sends the action when the user picks a segment and never for a
+programmatic `setSelectedSegment:` (verified with a standalone probe), so
+programmatic writes are silent by default. The bridge gives it an
+`OsuiSegmentedTarget` as the real action target and shares the combo box / list
+box selection dispatch (`g_selections`, `osui_fire_selection`, `SelectionCallback`),
+because a segmented control reports the same `SelectionChangeEvent`. Two AppKit
+behaviours (both verified with standalone probes) shape the macOS module:
+
+1. **An out-of-range `setSelectedSegment:` throws `NSRangeException` and crashes
+   the process** — unlike the slider's clamp or the combo box's silent ignore,
+   AppKit traps. Every write path therefore bounds-checks and ignores an
+   out-of-range index, the behaviour the combo box / list box / radio group
+   already follow.
+2. **A re-pick of the already-selected segment re-fires the action** — unlike the
+   combo box / list box, whose controls dedupe natively. The target therefore
+   remembers the selection (`lastSelected`) and only reports a change: a re-pick
+   stays silent, matching every other selection widget's contract. Every write
+   path keeps that memory in step, so the next real pick never reports a stale
+   "previous".
+
+`setSegments:` rebuilds the list by clearing the selection first (while the
+current count is still valid, so resizing can never land on a stale selection),
+resizing the count, and setting the labels; a replaced list starts with nothing
+selected, the same contract the list box follows. `Ui.simulateSegmentedControlSelect`
+moves the control through the real control and sends the real action to the real
+target; the path is synchronous.

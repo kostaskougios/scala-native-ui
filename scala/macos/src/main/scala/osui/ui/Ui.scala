@@ -185,6 +185,14 @@ object Ui:
     nativeBridge.nSimulateSwitchButtonToggle(sw.nativeHandle)
 
   /**
+   * Select a segment in a segmented control as if the user picked it, so the
+   * selection-change path can be exercised without a mouse and a live event
+   * loop. Intended for tests and examples.
+   */
+  def simulateSegmentedControlSelect(control: SegmentedControl, index: Int): Unit =
+    nativeBridge.nSimulateSegmentedControlSelect(control.nativeHandle, index)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
