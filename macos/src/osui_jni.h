@@ -1070,6 +1070,36 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderAddChild(JNIEnv *env, jo
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderRemoveChild(JNIEnv *env, jobject thiz,
     jlong handle, jlong child);
 
+/* ---- scrollable content container ---- */
+/* A scroller is a container whose content scrolls when it outgrows the visible
+ * area: an NSScrollView whose document view is the content. It holds at most
+ * one piece of content (adding a second replaces the one already there), and
+ * the content keeps its own size — the size of the scrollable area. The handle
+ * is the scroll view. `enabled` is the user intent remembered natively (the
+ * scroll view is an NSView, not an NSControl). It fires no events of its own. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nScrollerCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nScrollerIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nScrollerIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Adopts `child` as the scroller's content, replacing any content it already
+ * holds. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+/* Detaches the scroller's content, if it is `child`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+
 #ifdef __cplusplus
 }
 #endif

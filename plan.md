@@ -128,6 +128,14 @@ compiles every `src/*.m` into the one dylib. Pure reorganisation — no
 behaviour change, all 391 tests pass.
 
 - Next up: **Scrollable content container** (the next container).
+- **Scrollable content container** — DONE (native `NSScrollView` +
+  `UiScroller` trait + macOS impl + 11 tests + example; the sixth container and
+  the first whose content scrolls when it outgrows the visible area — the
+  content is adopted as the scroll view's document view and keeps its own size,
+  which is the size of the scrollable area; a scroller holds at most one piece
+  of content — see the note below).
+
+- Next up: **Collapsible / disclosure section** (the last container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -190,7 +198,7 @@ behaviour change, all 391 tests pass.
 - [x] Stack / card layout
 - [x] Flow / grid layout containers
 - [x] Border / constraint layout helpers
-- [ ] Scrollable content container
+- [x] Scrollable content container
 - [ ] Collapsible / disclosure section
 
 ## 4. Data / advanced
@@ -822,3 +830,37 @@ children out is a layout action, not a user gesture — and a programmatic write
 (`spacing_=`) is silent; the event handling an example shows belongs to the
 *children* (the buttons the border lays out), not to the container. `text` is
 always the empty string and writing it does nothing.
+
+### Scrollable content container: the scroll view does the work
+A scroller is the sixth container and the first whose *content* scrolls when it
+outgrows the visible area. AppKit's `NSScrollView` already does everything a
+scroller needs — clipping, scrollers, scrolling — so the bridge does not
+subclass it for behaviour, only to remember the user's enabled intent
+(`OsuiScrollerView.userEnabled`): the scroll view is an `NSView`, not an
+`NSControl`, so it has no native disabled state (the flow / border trick). The
+content is adopted as the scroll view's *document view* (`setDocumentView:`),
+the same arrangement the text area and list box already use internally.
+
+Four decisions shape the module:
+
+1. **A scroller holds at most one piece of content.** Adding a child to a
+   scroller that already holds one replaces it: the old content is detached
+   (`removeFromSuperview`) and left alive — this module never releases views —
+   and the new one becomes the document view. Re-adding the content that is
+   already held keeps a single copy, and removing a component that is not the
+   content changes nothing (the native remove checks `documentView` first).
+2. **The content keeps its own size, which is the size of the scrollable
+   area.** `setDocumentView:` does not resize the document view, and its
+   default autoresizing mask is not-sizable, so tiling never resizes it: the
+   scroll view shows as much of the content as fits and provides scrollers for
+   the rest. The spec asserts exactly this — content twice the visible height
+   keeps its own size after being adopted.
+3. **Both scrollers are on** (`hasVerticalScroller` / `hasHorizontalScroller`)
+   with a bezel border, so content overflowing either axis scrolls; the bridge
+   exposes no scroller-visibility knobs.
+4. **No events.** Scrolling is a view action, not a user gesture the scroller
+   reports, so — like the panel and the other layout containers — the scroller
+   fires no events of its own and has no simulate helper; `text` is always the
+   empty string. The event handling an example shows belongs to the *buttons
+   around it* (one swaps the content, demonstrating the single-content
+   contract).

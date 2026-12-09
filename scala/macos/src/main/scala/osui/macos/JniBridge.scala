@@ -875,6 +875,28 @@ class JniBridge:
   /** Detaches `child` from the border and re-lays it out. */
   @native def nBorderRemoveChild(handle: Long, child: Long): Unit
 
+  // ---- scrollable content container ----
+  // A scroller is a container whose content scrolls when it outgrows the
+  // visible area: an NSScrollView whose document view is the content. It holds
+  // at most one piece of content (adding a second replaces the one already
+  // there), and the content keeps its own size — the size of the scrollable
+  // area. The handle is the scroll view. `enabled` is the user intent
+  // remembered natively (the scroll view is an NSView, not an NSControl). It
+  // fires no events of its own.
+  @native def nScrollerCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nScrollerSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nScrollerIsEnabled(handle: Long): Boolean
+  @native def nScrollerSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nScrollerIsVisible(handle: Long): Boolean
+  @native def nScrollerSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nScrollerGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Adopts `child` as the scroller's content, replacing any content it
+    * already holds. */
+  @native def nScrollerAddChild(handle: Long, child: Long): Unit
+  /** Detaches the scroller's content, if it is `child`. */
+  @native def nScrollerRemoveChild(handle: Long, child: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
