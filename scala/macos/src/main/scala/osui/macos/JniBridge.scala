@@ -897,6 +897,44 @@ class JniBridge:
   /** Detaches the scroller's content, if it is `child`. */
   @native def nScrollerRemoveChild(handle: Long, child: Long): Unit
 
+  // ---- collapsible / disclosure section ----
+  // A section is a container whose children are shown when the section is
+  // expanded and hidden when it is collapsed: a header NSButton (a disclosure
+  // chevron beside the title) on top of a plain NSView. Clicking the header
+  // flips the state and fires the toggle event the check box / switch / radio
+  // share (expanded = On, collapsed = Off). The handle is the section view.
+  // `enabled` is the user intent remembered natively (the view is an NSView,
+  // not an NSControl); it is applied to the header so a disabled section cannot
+  // be clicked.
+  @native def nSectionCreate(parent: Long, title: String, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nSectionSetTitle(handle: Long, title: String): Unit
+  /** Reads back the title shown in the disclosure header. */
+  @native def nSectionGetTitle(handle: Long): String
+  @native def nSectionSetExpanded(handle: Long, expanded: Boolean): Unit
+  @native def nSectionIsExpanded(handle: Long): Boolean
+  @native def nSectionSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSectionIsEnabled(handle: Long): Boolean
+  @native def nSectionSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSectionIsVisible(handle: Long): Boolean
+  @native def nSectionSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSectionGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Parents `child` into the section; hidden when the section is collapsed. */
+  @native def nSectionAddChild(handle: Long, child: Long): Unit
+  /** Detaches `child` from the section, if it is a child. */
+  @native def nSectionRemoveChild(handle: Long, child: Long): Unit
+  /**
+   * Associate a toggle callback with a section's native handle. Shares the
+   * check box's ToggleCallback contract. Passing `null` removes a previous
+   * registration.
+   */
+  @native def nSectionSetStateChangedCallback(handle: Long, callback: ToggleCallback): Unit
+  /**
+   * Toggle a section as if the user clicked its header, routing the change
+   * through the same callback the real click reaches. For tests.
+   */
+  @native def nSimulateSectionToggle(handle: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

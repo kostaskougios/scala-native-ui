@@ -1100,6 +1100,53 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerAddChild(JNIEnv *env, 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nScrollerRemoveChild(JNIEnv *env, jobject thiz,
     jlong handle, jlong child);
 
+/* ---- collapsible / disclosure section ---- */
+/* A section is a container whose children are shown when the section is
+ * expanded and hidden when it is collapsed: a header NSButton (a disclosure
+ * chevron beside the title) on top of a plain NSView that adopts the children.
+ * Clicking the header flips the state and fires the toggle event the check box
+ * / switch / radio share (expanded = On, collapsed = Off). The handle is the
+ * section view. `enabled` is the user intent remembered natively (the view is
+ * an NSView, not an NSControl); it is applied to the header so a disabled
+ * section cannot be clicked. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSectionCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jstring title, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+/* Reads back the title shown in the disclosure header. */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nSectionGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetExpanded(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean expanded);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSectionIsExpanded(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSectionIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSectionIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Parents `child` into the section; hidden when the section is collapsed. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+/* Detaches `child` from the section, if it is a child. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+/* Shares the check box's registration table and ToggleCallback contract; a
+ * NULL callback removes the registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Test helper: flip the expanded state and fire the header's real action. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSectionToggle(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 #ifdef __cplusplus
 }
 #endif

@@ -136,6 +136,12 @@ behaviour change, all 391 tests pass.
   of content — see the note below).
 
 - Next up: **Collapsible / disclosure section** (the last container).
+- **Collapsible / disclosure section** — DONE (native composite `NSView` with a
+  disclosure header + `UiSection` trait + macOS impl + 20 tests + example; the
+  seventh and last container, and the first container that *fires an event* —
+  its children are shown when the section is expanded and hidden when it is
+  collapsed, and clicking the header flips the state and reports through the
+  check box's toggle dispatch — see the note below).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -199,7 +205,7 @@ behaviour change, all 391 tests pass.
 - [x] Flow / grid layout containers
 - [x] Border / constraint layout helpers
 - [x] Scrollable content container
-- [ ] Collapsible / disclosure section
+- [x] Collapsible / disclosure section
 
 ## 4. Data / advanced
 
@@ -864,3 +870,42 @@ Four decisions shape the module:
    empty string. The event handling an example shows belongs to the *buttons
    around it* (one swaps the content, demonstrating the single-content
    contract).
+
+### Collapsible / disclosure section: the first container that fires an event
+AppKit has **no standalone expander control**, so the bridge builds a disclosure
+section as its second **composite** (after the rating control): a plain `NSView`
+carrying a header `NSButton` — a borderless button with a disclosure chevron
+beside the title — on top, with the children adopted as the view's subviews. The
+section is the seventh container and the **first container that fires an event**:
+clicking the header flips the expanded state and reports it, because an expand /
+collapse is a user gesture, not a layout action. Four decisions shape the module:
+
+1. **The expanded state is a plain on/off that maps onto the check box's toggle
+    dispatch.** Expanded is `CheckState.On`, collapsed `CheckState.Off`, so the
+    section shares the `g_toggles` registration table, `osui_fire_toggle` and
+    `ToggleCallback` with the check box, switch and radio — a section and a
+    check box in one window keep their events separate by native handle. A
+    freshly created section is **expanded** (the common case, and what makes the
+    children visible from the start), and a programmatic `setExpanded` is
+    silent — only a user-driven header click reports.
+2. **The section view owns the state, so the click handler flips it.** Unlike
+    the switch — whose control holds the state and whose action only reports it
+    — the section view decides which children are hidden, so `fire:` flips
+    `userExpanded`, re-applies the section, and *then* reports the move. The
+    header's chevron (`chevron.down` / `chevron.right`, resolved via
+    `imageWithSystemSymbolName:accessibilityDescription:` — verified with a
+    standalone probe, whose first attempt used the wrong selector) and the
+    children's visibility are repainted by one idempotent `osui_section_apply`
+    that create, a programmatic write, a resize and the click all call.
+3. **A child added while the section is collapsed starts hidden.** The view
+    overrides `addSubview:` to hide any non-header subview adopted while
+    collapsed, so a child created with the section as its parent — or moved into
+    it by `nSectionAddChild` — never drifts out of step with the section's state.
+    `enabled` is the user intent remembered on the view (the `NSView` is not an
+    `NSControl`) *and* applied to the header, so a disabled section cannot be
+    clicked; the header stays pinned to the top of the section across a resize.
+4. **`text` is the section's title** (the one container whose label is
+    meaningful), round-tripped through the header button's title.
+    `Ui.simulateSectionToggle` sends the header's real action to its real
+    target — the same method AppKit sends when the user clicks it — so
+    registration and dispatch are genuinely exercised; the path is synchronous.

@@ -217,6 +217,14 @@ object Ui:
     nativeBridge.nSimulateSearchFieldSearch(field.nativeHandle)
 
   /**
+   * Toggle a section as if the user clicked its disclosure header, so the
+   * expand / collapse path can be exercised without a mouse and a live event
+   * loop. Intended for tests and examples.
+   */
+  def simulateSectionToggle(section: Section): Unit =
+    nativeBridge.nSimulateSectionToggle(section.nativeHandle)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
