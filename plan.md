@@ -102,6 +102,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   rather than adopting them — a flow wraps children into rows at the
   container's width, a grid arranges them in uniform columns — see the note
   below).
+- **Border layout container** — DONE (native custom `NSView` border view +
+  `UiBorder` / `BorderRegion` traits + macOS impl + 14 tests + example; the
+  fifth container and the first that *sizes* its children — a border places
+  them into five named regions (north / south / east / west / centre), each
+  region holding at most one child, and builds each region around the child's
+  own remembered size — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -110,7 +116,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Border / constraint layout helpers** (the next container).
+- Next up: **Scrollable content container** (the next container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -172,7 +178,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 - [x] Panel / group box
 - [x] Stack / card layout
 - [x] Flow / grid layout containers
-- [ ] Border / constraint layout helpers
+- [x] Border / constraint layout helpers
 - [ ] Scrollable content container
 - [ ] Collapsible / disclosure section
 
@@ -755,3 +761,53 @@ and the container never resizes it. Four decisions shape the macOS module:
    the view (the `NSView` is not an `NSControl`, so it has no native disabled
    state — the panel / stack / progress bar trick). A grid's `columns` is clamped
    to at least 1 (a grid with no columns has nowhere to put a child).
+
+### Border layout: the first container that *sizes* its children
+AppKit has no built-in border layout view (like the flow / grid), so the bridge
+provides one as a custom `NSView` subclass — `OsuiBorderView` — that places its
+children into five named regions around the edges of the container: north (the
+top edge), south (the bottom edge), east (the right edge), west (the left edge)
+and centre (the middle). Each region holds **at most one child**: adding a child
+to a region that already holds one removes the child already there (Swing's
+`BorderLayout` semantics, which the user chose over the alternative reading of
+this plan item as a constraint-solver helper). Four decisions shape the module:
+
+1. **A border sizes its children — the point of a border layout.** Unlike the
+   flow / grid, which only position their children, a border resizes them to the
+   region they occupy: north and south span the full width at the child's own
+   height, east and west take the child's own width at the full height of the
+   band left between north and south, and centre fills whatever is left over.
+   `spacing` is the gap between two adjacent regions, on both axes.
+2. **Because the layout resizes its children, a re-layout must not read back an
+   already-resized frame.** Each child's own size (its bounds the first time the
+   border sees it) is **remembered on the child** via an associated object
+   (`kOsuiBorderPrefSizeKey`, an `NSValue` wrapping `NSSize`), recorded at the
+   top of every layout pass — *before* any `setFrame` in that pass — so a later
+   re-layout builds the regions around the remembered size, not a frame a
+   previous layout already resized. This is safe because `nButtonCreate` (and
+   friends) set the frame via `initWithFrame:` *before* `osui_attach_view`, so
+   the first pass sees the creation bounds. The region each child occupies is
+   stored on the child via a second associated object (`kOsuiBorderRegionKey`,
+   an `NSNumber`), defaulting to centre when unset — the same
+   associated-object precedent the stack's fill constraints set.
+3. **Layout runs wherever the geometry can change, and is idempotent** — the
+   `addSubview:` override and the mutating JNI calls (add / remove / bounds /
+   spacing) each re-run it, so it is deterministic with and without an event
+   loop (the flow / grid's trick; a test JVM has no event loop, so these
+   explicit triggers are what the specs observe). Coordinates are as for the
+   flow: AppKit's origin is the bottom-left and y grows upwards, so north is the
+   top edge and south the bottom.
+4. **`regionOf` is answered from the Scala-side `regions` map, not a JNI call.**
+   The border keeps a Scala `kids` list and a `regions` map (`UiComponent` →
+   `BorderRegion`); `regionOf` reads the map. The rare divergence — a child
+   created with the border as its parent but never `add`ed — is accepted: such a
+   child is laid out in the default centre region natively but has no Scala-side
+   entry. A regionless `add(child)` places the child into centre (Swing's
+   default-constraint behaviour), so the trait provides
+   `override def add(child) = add(child, BorderRegion.Center)`.
+
+Like the other containers the border fires no events of its own — laying
+children out is a layout action, not a user gesture — and a programmatic write
+(`spacing_=`) is silent; the event handling an example shows belongs to the
+*children* (the buttons the border lays out), not to the container. `text` is
+always the empty string and writing it does nothing.

@@ -850,6 +850,31 @@ class JniBridge:
   /** Detaches `child` from the grid and re-lays it out. */
   @native def nGridRemoveChild(handle: Long, child: Long): Unit
 
+  // ---- border layout container ----
+  // A border places its children into five named regions around the edges of
+  // the container (north / south / east / west / centre). Each region holds at
+  // most one child; adding to an occupied region replaces the one already
+  // there. The regions size themselves around the children they hold.
+  // `enabled` is the user intent remembered natively (the view is an NSView,
+  // not an NSControl).
+  @native def nBorderCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nBorderSetSpacing(handle: Long, spacing: Int): Unit
+  @native def nBorderGetSpacing(handle: Long): Int
+  @native def nBorderSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nBorderIsEnabled(handle: Long): Boolean
+  @native def nBorderSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nBorderIsVisible(handle: Long): Boolean
+  @native def nBorderSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nBorderGetBounds(handle: Long, out: Array[Int]): Unit
+  /**
+   * Parents `child` into `region` and re-lays it out. `region` is an
+   * osui.common.BorderRegion jniValue.
+   */
+  @native def nBorderAddChild(handle: Long, child: Long, region: Int): Unit
+  /** Detaches `child` from the border and re-lays it out. */
+  @native def nBorderRemoveChild(handle: Long, child: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

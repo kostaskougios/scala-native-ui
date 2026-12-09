@@ -1035,6 +1035,40 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridAddChild(JNIEnv *env, jobj
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridRemoveChild(JNIEnv *env, jobject thiz,
     jlong handle, jlong child);
 
+/* ---- border layout container ---- */
+/* A border places its children into five named regions around the edges of the
+ * container (north / south / east / west / centre). Each region holds at most
+ * one child; adding to an occupied region replaces the one already there. The
+ * regions size themselves around the children they hold. The handle is the
+ * custom NSView subclass. `enabled` is the user intent remembered natively (the
+ * view is an NSView, not an NSControl). It fires no events of its own. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nBorderCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderSetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle, jint spacing);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nBorderGetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nBorderIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nBorderIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Parents `child` into `region` and re-lays it out; a no-op if it is already a
+ * child of that region. `region` is an osui.common.BorderRegion jniValue. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child, jint region);
+/* Detaches `child` from the border and re-lays it out. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBorderRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+
 #ifdef __cplusplus
 }
 #endif
