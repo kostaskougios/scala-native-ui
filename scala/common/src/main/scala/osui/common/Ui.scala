@@ -25,19 +25,20 @@ trait UiComponent:
   def bounds: Rectangle
   def setBounds(r: Rectangle): Unit
 
+  /**
+   * The OS-native handle of this component. It is used to route native events
+   * back to the right widget and to parent child widgets into a container. It
+   * is an implementation detail of the OS module (a native pointer), so it is
+   * deliberately not part of the public API — only the OS modules and the
+   * widget factories that parent children into a container read it.
+   */
+  private[osui] def nativeHandle: Long
+
 /** A component that can hold child components. */
 trait UiContainer extends UiComponent:
   def children: Seq[UiComponent]
   def add(child: UiComponent): Unit
   def remove(child: UiComponent): Unit
-
-  /**
-   * The OS-native handle of this container, used to route child widgets into
-   * it. It is an implementation detail of the OS module (a native pointer), so
-   * it is deliberately not part of the public API — only the OS modules and
-   * the widget factories that parent children into a container read it.
-   */
-  private[osui] def nativeHandle: Long
 
 /**
  * A container widget that groups other widgets — an `NSBox` on macOS, a
@@ -63,6 +64,35 @@ trait UiGroupBox extends UiPanel:
   /** The title drawn on the group box's border. */
   def title: String
   def title_=(s: String): Unit
+
+/**
+ * A stack / card layout — an `NSStackView` on macOS, a card panel on Windows,
+ * a `GtkStack` on Linux.
+ *
+ * A stack is a container that shows exactly one of its children — a *card* — at
+ * a time. Every child added to the stack is a card; [[selectedIndex]] picks
+ * which one is shown, and the others are hidden. Cards are parented into the
+ * stack the same way they are parented into a [[UiWindow]] or a [[UiPanel]].
+ *
+ * As with every stateful widget here, a programmatic write ([[selectedIndex_=`]])
+ * is silent: the stack fires no events of its own — switching a card is a
+ * layout action, not a user gesture the stack reports. An out-of-range index is
+ * ignored, and a freshly created stack shows no card ([[selectedIndex]] is -1)
+ * until one is selected.
+ */
+trait UiStack extends UiContainer:
+  /**
+   * The index of the card currently shown, or -1 when no card is shown. Writing
+   * an out-of-range index is ignored.
+   */
+  def selectedIndex: Int
+  def selectedIndex_=(index: Int): Unit
+
+  /** The card currently shown, if any. */
+  def selected: Option[UiComponent] =
+    val i = selectedIndex
+    val cards = children
+    if i >= 0 && i < cards.size then Some(cards(i)) else None
 
 /** A top-level window. */
 trait UiWindow extends UiContainer:

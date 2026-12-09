@@ -784,6 +784,28 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nGroupBoxGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- stack / card layout (NSStackView) ----
+  // A stack is a container that shows exactly one of its children (a card) at a
+  // time. The handle is the NSStackView. `enabled` is the user intent remembered
+  // natively: the NSStackView is an NSView, not an NSControl, so it has no
+  // native disabled state. The selected index is tracked natively (AppKit
+  // exposes no selection accessor); an out-of-range write is ignored.
+  @native def nStackCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Parents `card` into the stack as a hidden card; a no-op if it is already one. */
+  @native def nStackAddCard(handle: Long, card: Long): Unit
+  /** Detaches `card` from the stack, re-syncing the remembered selection. */
+  @native def nStackRemoveCard(handle: Long, card: Long): Unit
+  @native def nStackGetSelectedIndex(handle: Long): Int
+  /** An out-of-range index is ignored. */
+  @native def nStackSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nStackSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nStackIsEnabled(handle: Long): Boolean
+  @native def nStackSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nStackIsVisible(handle: Long): Boolean
+  @native def nStackSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nStackGetBounds(handle: Long, out: Array[Int]): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

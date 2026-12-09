@@ -932,6 +932,38 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxSetBounds(JNIEnv *env,
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGroupBoxGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- stack / card layout (NSStackView) ---- */
+/* A stack is a container that shows exactly one of its children (a card) at a
+ * time. The handle is the NSStackView. `enabled` is the user intent remembered
+ * natively (the NSStackView is an NSView, not an NSControl). The selected
+ * index is tracked natively; an out-of-range write is ignored. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStackCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* Parents `card` into the stack as a hidden card; a no-op if it is already one. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackAddCard(JNIEnv *env, jobject thiz,
+    jlong handle, jlong card);
+/* Detaches `card` from the stack, re-syncing the remembered selection. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackRemoveCard(JNIEnv *env, jobject thiz,
+    jlong handle, jlong card);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nStackGetSelectedIndex(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* An out-of-range index is ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetSelectedIndex(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nStackIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nStackIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -91,6 +91,11 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   traits + macOS impl + 15 tests + example; the first container, which
   generalised widget parenting so any container can adopt children — see the
   note below).
+- **Stack / card layout** — DONE (native `NSStackView` + `UiStack` trait +
+  macOS impl + 12 tests + example; the second container and the first with a
+  selected index, which shows exactly one of its children — a *card* — at a
+  time; `add` / `remove` adopt and detach cards natively and a removal
+  re-syncs the shown index — see the note below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -99,7 +104,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Stack / card layout** (the next container).
+- Next up: **Flow / grid layout containers** (the next container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -159,7 +164,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 ## 3. Containers
 
 - [x] Panel / group box
-- [ ] Stack / card layout
+- [x] Stack / card layout
 - [ ] Flow / grid layout containers
 - [ ] Border / constraint layout helpers
 - [ ] Scrollable content container
@@ -661,3 +666,40 @@ view. Two AppKit facts shape the module: the `NSBox` is an `NSView`, not an
 remembered on a target (the progress bar's trick); and an untitled frame needs
 the deprecated `NSBoxSecondary` box type — the only way to get one, so the
 deprecation warning is benign and left in place.
+
+### Stack / card layout: the second container — and the first with a selection
+A stack is a container that shows exactly one of its children — a *card* — at a
+time. The native counterpart is an `NSStackView`: the stack adopts each card as
+an *arranged subview* and shows exactly one of them (the rest are hidden), with
+spacing and edge insets zeroed so the shown card fills the stack. Like the panel,
+the `NSStackView` is an `NSView`, not an `NSControl`, so it has no native
+disabled state and the enabled intent is remembered on a target; and — like the
+combo box, whose selected index AppKit also does not expose — the shown index is
+tracked natively on that target (`OsuiStackTarget`), because a stack view has no
+selection accessor of its own.
+
+Three decisions shape the macOS module:
+
+1. **A card joins the stack through `add`, which adopts it natively.** The common
+   `UiContainer.add` / `remove` were bookkeeping-only for the panel; a stack makes
+   them real, because its selected index is positional and the Scala child list
+   and the native arranged-subview list must stay in step. `add` parents the card
+   into the stack (re-parenting it from wherever it was created) and hides it;
+   `remove` detaches it and re-syncs the shown index. This required lifting
+   `nativeHandle` from `UiContainer` up to `UiComponent`, so a stack can read any
+   child's native handle to adopt or detach it.
+2. **A fresh stack shows no card, an out-of-range index is ignored, and a re-pick
+   is a no-op.** `selectedIndex` starts at `-1`; writing an index outside
+   `0..cardCount-1` is ignored (the same contract the combo box / list box /
+   segmented control follow), and re-picking the shown card changes nothing.
+   Switching is a layout action, so — like the panel — the stack fires no events
+   of its own and a programmatic write is silent.
+3. **A removal re-syncs the shown index.** Removing the shown card leaves no card
+   shown (`selectedIndex` becomes `-1`); removing a card *before* the shown one
+   shifts the shown index down by one, so the shown card stays shown. The native
+   `nStackRemoveCard` does this re-sync, so the Scala child list and the native
+   index never drift apart.
+
+`UiStack.selected` is a concrete trait method (it only needs `selectedIndex` and
+`children`), so every OS module gets it for free. There is no simulate helper:
+with no events, there is no event path to drive.
