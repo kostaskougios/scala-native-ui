@@ -4,7 +4,8 @@
 /*
  * Hand-written JNI declarations for the os-ui macOS native module.
  * These mirror the @native methods in osui.macos.JniBridge and are
- * implemented in AppKit Objective-C in osui_macos.m.
+ * implemented in AppKit Objective-C across the osui_<widget>.m files
+ * (shared state and event dispatch in osui_core.m / osui_internal.h).
  */
 
 #include <jni.h>

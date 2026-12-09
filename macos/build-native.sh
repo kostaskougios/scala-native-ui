@@ -18,11 +18,16 @@ JNI_MD="$JAVA_HOME/include/darwin"
 # Detect architecture (arm64 on Apple Silicon, x86_64 on Intel).
 ARCH="$(uname -m)"
 
-echo "Building libosui_jni.dylib for $ARCH ..."
+# The native module is split into one translation unit per widget
+# (osui_<widget>.m) plus a shared core (osui_core.m) declared in
+# osui_internal.h. Compile every source file into the one dylib.
+SOURCES=( "$HERE"/src/*.m )
+
+echo "Building libosui_jni.dylib for $ARCH from ${#SOURCES[@]} sources ..."
 clang -dynamiclib -arch "$ARCH" \
-  -I"$JNI_INC" -I"$JNI_MD" \
+  -I"$JNI_INC" -I"$JNI_MD" -I"$HERE/src" \
   -framework AppKit \
   -o "$OUT_DIR/libosui_jni.dylib" \
-  "$HERE/src/osui_macos.m"
+  "${SOURCES[@]}"
 
 echo "Built: $OUT_DIR/libosui_jni.dylib"

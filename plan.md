@@ -118,6 +118,17 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
 - Next up: **Scrollable content container** (the next container).
 
+### Refactor: native module split (DONE)
+The macOS native module — a single 9,268-line `osui_macos.m` — was split into
+one translation unit per widget (`osui_<widget>.m`, 26 files) plus a shared
+core: `osui_internal.h` declares the global state, the shared helpers and the
+`osui_fire_*` event dispatchers (and the `OsuiTextTarget` interface the search
+field subclasses), and `osui_core.m` defines them. `build-native.sh` now
+compiles every `src/*.m` into the one dylib. Pure reorganisation — no
+behaviour change, all 391 tests pass.
+
+- Next up: **Scrollable content container** (the next container).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)

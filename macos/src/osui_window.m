@@ -1,0 +1,567 @@
+// Window, application lifecycle and event pump — part of the os-ui macOS native module.
+//
+// Shared state, helpers and event dispatch come from osui_internal.h;
+// the JNI entry points declared in osui_jni.h are defined below.
+
+#include "osui_internal.h"
+#include "osui_jni.h"
+
+// AppKit window subclass.
+//
+// `NSWindow.canBecomeKeyWindow` is not part of the public AppKit header, so
+// the focusable flag is modelled by overriding the delegate-facing hook and
+// exposing it as a property we control. Subclassing is the supported way to
+// change when a window accepts focus: NSWindow asks `canBecomeKeyWindow` on
+// the window itself, and for a titled window the default is YES only when it
+// is a normal window.
+@interface OsuiWindow : NSWindow
+
+/// Set from Scala via `nWindowSetFocusable`.
+@property (nonatomic, assign) BOOL focusable;
+@end
+
+@implementation OsuiWindow
+
+- (instancetype)initWithContentRect:(NSRect)contentRect
+                          styleMask:(NSWindowStyleMask)styleMask
+                            backing:(NSBackingStoreType)backingType
+                              defer:(BOOL)deferFlag {
+  if (self = [super initWithContentRect:contentRect
+                              styleMask:styleMask
+                                backing:backingType
+                                  defer:deferFlag]) {
+    _focusable = YES;
+  }
+  return self;
+}
+
+// AppKit consults this before making a window key.
+- (BOOL)canBecomeKeyWindow {
+  return self.focusable;
+}
+
+// A window that cannot become key must also not accept the mouse.
+- (BOOL)canBecomeMainWindow {
+  return self.focusable;
+}
+
+@end
+// ---------------------------------------------------------------------------
+// AppKit window delegate — forwards window closure to Scala
+// ---------------------------------------------------------------------------
+@interface OsuiWindowDelegate : NSObject <NSWindowDelegate>
+{
+  jlong handle;
+}
+
+-(instancetype)initWithHandle:(jlong)h;
+@end
+
+@implementation OsuiWindowDelegate
+-(instancetype)initWithHandle:(jlong)h {
+  if (self = [super init]) { self->handle = h; }
+  return self;
+}
+
+// Called when the user asks to close (close button / ⌘W).
+-(BOOL)windowShouldClose:(NSWindow *)sender {
+  (void)sender;
+  osui_fire_close(self->handle);
+  return YES;
+}
+@end
+
+// ---------------------------------------------------------------------------
+// Application lifecycle
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject thiz) {
+  (void)thiz;
+  osui_store_vm(env);
+  __block NSApplication *app = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      app = [NSApplication sharedApplication];
+      [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+    }
+  });
+  return (jlong)(intptr_t)app;
+}
+
+// ---------------------------------------------------------------------------
+// Event pump
+//
+// A timed polling loop rather than `[NSApp run]`: it drains the event queue
+// while `g_loopRunning` is set, and it can be entered from whichever thread
+// the bootstrap decided is appropriate.
+// ---------------------------------------------------------------------------
+static void osui_event_pump(void *unused) {
+  (void)unused;
+  g_loopEntered = 1;
+  @autoreleasepool {
+    while (g_loopRunning) {
+      NSEvent *evt = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                        untilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]
+                                           inMode:NSDefaultRunLoopMode
+                                          dequeue:YES];
+      if (evt != nil) {
+        [NSApp sendEvent:evt];
+      } else {
+        usleep(2000);   // idle briefly so the pump keeps CPU flat
+      }
+    }
+  }
+}
+
+// Run the AppKit event loop, blocking the caller until nAppStop is called.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRunLoop(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+
+  g_loopRunning = 1;
+  g_loopEntered = 0;
+
+  if (pthread_main_np()) {
+    // Already the process main thread: pump events directly.
+    osui_event_pump(NULL);
+    g_loopRunning = 0;
+    return;
+  }
+
+  // The JVM thread is not the process main thread. Post the pump to the main
+  // queue (serviced by the idle process main thread) and park here so the
+  // caller does not return and race the loop.
+  dispatch_async_f(dispatch_get_main_queue(), NULL, osui_event_pump);
+
+  while (!g_loopEntered && g_loopRunning) {
+    usleep(1000);
+  }
+  while (g_loopRunning) {
+    usleep(2000);
+  }
+}
+
+// Stops [NSApp] without blocking on the main queue (avoids any chance of
+// deadlocking against the event pump).
+static void osui_app_stop(void *unused) {
+  (void)unused;
+  @autoreleasepool {
+    [NSApp stop:nil];
+  }
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject thiz) {
+  (void)env;
+  (void)thiz;
+  // Clearing the flag unwinds the event pump.
+  g_loopRunning = 0;
+  dispatch_async_f(dispatch_get_main_queue(), NULL, osui_app_stop);
+}
+
+// ---------------------------------------------------------------------------
+// Window
+// ---------------------------------------------------------------------------
+// The window's contentView is a plain NSView "container" so several widgets can
+// live inside one window instead of replacing each other.
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, jobject thiz,
+    jstring title, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSString *nsTitle = osui_nsstring(env, title, "Window");
+  __block NSWindow *win = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      NSWindowStyleMask style = NSWindowStyleMaskTitled |
+                               NSWindowStyleMaskClosable |
+                               NSWindowStyleMaskMiniaturizable |
+                               NSWindowStyleMaskResizable;
+      // An OsuiWindow (rather than a bare NSWindow) so the focusable flag in
+      // nWindowSetFocusable can be honoured.
+      win = [[OsuiWindow alloc] initWithContentRect:frame
+                                          styleMask:style
+                                            backing:NSBackingStoreBuffered
+                                              defer:NO];
+      [win setTitle:nsTitle];
+      [win setReleasedWhenClosed:NO];
+
+      NSView *container = [[NSView alloc] initWithFrame:frame];
+      container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+      [win setContentView:container];
+
+      OsuiWindowDelegate *del = [[OsuiWindowDelegate alloc]
+          initWithHandle:(jlong)(intptr_t)win];
+      [win setDelegate:del];
+
+      osui_track_window(win);
+    }
+  });
+  return (jlong)(intptr_t)win;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowOpen(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win center];
+      [win makeKeyAndOrderFront:nil];
+      [NSApp activateIgnoringOtherApps:YES];
+    }
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowClose(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win close];
+    }
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title) {
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
+  osui_on_main(^{
+    [win setTitle:nsTitle];
+  });
+}
+
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nWindowTitle(JNIEnv *env, jobject thiz, jlong handle) {
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  __block NSString *t = @"";
+  if (win) {
+    osui_on_main(^{ t = [win title]; });
+  }
+  if (!t) t = @"";
+  return (*env)->NewStringUTF(env, [t UTF8String]);
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowShow(JNIEnv *env, jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win orderFront:nil];
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Window close callback registration
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv *env, jobject thiz,
+    jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_closeCount; i++) {
+    if (g_closes[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_closes[slot].callback) (*env)->DeleteGlobalRef(env, g_closes[slot].callback);
+      if (slot != g_closeCount - 1) g_closes[slot] = g_closes[g_closeCount - 1];
+      memset(&g_closes[g_closeCount - 1], 0, sizeof(OsuiCloseReg));
+      g_closeCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_closeCount == g_closeCap) {
+        int newCap = g_closeCap ? g_closeCap * 2 : 16;
+        OsuiCloseReg *grown = (OsuiCloseReg *)realloc(g_closes,
+            (size_t)newCap * sizeof(OsuiCloseReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_closes   = grown;
+        g_closeCap = newCap;
+      }
+      slot = g_closeCount++;
+      memset(&g_closes[slot], 0, sizeof(OsuiCloseReg));
+    }
+    if (g_closes[slot].callback) (*env)->DeleteGlobalRef(env, g_closes[slot].callback);
+    g_closes[slot].handle   = handle;
+    g_closes[slot].callback = (*env)->NewGlobalRef(env, callback);
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
+// Window geometry, visibility, minimisation and activation
+// ---------------------------------------------------------------------------
+// A window's geometry is reported as the *content* area, not the whole frame.
+// A titled window's frame includes the title bar, so reporting the frame would
+// make `bounds` disagree with the coordinates the child widgets are laid out
+// in (children live in the content view). Reporting the content rect keeps
+// `bounds` and the children's frames in one coordinate system, and makes
+// `Rectangle(x, y, w, h)` round-trip exactly.
+// AppKit's origin is the bottom-left corner and `y` grows upwards.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      // Scala deals in the content area, so the content rect is expanded to the
+      // whole frame before being handed to AppKit.
+      NSRect content = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      [win setFrame:[win frameRectForContentRect:content] display:YES];
+    }
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect content = NSZeroRect;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (win) {
+    osui_on_main(^{ content = [win contentRectForFrameRect:[win frame]]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)content.origin.x;
+  buf[1] = (jint)content.origin.y;
+  buf[2] = (jint)content.size.width;
+  buf[3] = (jint)content.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+
+// Hide the window without destroying it, so it can be shown again later.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowHide(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win orderOut:nil];
+    }
+  });
+}
+
+// Whether the window is currently on screen.
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return JNI_FALSE;
+  __block BOOL visible = NO;
+  osui_on_main(^{ visible = [win isVisible]; });
+  return visible ? JNI_TRUE : JNI_FALSE;
+}
+
+// Minimise ("miniaturise") the window into the Dock.
+//
+// Miniaturise is animated, so the run loop is drained until the state flag
+// flips (bounded) — a following `isMiniaturized` query observes the effect.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowMinimize(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win miniaturize:nil];
+      osui_pump_until(^BOOL{ return [win isMiniaturized]; }, 2.0);
+    }
+  });
+}
+
+// Restore a minimised window.
+//
+// Like miniaturise this is animated; the run loop is drained until the state
+// flag flips (bounded).
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowDeminiaturize(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win deminiaturize:nil];
+      osui_pump_until(^BOOL{ return ![win isMiniaturized]; }, 2.0);
+    }
+  });
+}
+
+// Whether the window is currently sitting in the Dock.
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsMinimized(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return JNI_FALSE;
+  __block BOOL min = NO;
+  osui_on_main(^{ min = [win isMiniaturized]; });
+  return min ? JNI_TRUE : JNI_FALSE;
+}
+
+// Zoom = the user-facing "maximise". AppKit's `zoom:` toggles: a zoomed window
+// returns to the frame it had before, which is exactly the behaviour a
+// maximise/restore button needs.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowMaximize(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win zoom:nil];
+    }
+  });
+}
+
+// Whether the window is currently zoomed (maximised).
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsMaximized(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return JNI_FALSE;
+  __block BOOL max = NO;
+  osui_on_main(^{ max = [win isZoomed]; });
+  return max ? JNI_TRUE : JNI_FALSE;
+}
+
+// Raise the window above every other window on the screen.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowRaise(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win orderFrontRegardless];
+    }
+  });
+}
+
+// Lower the window below every other window on the screen.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowLower(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      [win orderBack:nil];
+    }
+  });
+}
+
+// Activation and focus
+//
+// Activation is a *request* to the OS, not a guarantee: recent macOS versions
+// refuse to let a process launched in the background take focus, so a caller
+// must treat `isActive` afterwards as advisory rather than as the outcome of
+// this call. The window is still ordered front and made key as far as the OS
+// allows.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowActivate(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+
+  if ([NSThread isMainThread]) {
+    [NSApp activateIgnoringOtherApps:YES];
+    [win makeKeyAndOrderFront:nil];
+    return;
+  }
+
+  dispatch_sync(dispatch_get_main_queue(), ^{
+    @autoreleasepool {
+      [NSApp activateIgnoringOtherApps:YES];
+      [win makeKeyAndOrderFront:nil];
+    }
+  });
+}
+
+// Whether this window is the application's key (focused) window.
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsActive(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return JNI_FALSE;
+  __block BOOL active = NO;
+  osui_on_main(^{ active = [win isKeyWindow]; });
+  return active ? JNI_TRUE : JNI_FALSE;
+}
+
+// Whether the window may become key at all.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFocusable(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean focusable) {
+  (void)env;
+  (void)thiz;
+  OsuiWindow *win = (OsuiWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      // AppKit consults `canBecomeKeyWindow` before a window is made key, so
+      // setting the flag is enough; the window keeps any focus it already has
+      // until the user or application moves focus elsewhere.
+      win.focusable = (focusable ? YES : NO);
+    }
+  });
+}
+
+// Whether the window may take keyboard focus.
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsFocusable(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  OsuiWindow *win = (OsuiWindow *)(intptr_t)handle;
+  if (!win) return JNI_FALSE;
+  __block BOOL focusable = NO;
+  osui_on_main(^{ focusable = win.focusable; });
+  return focusable ? JNI_TRUE : JNI_FALSE;
+}
+
+// Give keyboard focus to a specific view inside the window, so the window's
+// contents become first responder. A zero `view` releases first responder.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFirstResponder(JNIEnv *env,
+    jobject thiz, jlong handle, jlong view) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  NSView *target = (NSView *)(intptr_t)view;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      if (target) {
+        [win makeFirstResponder:target];
+      } else {
+        [win makeFirstResponder:nil];
+      }
+    }
+  });
+}
+
