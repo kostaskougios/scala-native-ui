@@ -806,6 +806,50 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nStackGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- flow layout container ----
+  // A flow lays its children out in rows, wrapping a child that no longer fits
+  // the container's width onto a new row beneath it. Every child keeps its own
+  // size; the flow only positions the children. `enabled` is the user intent
+  // remembered natively (the view is an NSView, not an NSControl).
+  @native def nFlowCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nFlowSetSpacing(handle: Long, spacing: Int): Unit
+  @native def nFlowGetSpacing(handle: Long): Int
+  @native def nFlowSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nFlowIsEnabled(handle: Long): Boolean
+  @native def nFlowSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nFlowIsVisible(handle: Long): Boolean
+  @native def nFlowSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nFlowGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Parents `child` into the flow and re-lays it out; a no-op if already one. */
+  @native def nFlowAddChild(handle: Long, child: Long): Unit
+  /** Detaches `child` from the flow and re-lays it out. */
+  @native def nFlowRemoveChild(handle: Long, child: Long): Unit
+
+  // ---- grid layout container ----
+  // A grid arranges its children in a fixed number of columns, row by row; the
+  // cells are uniform (as large as the largest child) and every child keeps its
+  // own size, placed at the top-left of its cell. `enabled` is the user intent
+  // remembered natively (the view is an NSView, not an NSControl).
+  @native def nGridCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** A value below 1 is clamped to 1 — a grid with no columns has nowhere to
+    * put a child. */
+  @native def nGridSetColumns(handle: Long, columns: Int): Unit
+  @native def nGridGetColumns(handle: Long): Int
+  @native def nGridSetSpacing(handle: Long, spacing: Int): Unit
+  @native def nGridGetSpacing(handle: Long): Int
+  @native def nGridSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nGridIsEnabled(handle: Long): Boolean
+  @native def nGridSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nGridIsVisible(handle: Long): Boolean
+  @native def nGridSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nGridGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Parents `child` into the grid and re-lays it out; a no-op if already one. */
+  @native def nGridAddChild(handle: Long, child: Long): Unit
+  /** Detaches `child` from the grid and re-lays it out. */
+  @native def nGridRemoveChild(handle: Long, child: Long): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */

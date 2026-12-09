@@ -964,6 +964,77 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetBounds(JNIEnv *env, jo
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- flow layout container ---- */
+/* A flow lays its children out in rows, wrapping a child that no longer fits
+ * the container's width onto a new row beneath it. Every child keeps its own
+ * size; the container only positions the children. The handle is the custom
+ * NSView subclass. `enabled` is the user intent remembered natively (the view
+ * is an NSView, not an NSControl). It fires no events of its own. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFlowCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle, jint spacing);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nFlowGetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFlowIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFlowIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Parents `child` into the flow and re-lays it out; a no-op if it is already
+ * a child. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+/* Detaches `child` from the flow and re-lays it out. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+
+/* ---- grid layout container ---- */
+/* A grid arranges its children in a fixed number of columns, row by row; the
+ * cells are uniform (as large as the largest child) and every child keeps its
+ * own size, placed at the top-left of its cell. The handle is the custom NSView
+ * subclass. `enabled` is the user intent remembered natively (the view is an
+ * NSView, not an NSControl). It fires no events of its own. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nGridCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* A value outside 1..Integer.MAX_VALUE is clamped to at least 1. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetColumns(JNIEnv *env, jobject thiz,
+    jlong handle, jint columns);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nGridGetColumns(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle, jint spacing);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nGridGetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGridIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGridIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Parents `child` into the grid and re-lays it out; a no-op if it is already
+ * a child. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+/* Detaches `child` from the grid and re-lays it out. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child);
+
 #ifdef __cplusplus
 }
 #endif

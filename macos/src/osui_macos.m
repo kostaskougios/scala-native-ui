@@ -8470,3 +8470,490 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackGetBounds(JNIEnv *env,
   buf[3] = (jint)frame.size.height;
   (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
 }
+
+// ---------------------------------------------------------------------------
+// Flow layout view
+//
+// A flow lays its children out in rows, wrapping a child that no longer fits
+// the container's width onto a new row beneath it. AppKit has no built-in flow
+// layout view, so the bridge provides one as a custom NSView subclass that
+// positions its subviews itself. Every child keeps its own size — the flow only
+// positions the children, it never resizes them. The flow is an NSView, not an
+// NSControl, so it has no native disabled state: the user's enabled intent is
+// remembered on the view and round-tripped (the trick the panel and stack use
+// for their switches).
+//
+// Layout runs wherever the geometry can change, so it is deterministic with
+// and without an event loop: the `addSubview:` override (a child created with
+// this view as its parent is laid out immediately) and the mutating JNI calls
+// below (add / remove / bounds / spacing), which a test JVM without an event
+// loop relies on. The layout is idempotent, so the passes can overlap harmlessly.
+//
+// Coordinates: AppKit's origin is the bottom-left and y grows upwards, so rows
+// are placed from the top edge downwards. A row's children are top-aligned
+// within it, and a row is as tall as its tallest child.
+// ---------------------------------------------------------------------------
+
+@interface OsuiFlowView : NSView
+
+/// The gap (in points) between two flowed children, on both axes.
+@property(nonatomic) NSInteger spacing;
+/// The user's enabled intent; the view has no native switch to apply it to.
+@property(nonatomic) BOOL userEnabled;
+
+@end
+
+// Position the flow's children in rows, wrapping at the container's width. Must
+// be called on the main thread.
+static void osui_flow_apply(OsuiFlowView *flow) {
+  if (!flow) return;
+  NSArray<NSView *> *kids = [flow subviews];
+  CGFloat width = NSWidth([flow bounds]);
+  CGFloat x = 0;                        // cursor along the current row
+  CGFloat y = NSHeight([flow bounds]);  // top edge of the current row
+  CGFloat rowMaxH = 0;                  // tallest child in the current row
+  for (NSView *kid in kids) {
+    NSRect f = [kid frame];
+    CGFloat cw = f.size.width;
+    CGFloat ch = f.size.height;
+    if (x > 0 && (x + cw) > width) {
+      // The child no longer fits: start a new row beneath this one.
+      x = 0;
+      y = y - (rowMaxH + (CGFloat)flow.spacing);
+      rowMaxH = 0;
+    }
+    [kid setFrame:NSMakeRect(x, y - ch, cw, ch)];
+    x = x + cw + (CGFloat)flow.spacing;
+    if (ch > rowMaxH) rowMaxH = ch;
+  }
+}
+
+@implementation OsuiFlowView
+
+// A child added to the flow is laid out immediately, whether it arrived through
+// osui_attach_view (created with this view as its parent) or through re-parenting.
+- (void)addSubview:(NSView *)view {
+  [super addSubview:view];
+  osui_flow_apply(self);
+}
+
+@end
+
+// ---------------------------------------------------------------------------
+// Flow (flow layout container)
+//
+// A flow is a container that lays its children out in rows, wrapping at the
+// container's width. The handle is the OsuiFlowView. It fires no events of its
+// own — laying children out is a layout action, not a user gesture the flow
+// reports.
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFlowCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  id parentView = (id)(intptr_t)parent;
+  __block OsuiFlowView *flow = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      flow = [[OsuiFlowView alloc] initWithFrame:frame];
+      flow.spacing = 0;
+      flow.userEnabled = YES;
+      osui_attach_view(parentView, flow);
+    }
+  });
+  return (jlong)(intptr_t)flow;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle, jint spacing) {
+  (void)env;
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (!flow) return;
+  osui_on_main(^{
+    flow.spacing = (NSInteger)spacing;
+    osui_flow_apply(flow);   // a new gap changes the wrap point: re-lay out
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nFlowGetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block jint s = 0;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (flow) {
+    osui_on_main(^{ s = (jint)flow.spacing; });
+  }
+  return s;
+}
+
+// The view has no native enabled state (it is an NSView, not an NSControl),
+// so `enabled` is the user intent remembered on the view.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  (void)env;
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (!flow) return;
+  osui_on_main(^{
+    flow.userEnabled = (enabled ? YES : NO);
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFlowIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block BOOL e = YES;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  osui_on_main(^{
+    e = flow ? flow.userEnabled : YES;
+  });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (!flow) return;
+  osui_on_main(^{
+    [flow setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFlowIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (!flow) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [flow isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (!flow) return;
+  osui_on_main(^{
+    [flow setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+    osui_flow_apply(flow);   // a resize changes the wrap point: re-lay out
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  if (flow) {
+    osui_on_main(^{ frame = [flow frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+// Parent `child` into the flow; the `addSubview:` override re-lays it out. A
+// no-op if the view is already a child of the flow.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child) {
+  (void)env;
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  NSView *view = (NSView *)(intptr_t)child;
+  if (!flow || !view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      if ([flow.subviews indexOfObject:view] != NSNotFound) return;   // already a child
+      // Detach the view from any previous parent so the flow can adopt it.
+      [view removeFromSuperview];
+      [flow addSubview:view];
+    }
+  });
+}
+
+// Detach `child` from the flow and re-lay out the remaining children.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFlowRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child) {
+  (void)env;
+  (void)thiz;
+  OsuiFlowView *flow = (OsuiFlowView *)(intptr_t)handle;
+  NSView *view = (NSView *)(intptr_t)child;
+  if (!flow || !view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      if ([flow.subviews indexOfObject:view] == NSNotFound) return;   // not a child
+      [view removeFromSuperview];
+      osui_flow_apply(flow);   // removeFromSuperview fires no hook: re-lay out
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Grid layout view
+//
+// A grid arranges its children in a fixed number of columns, row by row; the
+// cells are uniform (as large as the largest child) and every child keeps its
+// own size, placed at the top-left of its cell. As with the flow, AppKit has no
+// built-in grid layout view, so the bridge provides one as a custom NSView
+// subclass. The grid is an NSView, not an NSControl, so its enabled intent is
+// remembered on the view (the flow's trick).
+//
+// Layout runs wherever the geometry can change (the `addSubview:` override and
+// the mutating JNI calls below), and is idempotent, so it is deterministic with
+// and without an event loop. Coordinates are as for the flow: rows are placed
+// from the top edge downwards.
+// ---------------------------------------------------------------------------
+
+@interface OsuiGridView : NSView
+
+/// The number of columns children are arranged into; clamped to at least 1.
+@property(nonatomic) NSInteger columns;
+/// The gap (in points) between two grid cells, on both axes.
+@property(nonatomic) NSInteger spacing;
+/// The user's enabled intent; the view has no native switch to apply it to.
+@property(nonatomic) BOOL userEnabled;
+
+@end
+
+// Position the grid's children in uniform cells, `columns` per row. Must be
+// called on the main thread.
+static void osui_grid_apply(OsuiGridView *grid) {
+  if (!grid) return;
+  NSArray<NSView *> *kids = [grid subviews];
+  if ([kids count] == 0) return;
+  NSInteger columns = grid.columns;
+  if (columns < 1) columns = 1;
+  CGFloat height = NSHeight([grid bounds]);
+  CGFloat spacing = (CGFloat)grid.spacing;
+  // A uniform cell: as large as the largest child, so the biggest child fits.
+  CGFloat cellW = 0, cellH = 0;
+  for (NSView *kid in kids) {
+    NSRect f = [kid frame];
+    if (f.size.width > cellW) cellW = f.size.width;
+    if (f.size.height > cellH) cellH = f.size.height;
+  }
+  for (NSInteger i = 0; i < (NSInteger)[kids count]; i++) {
+    NSView *kid = kids[i];
+    NSRect f = [kid frame];
+    NSInteger col = i % columns;
+    NSInteger row = i / columns;
+    CGFloat x = (CGFloat)col * (cellW + spacing);
+    CGFloat yTop = height - (CGFloat)row * (cellH + spacing);
+    // The child keeps its own size, placed at the top-left of its cell.
+    [kid setFrame:NSMakeRect(x, yTop - f.size.height, f.size.width, f.size.height)];
+  }
+}
+
+@implementation OsuiGridView
+
+// A child added to the grid is laid out immediately, whether it arrived through
+// osui_attach_view (created with this view as its parent) or through re-parenting.
+- (void)addSubview:(NSView *)view {
+  [super addSubview:view];
+  osui_grid_apply(self);
+}
+
+@end
+
+// ---------------------------------------------------------------------------
+// Grid (grid layout container)
+//
+// A grid is a container that arranges its children in a fixed number of
+// columns. The handle is the OsuiGridView. It fires no events of its own —
+// laying children out is a layout action, not a user gesture the grid reports.
+// ---------------------------------------------------------------------------
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nGridCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  id parentView = (id)(intptr_t)parent;
+  __block OsuiGridView *grid = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      grid = [[OsuiGridView alloc] initWithFrame:frame];
+      grid.columns = 1;
+      grid.spacing = 0;
+      grid.userEnabled = YES;
+      osui_attach_view(parentView, grid);
+    }
+  });
+  return (jlong)(intptr_t)grid;
+}
+
+// A value below 1 is clamped to 1 — a grid with no columns has nowhere to put
+// a child.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetColumns(JNIEnv *env, jobject thiz,
+    jlong handle, jint columns) {
+  (void)env;
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return;
+  osui_on_main(^{
+    grid.columns = (columns < 1) ? 1 : (NSInteger)columns;
+    osui_grid_apply(grid);   // a new column count changes the placement
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nGridGetColumns(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block jint c = 1;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (grid) {
+    osui_on_main(^{ c = (jint)grid.columns; });
+  }
+  return c;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle, jint spacing) {
+  (void)env;
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return;
+  osui_on_main(^{
+    grid.spacing = (NSInteger)spacing;
+    osui_grid_apply(grid);   // a new gap changes the placement
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nGridGetSpacing(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block jint s = 0;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (grid) {
+    osui_on_main(^{ s = (jint)grid.spacing; });
+  }
+  return s;
+}
+
+// The view has no native enabled state (it is an NSView, not an NSControl),
+// so `enabled` is the user intent remembered on the view.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled) {
+  (void)env;
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return;
+  osui_on_main(^{
+    grid.userEnabled = (enabled ? YES : NO);
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGridIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block BOOL e = YES;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  osui_on_main(^{
+    e = grid ? grid.userEnabled : YES;
+  });
+  return (jboolean)e;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible) {
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return;
+  osui_on_main(^{
+    [grid setHidden:!(BOOL)visible];
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nGridIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return JNI_FALSE;
+  __block BOOL hidden = YES;
+  osui_on_main(^{ hidden = [grid isHidden]; });
+  return (jboolean)!hidden;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (!grid) return;
+  osui_on_main(^{
+    [grid setFrame:NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h)];
+    osui_grid_apply(grid);   // a resize changes the placement
+  });
+}
+
+// Writes {x, y, width, height} into the supplied 4-element int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  __block NSRect frame = NSZeroRect;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  if (grid) {
+    osui_on_main(^{ frame = [grid frame]; });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)frame.origin.x;
+  buf[1] = (jint)frame.origin.y;
+  buf[2] = (jint)frame.size.width;
+  buf[3] = (jint)frame.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+// Parent `child` into the grid; the `addSubview:` override re-lays it out. A
+// no-op if the view is already a child of the grid.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridAddChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child) {
+  (void)env;
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  NSView *view = (NSView *)(intptr_t)child;
+  if (!grid || !view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      if ([grid.subviews indexOfObject:view] != NSNotFound) return;   // already a child
+      // Detach the view from any previous parent so the grid can adopt it.
+      [view removeFromSuperview];
+      [grid addSubview:view];
+    }
+  });
+}
+
+// Detach `child` from the grid and re-lay out the remaining children.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nGridRemoveChild(JNIEnv *env, jobject thiz,
+    jlong handle, jlong child) {
+  (void)env;
+  (void)thiz;
+  OsuiGridView *grid = (OsuiGridView *)(intptr_t)handle;
+  NSView *view = (NSView *)(intptr_t)child;
+  if (!grid || !view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      if ([grid.subviews indexOfObject:view] == NSNotFound) return;   // not a child
+      [view removeFromSuperview];
+      osui_grid_apply(grid);   // removeFromSuperview fires no hook: re-lay out
+    }
+  });
+}

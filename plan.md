@@ -96,6 +96,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
   selected index, which shows exactly one of its children — a *card* — at a
   time; `add` / `remove` adopt and detach cards natively and a removal
   re-syncs the shown index — see the note below).
+- **Flow / grid layout containers** — DONE (native custom `NSView` flow + grid
+  views + `UiFlow` / `UiGrid` traits + macOS impl + 24 tests + 2 examples; the
+  third and fourth containers, and the first that *positions* its children
+  rather than adopting them — a flow wraps children into rows at the
+  container's width, a grid arranges them in uniform columns — see the note
+  below).
 
 ### Refactor: OS-neutral class names (DONE)
 The user-facing Scala UI classes were renamed from `MacButton` / `MacWindow` /
@@ -104,7 +110,7 @@ Application code now writes `osui.ui.Button` identically on every platform;
 exactly one OS module is on the classpath at a time. The `osui.macos` package is
 now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
-- Next up: **Flow / grid layout containers** (the next container).
+- Next up: **Border / constraint layout helpers** (the next container).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -165,7 +171,7 @@ now internal: `JniBridge` (the `@native` declarations) and `NativeLoader`.
 
 - [x] Panel / group box
 - [x] Stack / card layout
-- [ ] Flow / grid layout containers
+- [x] Flow / grid layout containers
 - [ ] Border / constraint layout helpers
 - [ ] Scrollable content container
 - [ ] Collapsible / disclosure section
@@ -715,3 +721,37 @@ follows it on resize; `NSLayoutConstraint` holds its items with `assign` (not
 retain), so the constraints are stored on the card via an associated object and
 released on removal — no retain cycle. Lesson: any future container backed by an
 Auto Layout view must give its children explicit size constraints, not a frame.
+
+### Flow / grid layout: the first containers that *position* their children
+AppKit has **no built-in flow or grid layout view** (`NSStackView` lays a single
+row/column out, not a wrapping flow or a uniform grid), so the bridge provides
+both as custom `NSView` subclasses — `OsuiFlowView` and `OsuiGridView` — that
+position their own subviews. Unlike the panel / group box / stack, which *adopt*
+children, the flow / grid only *position* them: every child keeps its own size
+and the container never resizes it. Four decisions shape the macOS module:
+
+1. **Layout runs wherever the geometry can change, so it is deterministic with
+   and without an event loop.** Each view overrides `addSubview:` (a child created
+   with the container as its parent is laid out immediately, via
+   `osui_attach_view`) and the mutating JNI calls (add / remove / bounds /
+   spacing / columns) each re-run the layout. The layout is idempotent, so the
+   passes can overlap harmlessly. A test JVM without an event loop never triggers
+   an AppKit layout pass, so these explicit triggers are what the specs observe.
+2. **Coordinates: AppKit's origin is the bottom-left and y grows upwards, so rows
+   are placed from the top edge downwards.** A flow's row is as tall as its
+   tallest child and its children are top-aligned within it; a wrapped row drops
+   the row top by `(rowHeight + spacing)`. A grid's cells are uniform — each as
+   large as the largest child — and a child is placed at the top-left of its
+   cell, so a smaller child leaves space beneath it inside the cell.
+3. **A wrap / re-layout is silent.** Like the other containers, the flow / grid
+   fire no events of their own — laying children out is a layout action, not a
+   user gesture — and a programmatic write (`spacing_=` / `columns_=`) is silent.
+   The event handling an example shows belongs to the *children* (buttons the
+   flow / grid lay out), not to the container.
+4. **`add` / `remove` are real, like the stack's.** The flow / grid adopt a child
+   natively (`removeFromSuperview` + `addSubview`, so a child created in one
+   container can be moved into another) and re-lay out; `add` is a no-op for a
+   child that is already a subview. `enabled` is the user intent remembered on
+   the view (the `NSView` is not an `NSControl`, so it has no native disabled
+   state — the panel / stack / progress bar trick). A grid's `columns` is clamped
+   to at least 1 (a grid with no columns has nowhere to put a child).
