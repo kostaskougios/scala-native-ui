@@ -8225,6 +8225,46 @@ static void osui_stack_apply(NSStackView *stack, OsuiStackTarget *target) {
   }
 }
 
+// The key a card's fill constraints are stored under on the card itself.
+static const void *kOsuiStackCardFill = &kOsuiStackCardFill;
+
+// Constrain `card` so it exactly fills `stack`. NSStackView is an Auto Layout
+// container and ignores a card's frame, so without these constraints a plain
+// NSBox card collapses to its (tiny) intrinsic content size and switching cards
+// has no visible effect. NSLayoutConstraint holds its items with `assign` (not
+// retain), so storing the constraints on the card creates no retain cycle. The
+// constraints are stored on the card so they can be released on removal. Must
+// be called on the main thread.
+static void osui_stack_card_fill(NSStackView *stack, NSView *card) {
+  [card setTranslatesAutoresizingMaskIntoConstraints:NO];
+  NSLayoutConstraint *width = [NSLayoutConstraint
+      constraintWithItem:card attribute:NSLayoutAttributeWidth
+              relatedBy:NSLayoutRelationEqual
+                 toItem:stack attribute:NSLayoutAttributeWidth
+              multiplier:1.0 constant:0];
+  NSLayoutConstraint *height = [NSLayoutConstraint
+      constraintWithItem:card attribute:NSLayoutAttributeHeight
+              relatedBy:NSLayoutRelationEqual
+                 toItem:stack attribute:NSLayoutAttributeHeight
+              multiplier:1.0 constant:0];
+  width.active = YES;
+  height.active = YES;
+  objc_setAssociatedObject(card, kOsuiStackCardFill, @[width, height],
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Deactivate and forget the fill constraints stored on `card` (added by
+// osui_stack_card_fill). Must be called on the main thread.
+static void osui_stack_card_release(NSView *card) {
+  NSArray<NSLayoutConstraint *> *constraints =
+      objc_getAssociatedObject(card, kOsuiStackCardFill);
+  for (NSLayoutConstraint *constraint in constraints) {
+    constraint.active = NO;
+  }
+  objc_setAssociatedObject(card, kOsuiStackCardFill, nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // Parent `view` into `stack` as a hidden card. A no-op if the view is already
 // an arranged card of the stack. Must be called on the main thread.
 static void osui_stack_add_card(NSStackView *stack, NSView *view) {
@@ -8233,6 +8273,10 @@ static void osui_stack_add_card(NSStackView *stack, NSView *view) {
   // Detach the view from any previous parent so the stack can adopt it.
   [view removeFromSuperview];
   [stack addArrangedSubview:view];
+  // The stack view ignores the card's frame, so give it explicit width/height
+  // constraints so it fills the stack (otherwise it collapses to its intrinsic
+  // size and switching cards is invisible).
+  osui_stack_card_fill(stack, view);
   // A card starts hidden until the stack selects it.
   [view setHidden:YES];
 }
@@ -8306,6 +8350,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackRemoveCard(JNIEnv *env, j
       if (idx == NSNotFound) return;   // not a card of this stack
       OsuiStackTarget *target = osui_stack_target(handle);
       [stack removeArrangedSubview:view];
+      osui_stack_card_release(view);   // drop the fill constraints
       [view removeFromSuperview];
       if (target) {
         if (target.selectedIndex == idx) {

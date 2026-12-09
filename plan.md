@@ -703,3 +703,15 @@ Three decisions shape the macOS module:
 `UiStack.selected` is a concrete trait method (it only needs `selectedIndex` and
 `children`), so every OS module gets it for free. There is no simulate helper:
 with no events, there is no event path to drive.
+
+**Auto Layout gotcha (found after the first commit):** `NSStackView` is an Auto
+Layout container and *ignores a card's frame*, so a plain `NSBox` card adopted as
+an arranged subview collapsed to its ~38×22 intrinsic content size — switching
+`selectedIndex` toggled `isHidden` on three tiny identical boxes with no visible
+effect. (The StackSpec tests only check the `isHidden` flag, not the rendered
+size, so they did not catch it.) The fix: when a card is adopted it is given
+explicit width/height constraints equal to the stack's, so it fills the stack and
+follows it on resize; `NSLayoutConstraint` holds its items with `assign` (not
+retain), so the constraints are stored on the card via an associated object and
+released on removal — no retain cycle. Lesson: any future container backed by an
+Auto Layout view must give its children explicit size constraints, not a frame.
