@@ -33,6 +33,7 @@ NSMutableDictionary *g_areaTargets = NULL;
 NSMutableDictionary *g_listTargets = NULL;
 NSMutableDictionary *g_tableTargets = NULL;
 NSMutableDictionary *g_treeTargets = NULL;
+NSMutableDictionary *g_browserTargets = NULL;
 NSMutableDictionary *g_sliderTargets = NULL;
 NSMutableDictionary *g_progressTargets = NULL;
 NSMutableDictionary *g_spinTargets = NULL;

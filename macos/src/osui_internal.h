@@ -97,6 +97,12 @@ extern NSMutableDictionary *g_tableTargets;
 // whole widget.
 extern NSMutableDictionary *g_treeTargets;
 
+// Browser handle -> its delegate/target (which also owns the node labels, the
+// parent indices, the stable item objects, the dedupe memory and the enclosing
+// scroll view), so selection events can be reported and geometry/visibility
+// applied to the whole widget.
+extern NSMutableDictionary *g_browserTargets;
+
 // Slider handle -> its action target (which remembers the last value so the
 // next user move can report the value it replaced), so programmatic writes can
 // keep that memory in step.

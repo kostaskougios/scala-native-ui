@@ -162,6 +162,15 @@ behaviour change, all 391 tests pass.
   triangles, and a pick reports through the selection dispatch the combo box,
   list box, table and segmented control already share — see the note below).
 
+- Next up: **Outline / expandable list**.
+- **Outline / expandable list** — DONE (native columnar `NSBrowser` +
+  `UiBrowser` trait + macOS impl + 18 tests + example; the tree's flat node
+  model rendered a different way — the same `TreeNode` sequence drives it, but
+  the hierarchy is shown as COLUMNS instead of an indented tree, picking a node
+  reveals its children in the next column and its ancestors as a side effect,
+  and the pick reports through the selection dispatch the combo box, list box,
+  table, tree and segmented control already share — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -230,7 +239,7 @@ behaviour change, all 391 tests pass.
 
 - [x] Table / grid with columns and cell rendering
 - [x] Tree view (hierarchical, expand/collapse)
-- [ ] Outline / expandable list
+- [x] Outline / expandable list
 - [ ] Calendar view
 - [ ] Image / icon view
 - [ ] Custom drawing surface / canvas
@@ -1015,3 +1024,42 @@ generalized from a flat grid to a hierarchy. Four things shape the module:
    selected node's label, and writing it selects the first node whose label
    matches; `Ui.simulateTreeSelect` drives the real selection path, so
    registration and dispatch are genuinely exercised.
+
+### Outline / expandable list: the tree model rendered as columns
+The browser is an `NSBrowser` in the same bezel-bordered scroll view and the
+same target-as-delegate shape as the tree, but the hierarchy is shown as
+COLUMNS instead of an indented tree: selecting a node reveals its children in
+the next column (Finder's column view), so the "expand" of a branch is the pick
+itself and there is no separate expand/collapse state. Four things shape the
+module:
+
+1. **The data model is the tree's: a flat list of nodes, each a label plus the
+   flat index of its parent (`-1` for a root); the columns are derived, not
+   stored.** The browser's item-based data source (the 10.6+ methods patterned
+   after `NSOutlineView`'s) asks for the children of an item and the object
+   value of a cell, so the same two parallel arrays drive it: column k holds
+   the children of the node selected in column k-1, and the root level (item
+   nil) holds the roots. Every node is a stable `NSNumber` item keyed by its
+   flat index, and the columns are computed on demand.
+2. **The "expand" of a branch is the pick itself, so a deep node is reachable
+   directly.** A programmatic selection walks the ancestor chain from the node
+   up to the root and selects each ancestor from the root down, which loads
+   each column in turn and leaves the node selected in its own column. A
+   standalone probe confirmed the chain selection settles at the deepest column
+   with the right flat index, that a leaf opens no column, and — crucially —
+   that a programmatic `selectRow:inColumn:` does NOT fire the control's
+   action, so a programmatic write is silent by construction.
+3. **The reported index is the deepest selected node's flat index, read back
+   off the selected item** (`itemAtRow:inColumn:`), so it is stable whether or
+   not the node is nested. The browser is an `NSControl` and AppKit posts no
+   selection-changed notification, so the target doubles as the action target
+   and reads the flat index off the selected item when the user picks; a re-pick
+   of the already-selected node is not reported (the target remembers the last
+   index it reported and stays silent when the index is unchanged).
+4. **The pick shares the selection dispatch the combo box, list box, table and
+   tree already use** (`g_selections` / `osui_fire_selection` /
+   `SelectionCallback`), keyed by native handle. `text` is the selected node's
+   label, and writing it selects the first node whose label matches, revealing
+   its ancestors; `Ui.simulateBrowserSelect` drives the real selection path and
+   reports through the same dedupe gate, so registration and dispatch are
+   genuinely exercised.

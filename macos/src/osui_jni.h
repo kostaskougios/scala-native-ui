@@ -541,6 +541,59 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetSelectionChangedCallbac
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- outline / expandable list (columnar NSBrowser) ---- */
+/* The handle is the NSBrowser; geometry and visibility live on the enclosing
+ * scroll view, which the native layer owns. The browser is the tree's flat
+ * node model rendered as a columnar hierarchy — selecting a node reveals its
+ * children in the next column. `nBrowserSetNodes` replaces the whole tree
+ * (reloading the browser and clearing the selection), which is also how the
+ * initial data arrives right after creation. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nBrowserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `labels` and `parents` are parallel java.lang arrays — one label and one
+ * parent index per node; replaces the whole tree and clears the selection. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetNodes(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray labels, jintArray parents);
+/* Returns the current node labels as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nBrowserGetLabels(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Returns the current parent indices as a int[]. */
+JNIEXPORT jintArray JNICALL Java_osui_macos_JniBridge_nBrowserGetParents(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Selects the node at `index`, revealing its ancestors; an out-of-range index
+ * is ignored and a programmatic write stays silent. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+/* The flat index of the node currently selected (the deepest selection), or
+ * -1 when nothing is selected. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nBrowserGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nBrowserIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nBrowserIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a browser's
+ * native handle. Shares the selection-dispatch contract with the combo box /
+ * list box / table / tree: the browser reports the newly selected node. NULL
+ * removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select a node as if the user picked it from the browser, routing the change
+ * through the real selection path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateBrowserSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */

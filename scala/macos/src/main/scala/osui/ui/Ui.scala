@@ -132,6 +132,14 @@ object Ui:
     nativeBridge.nSimulateTreeSelect(tree.nativeHandle, index)
 
   /**
+    * Select a node in a browser as if the user picked it from the browser, so
+    * the selection-change path can be exercised without a mouse and a live
+    * event loop. Intended for tests and examples.
+    */
+  def simulateBrowserSelect(browser: Browser, index: Int): Unit =
+    nativeBridge.nSimulateBrowserSelect(browser.nativeHandle, index)
+
+  /**
    * Move a slider's knob to `value` as if the user dragged it there, so the
    * value-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

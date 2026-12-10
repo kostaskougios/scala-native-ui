@@ -487,6 +487,46 @@ class JniBridge:
     */
   @native def nSimulateTreeSelect(handle: Long, index: Int): Unit
 
+  // ---- outline / expandable list (columnar NSBrowser) ----
+  // The browser is the tree's flat node model rendered a different way: the
+  // handle is the NSBrowser; geometry/visibility live on the enclosing scroll
+  // view. Selecting a node reveals its children in the next column (Finder's
+  // column view), so the "expand" of a branch is the pick itself and there is
+  // no separate expand/collapse state. `nBrowserSetNodes` replaces the whole
+  // tree (reloading the browser and clearing the selection), which is also how
+  // the initial data arrives right after creation.
+  @native def nBrowserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Parallel `labels` / `parents` arrays; replaces the whole tree and clears
+    * the selection. */
+  @native def nBrowserSetNodes(handle: Long, labels: Array[String], parents: Array[Int]): Unit
+  @native def nBrowserGetLabels(handle: Long): Array[String]
+  @native def nBrowserGetParents(handle: Long): Array[Int]
+  /** An out-of-range index is ignored; a programmatic write stays silent. */
+  @native def nBrowserSetSelectedIndex(handle: Long, index: Int): Unit
+  /** The flat index of the deepest selected node, or -1 when nothing is. */
+  @native def nBrowserGetSelectedIndex(handle: Long): Int
+  @native def nBrowserSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nBrowserIsEnabled(handle: Long): Boolean
+  @native def nBrowserSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nBrowserIsVisible(handle: Long): Boolean
+  @native def nBrowserSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nBrowserGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+    * Associate a selection-change callback with a browser's native handle.
+    * Shares the combo box's SelectionCallback contract. Passing `null` removes
+    * a previous registration.
+    */
+  @native def nBrowserSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+    * Select a node in a browser as if the user picked it from the browser,
+    * routing the change through the same callback the real selection reaches.
+    * For tests.
+    */
+  @native def nSimulateBrowserSelect(handle: Long, index: Int): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.
