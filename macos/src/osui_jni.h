@@ -1491,6 +1491,43 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAccessibilitySetRole(JNIEnv *e
 JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nAccessibilityGetRole(JNIEnv *env,
     jobject thiz, jlong handle);
 
+/* ---- keyboard events ---- */
+/* A keyboard component is a focusable NSControl that reports key presses and
+ * releases: its keyDown:/keyUp: overrides fire when the component has keyboard
+ * focus (it is the window's first responder and the window is key). AppKit
+ * routes real key events to the first responder, which does not settle
+ * headlessly, so the simulate helpers synthesise an NSEvent and invoke the
+ * handler directly — probe-verified to fire synchronously with no run loop and
+ * no key window. The key has no text of its own (it is a focus target, not a
+ * display); the modifiers ride as the osui.common.KeyModifiers bitmask, which
+ * the native layer maps onto the toolkit's flags. One KeyCallback carries both
+ * directions; the fire dispatcher picks the down or the up method. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nKeyboardCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nKeyboardSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nKeyboardIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nKeyboardSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nKeyboardIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nKeyboardSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nKeyboardGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Associates `callback` (an osui/macos/KeyCallback) with a keyboard's native
+ * handle; a NULL callback removes the registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nKeyboardSetKeyCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Presses / releases `key` (keyCode `keyCode`, modifiers `modifiers`) as if
+ * the user did, routing the event through the same callback the real key
+ * reaches. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyDown(JNIEnv *env, jobject thiz,
+    jlong handle, jstring key, jint keyCode, jint modifiers);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyUp(JNIEnv *env, jobject thiz,
+    jlong handle, jstring key, jint keyCode, jint modifiers);
+
 #ifdef __cplusplus
 }
 #endif

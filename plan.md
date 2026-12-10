@@ -85,7 +85,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 - [x] Action / click event dispatch (native → Scala)
 - [x] Multiple listeners per widget + de-registration
-- [ ] Keyboard events (key down/up, shortcuts)
+- [x] Keyboard events (key down/up, shortcuts)
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
@@ -111,3 +111,14 @@ process main thread. Consequences:
 3. `-XstartOnFirstThread` is deliberately NOT applied to the scalatest JVM —
    it conflicts with the forked test runner. Synchronous JNI tests do not
    need the event loop.
+
+### JNI callback descriptors
+A fire dispatcher resolves its callback method with `GetMethodID` using a
+hand-written JNI descriptor, so the descriptor's arity must match the Scala
+method exactly (one type char per parameter). A mismatch makes `GetMethodID`
+return `NULL` — the fire is silently skipped (the listener never runs) — and
+leaves a pending `NoSuchMethodError` that escapes uncaught on the firing
+thread, which surfaces as a stray `Exception in thread "Thread-N"` rather than
+a test failure. Keep each descriptor comment next to the `GetMethodID` call in
+lockstep with the trait it mirrors (e.g. `KeyCallback` is
+`(JLjava/lang/String;II)V`: handle, key, keycode, modifiers).

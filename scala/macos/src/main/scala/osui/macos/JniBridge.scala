@@ -1203,6 +1203,57 @@ class JniBridge:
    */
   @native def nSimulateSectionToggle(handle: Long): Unit
 
+  // ---- keyboard events ----
+  // A keyboard component is a focusable view that reports key presses and
+  // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when
+  // the component has keyboard focus (it is the window's first responder and
+  // the window is key). AppKit routes real key events to the first responder,
+  // which does not settle headlessly, so the simulate helpers synthesise an
+  // NSEvent and invoke the handler directly — probe-verified to fire
+  // synchronously with no run loop and no key window. The key has no text of
+  // its own (it is a focus target, not a display); the modifiers ride as the
+  // osui.common.KeyModifiers bitmask, which the native layer maps onto the
+  // toolkit's flags. One KeyCallback carries both directions; the fire
+  // dispatcher picks the down or the up method from the event's direction.
+  @native def nKeyboardCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nKeyboardSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nKeyboardIsEnabled(handle: Long): Boolean
+  @native def nKeyboardSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nKeyboardIsVisible(handle: Long): Boolean
+  @native def nKeyboardSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nKeyboardGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a key callback with a keyboard's native handle. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nKeyboardSetKeyCallback(handle: Long, callback: KeyCallback): Unit
+
+  /**
+   * Press `key` (keyCode `keyCode`, modifiers `modifiers`) as if the user
+   * pressed it, routing the event through the same callback the real key press
+   * reaches. For tests.
+   */
+  @native def nSimulateKeyDown(
+      handle: Long,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Release `key` (keyCode `keyCode`, modifiers `modifiers`) as if the user
+   * released it, routing the event through the same callback the real key
+   * release reaches. For tests.
+   */
+  @native def nSimulateKeyUp(
+      handle: Long,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -1291,3 +1342,14 @@ trait RatingCallback:
  */
 trait TickCallback:
   def onTick(): Unit
+
+/**
+ * Scala-side contract invoked when a key is pressed or released on a keyboard
+ * component. The native handle that fired, the text the key produced, the
+ * hardware keycode and the held modifier keys (an osui.common.KeyModifiers
+ * bitmask) are passed; the native fire dispatcher calls `onKeyDown` for a
+ * press and `onKeyUp` for a release, so one contract carries both directions.
+ */
+trait KeyCallback:
+  def onKeyDown(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit
+  def onKeyUp(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit

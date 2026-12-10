@@ -82,6 +82,10 @@ OsuiTimerReg *g_ticks = NULL;   // tick callbacks, per timer
 int g_tickCount = 0;
 int g_tickCap   = 0;
 
+OsuiKeyReg *g_keys = NULL;   // key callbacks, per keyboard
+int g_keyCount = 0;
+int g_keyCap   = 0;
+
 volatile int g_pending_selections = 0;
 
 volatile int g_loopRunning = 0;   // 1 while the event pump is live
@@ -779,6 +783,70 @@ void osui_fire_tick(jlong handle) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);
     }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Key dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a key press (isDown) or release to the Scala callback registered
+// for `handle`. One callback carries both directions: the dispatcher picks the
+// down or the up method of the KeyCallback contract from `isDown`. The key
+// text rides as a jstring built from the NSString the view extracted from the
+// event; the modifiers ride as the osui.common.KeyModifiers bitmask the view
+// mapped the toolkit's flags onto.
+void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
+    jboolean isDown) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_keyCount; i++) {
+    if (g_keys[i].handle == handle) { cb = g_keys[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodIDs are taken from the callback's INTERFACE, not its runtime
+  // class, so one cached pair serves every keyboard. Both are resolved from
+  // the same FindClass; either missing is retried on the next fire. The
+  // signature is (JLjava/lang/String;II)V — the handle, the key text, the
+  // keycode and the modifier bits, in that order.
+  static jmethodID keyDownMethod = NULL;   // KeyCallback.onKeyDown(JLjava/lang/String;II)V
+  static jmethodID keyUpMethod   = NULL;   // KeyCallback.onKeyUp(JLjava/lang/String;II)V
+  if (keyDownMethod == NULL || keyUpMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/KeyCallback");
+    if (decl) {
+      if (keyDownMethod == NULL)
+        keyDownMethod = (*je)->GetMethodID(je, decl, "onKeyDown",
+            "(JLjava/lang/String;II)V");
+      if (keyUpMethod == NULL)
+        keyUpMethod = (*je)->GetMethodID(je, decl, "onKeyUp",
+            "(JLjava/lang/String;II)V");
+    }
+  }
+
+  jmethodID method = isDown ? keyDownMethod : keyUpMethod;
+  if (method != NULL) {
+    jstring jKey = (*je)->NewStringUTF(je, [key UTF8String]);
+    (*je)->CallVoidMethod(je, cb, method, (jlong)handle, jKey,
+        (jint)keyCode, (jint)modifiers);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+    if (jKey) (*je)->DeleteLocalRef(je, jKey);
   }
 
   if (attached) (*g_vm)->DetachCurrentThread(g_vm);

@@ -89,3 +89,38 @@ final case class ToggleEvent(
  * dispatch queue, not the UI thread — a periodic callback is time-driven.
  */
 final case class TickEvent(componentId: Long) extends Event
+
+/**
+ * Fired when a key is pressed or released on a [[KeyComponent]].
+ *
+ * Carries the text the key produced (empty for keys that produce no text),
+ * the platform hardware keycode, and the modifier keys held at the time — a
+ * bitmask over [[KeyModifiers]] — which are the three facts a shortcut
+ * listener needs. Press and release are separate listeners (see
+ * [[KeyComponent.onKeyDown]] / [[KeyComponent.onKeyUp]]), so the event itself
+ * carries no direction flag.
+ */
+final case class KeyEvent(
+    componentId: Long,
+    key: String,
+    keyCode: Int,
+    modifiers: Int
+) extends Event
+
+/**
+ * The modifier keys a [[KeyEvent]] can report, as a bitmask.
+ *
+ * The bits are stable across platforms — each OS module maps its toolkit's
+ * modifier flags onto them — so a shortcut check reads the same on every OS.
+ * A key event may hold none, one or several; test one with
+ * `(e.modifiers & KeyModifiers.Meta) != 0`.
+ */
+object KeyModifiers:
+  /** Shift was held. */
+  val Shift: Int = 1
+  /** Control was held. */
+  val Control: Int = 2
+  /** Alt / Option was held. */
+  val Alt: Int = 4
+  /** Command (macOS) / Start (Windows) / Super (Linux) was held. */
+  val Meta: Int = 8

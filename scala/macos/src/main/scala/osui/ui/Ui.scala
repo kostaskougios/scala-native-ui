@@ -274,6 +274,22 @@ object Ui:
     nativeBridge.nSimulateSectionToggle(section.nativeHandle)
 
   /**
+   * Press a key on a keyboard as if the user pressed it, so the key-down path
+   * can be exercised without a physical keyboard and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateKeyDown(keyboard: Keyboard, key: String, keyCode: Int, modifiers: Int): Unit =
+    nativeBridge.nSimulateKeyDown(keyboard.nativeHandle, key, keyCode, modifiers)
+
+  /**
+   * Release a key on a keyboard as if the user released it, so the key-up path
+   * can be exercised without a physical keyboard and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateKeyUp(keyboard: Keyboard, key: String, keyCode: Int, modifiers: Int): Unit =
+    nativeBridge.nSimulateKeyUp(keyboard.nativeHandle, key, keyCode, modifiers)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */
