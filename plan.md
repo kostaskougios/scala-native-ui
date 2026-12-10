@@ -86,7 +86,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Action / click event dispatch (native → Scala)
 - [x] Multiple listeners per widget + de-registration
 - [x] Keyboard events (key down/up, shortcuts)
-- [ ] Mouse events (press, release, move, drag/drop)
+- [x] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [x] Timer / periodic callback
@@ -122,3 +122,14 @@ thread, which surfaces as a stray `Exception in thread "Thread-N"` rather than
 a test failure. Keep each descriptor comment next to the `GetMethodID` call in
 lockstep with the trait it mirrors (e.g. `KeyCallback` is
 `(JLjava/lang/String;II)V`: handle, key, keycode, modifiers).
+
+### Mouse gesture handlers must not chain to super
+The four pointer handlers (`mouseDown:` / `mouseUp:` / `mouseMoved:` /
+`mouseDragged:`) report the gesture and consume the event; they deliberately do
+NOT call `[super ...]`. Chaining was probe-verified to let the event reach
+another view's handler — a press synthesised on one mouse also fired the
+handler of an overlapping sibling mouse in the same window — which breaks
+isolation between mice. (The keyboard's `keyDown:` super call does not re-route,
+so this is specific to the mouse path.) Related: a synthesised right-mouse-down
+reports `buttonNumber` 0 (the `NSEvent` factory has no button parameter), so the
+button is derived from the event's TYPE, never its `buttonNumber`.

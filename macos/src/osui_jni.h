@@ -1528,6 +1528,68 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyDown(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyUp(JNIEnv *env, jobject thiz,
     jlong handle, jstring key, jint keyCode, jint modifiers);
 
+/* ---- mouse events ---- */
+/* A mouse component is an NSControl subclass that reports pointer gestures:
+ * its mouseDown:/mouseUp:/mouseMoved:/mouseDragged: overrides fire when the
+ * pointer acts on the component (no focus needed — the pointer acts on
+ * whichever component is under it). AppKit routes real mouse events to the
+ * view under the cursor, which does not settle headlessly, so the simulate
+ * helpers synthesise an NSEvent and invoke the handler directly —
+ * probe-verified to fire synchronously with no run loop and no key window.
+ * The helpers take the point in the component's own coordinate space and
+ * convert it onto the window for the synthesised event, so the real handler's
+ * window->local conversion lands exactly on the point the caller passed
+ * (probe-verified, fractional coordinates included). The button is derived
+ * from the event's TYPE, not its buttonNumber (a synthesised right-mouse-down
+ * reports buttonNumber 0 — the factory has no button parameter); the
+ * coordinates ride as doubles and the modifiers as the
+ * osui.common.KeyModifiers bitmask, which the native layer maps onto the
+ * toolkit's flags. Drag-and-drop is the pointer input's other half: the
+ * component registers for the string drag type at creation and reports the
+ * dropped payload's text from performDragOperation:, which the simulate
+ * helper drives with a minimal NSDraggingInfo stand-in (probe-verified). One
+ * MouseCallback carries every gesture plus the drop; the fire dispatcher
+ * picks the method from the gesture kind. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMouseCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nMouseIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nMouseIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Associates `callback` (an osui/macos/MouseCallback) with a mouse component's
+ * native handle; a NULL callback removes the registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetMouseCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Presses / releases the `button` (osui.common.MouseButton jniValue) at the
+ * point (`x`, `y`) in the component's own coordinate space, with `clickCount`
+ * clicks and `modifiers` held, as if the user did, routing the event through
+ * the same callback the real gesture reaches. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMousePress(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble x, jdouble y, jint button, jint clickCount, jint modifiers);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMouseRelease(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble x, jdouble y, jint button, jint clickCount, jint modifiers);
+/* Moves the pointer to the point (`x`, `y`) in the component's own coordinate
+ * space with `modifiers` held, as if the user did. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMouseMove(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble x, jdouble y, jint modifiers);
+/* Drags the `button` (osui.common.MouseButton jniValue) to the point (`x`,
+ * `y`) in the component's own coordinate space with `modifiers` held, as if
+ * the user did. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMouseDrag(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble x, jdouble y, jint button, jint modifiers);
+/* Drops `data` onto the component as if the user dropped it, routing the drop
+ * through the same callback the real drop reaches. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDrop(JNIEnv *env, jobject thiz,
+    jlong handle, jstring data);
+
 #ifdef __cplusplus
 }
 #endif

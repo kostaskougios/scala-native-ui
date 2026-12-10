@@ -1,6 +1,7 @@
 package osui.ui
 
 import osui.common.Font
+import osui.common.MouseButton
 import osui.common.Rgb
 import osui.macos.JniBridge
 import osui.macos.NativeLoader
@@ -288,6 +289,72 @@ object Ui:
    */
   def simulateKeyUp(keyboard: Keyboard, key: String, keyCode: Int, modifiers: Int): Unit =
     nativeBridge.nSimulateKeyUp(keyboard.nativeHandle, key, keyCode, modifiers)
+
+  /**
+   * Press a mouse button as if the user pressed it, so the press path can be
+   * exercised without a physical mouse and a live event loop. The point is in
+   * the mouse's own coordinate space — what the event reports — and `button`
+   * is the button the gesture uses. Intended for tests and examples.
+   */
+  def simulateMousePress(
+      mouse: Mouse,
+      x: Double,
+      y: Double,
+      button: MouseButton,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit =
+    nativeBridge.nSimulateMousePress(
+      mouse.nativeHandle, x, y, button.jniValue, clickCount, modifiers
+    )
+
+  /**
+   * Release a mouse button as if the user released it, so the release path can
+   * be exercised without a physical mouse and a live event loop. The point is
+   * in the mouse's own coordinate space. Intended for tests and examples.
+   */
+  def simulateMouseRelease(
+      mouse: Mouse,
+      x: Double,
+      y: Double,
+      button: MouseButton,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit =
+    nativeBridge.nSimulateMouseRelease(
+      mouse.nativeHandle, x, y, button.jniValue, clickCount, modifiers
+    )
+
+  /**
+   * Move the pointer as if the user moved it, so the move path can be
+   * exercised without a physical mouse and a live event loop. The point is in
+   * the mouse's own coordinate space. Intended for tests and examples.
+   */
+  def simulateMouseMove(mouse: Mouse, x: Double, y: Double, modifiers: Int): Unit =
+    nativeBridge.nSimulateMouseMove(mouse.nativeHandle, x, y, modifiers)
+
+  /**
+   * Drag a mouse button as if the user dragged it (the pointer moves with the
+   * button held), so the drag path can be exercised without a physical mouse
+   * and a live event loop. The point is in the mouse's own coordinate space.
+   * Intended for tests and examples.
+   */
+  def simulateMouseDrag(
+      mouse: Mouse,
+      x: Double,
+      y: Double,
+      button: MouseButton,
+      modifiers: Int
+  ): Unit =
+    nativeBridge.nSimulateMouseDrag(mouse.nativeHandle, x, y, button.jniValue, modifiers)
+
+  /**
+   * Drop `data` onto a mouse as if the user dropped it, so the drag-and-drop
+   * path can be exercised without a real drag and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateDrop(mouse: Mouse, data: String): Unit =
+    nativeBridge.nSimulateDrop(mouse.nativeHandle, data)
 
   /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and

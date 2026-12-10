@@ -86,6 +86,10 @@ OsuiKeyReg *g_keys = NULL;   // key callbacks, per keyboard
 int g_keyCount = 0;
 int g_keyCap   = 0;
 
+OsuiMouseReg *g_mouses = NULL;   // mouse callbacks, per mouse component
+int g_mouseCount = 0;
+int g_mouseCap   = 0;
+
 volatile int g_pending_selections = 0;
 
 volatile int g_loopRunning = 0;   // 1 while the event pump is live
@@ -847,6 +851,130 @@ void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
       (*je)->ExceptionClear(je);
     }
     if (jKey) (*je)->DeleteLocalRef(je, jKey);
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Mouse dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a mouse gesture to the Scala callback registered for `handle`. The
+// one callback carries all four gestures: the dispatcher picks the
+// press / release / move / drag method of the MouseCallback contract from
+// `kind`. The coordinates ride as the point local to the widget (the view
+// converted the event's window-relative location onto itself), the button as
+// an osui.common.MouseButton jniValue derived from the event's type, and the
+// modifiers as the osui.common.KeyModifiers bitmask the view mapped the
+// toolkit's flags onto.
+void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
+    jint clickCount, jint modifiers, jint kind) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_mouseCount; i++) {
+    if (g_mouses[i].handle == handle) { cb = g_mouses[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodIDs are taken from the callback's INTERFACE, not its runtime
+  // class, so one cached set serves every mouse. All four gestures share the
+  // signature (JDDIII)V — the handle, the x, the y, the button, the click
+  // count and the modifier bits, in that order.
+  static jmethodID pressMethod   = NULL;   // MouseCallback.onMousePress(JDDIII)V
+  static jmethodID releaseMethod = NULL;   // MouseCallback.onMouseRelease(JDDIII)V
+  static jmethodID moveMethod    = NULL;   // MouseCallback.onMouseMove(JDDIII)V
+  static jmethodID dragMethod    = NULL;   // MouseCallback.onMouseDrag(JDDIII)V
+  if (pressMethod == NULL || releaseMethod == NULL || moveMethod == NULL ||
+      dragMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/MouseCallback");
+    if (decl) {
+      if (pressMethod == NULL)
+        pressMethod = (*je)->GetMethodID(je, decl, "onMousePress",
+            "(JDDIII)V");
+      if (releaseMethod == NULL)
+        releaseMethod = (*je)->GetMethodID(je, decl, "onMouseRelease",
+            "(JDDIII)V");
+      if (moveMethod == NULL)
+        moveMethod = (*je)->GetMethodID(je, decl, "onMouseMove",
+            "(JDDIII)V");
+      if (dragMethod == NULL)
+        dragMethod = (*je)->GetMethodID(je, decl, "onMouseDrag",
+            "(JDDIII)V");
+    }
+  }
+
+  jmethodID method = NULL;
+  switch (kind) {
+    case OSUI_MOUSE_PRESS:   method = pressMethod;   break;
+    case OSUI_MOUSE_RELEASE: method = releaseMethod; break;
+    case OSUI_MOUSE_MOVE:    method = moveMethod;    break;
+    case OSUI_MOUSE_DRAG:    method = dragMethod;    break;
+  }
+  if (method != NULL) {
+    (*je)->CallVoidMethod(je, cb, method, (jlong)handle, (jdouble)x,
+        (jdouble)y, (jint)button, (jint)clickCount, (jint)modifiers);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// Dispatch a drop to the Scala callback registered for `handle`. The payload
+// rides as a jstring built from the NSString the view read off the drag
+// pasteboard.
+void osui_fire_drop(jlong handle, NSString *data) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_mouseCount; i++) {
+    if (g_mouses[i].handle == handle) { cb = g_mouses[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodID is taken from the callback's INTERFACE, not its runtime
+  // class, so one cached method serves every mouse. The signature is
+  // (JLjava/lang/String;)V — the handle and the dropped payload's text.
+  static jmethodID dropMethod = NULL;   // MouseCallback.onDrop(JLjava/lang/String;)V
+  if (dropMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/MouseCallback");
+    if (decl)
+      dropMethod = (*je)->GetMethodID(je, decl, "onDrop",
+          "(JLjava/lang/String;)V");
+  }
+
+  if (dropMethod != NULL) {
+    jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
+    (*je)->CallVoidMethod(je, cb, dropMethod, (jlong)handle, jData);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+    if (jData) (*je)->DeleteLocalRef(je, jData);
   }
 
   if (attached) (*g_vm)->DetachCurrentThread(g_vm);

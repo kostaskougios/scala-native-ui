@@ -261,6 +261,24 @@ extern OsuiKeyReg *g_keys;   // key callbacks, per keyboard
 extern int g_keyCount;
 extern int g_keyCap;
 
+// The gestures a mouse component reports. A mouse component's one native
+// callback carries all of them — the four pointer gestures plus the drop —
+// and the fire dispatcher picks the matching method from the gesture kind.
+#define OSUI_MOUSE_PRESS   0
+#define OSUI_MOUSE_RELEASE 1
+#define OSUI_MOUSE_MOVE    2
+#define OSUI_MOUSE_DRAG    3
+
+typedef struct {
+  jlong   handle;     // native widget handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiMouseReg;
+
+extern OsuiMouseReg *g_mouses;   // mouse callbacks, per mouse component
+extern int g_mouseCount;
+extern int g_mouseCap;
+
 // Combo-box selection resolutions queued on the main queue but not yet
 // delivered. AppKit posts the selection-changed notification BEFORE it writes
 // the new value into the combo box's `stringValue`, so the delegate cannot
@@ -349,6 +367,9 @@ void osui_fire_rating(jlong handle, jint rating);
 void osui_fire_tick(jlong handle);
 void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
     jboolean isDown);
+void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
+    jint clickCount, jint modifiers, jint kind);
+void osui_fire_drop(jlong handle, NSString *data);
 
 // ---------------------------------------------------------------------------
 // Notification observer for one text field

@@ -1254,6 +1254,103 @@ class JniBridge:
       modifiers: Int
   ): Unit
 
+  // ---- mouse events ----
+  // A mouse component is an NSControl subclass that reports pointer gestures:
+  // its mouseDown:/mouseUp:/mouseMoved:/mouseDragged: overrides fire when the
+  // pointer acts on the component (no focus needed — the pointer acts on
+  // whichever component is under it). AppKit routes real mouse events to the
+  // view under the cursor, which does not settle headlessly, so the simulate
+  // helpers synthesise an NSEvent and invoke the handler directly —
+  // probe-verified to fire synchronously with no run loop and no key window.
+  // The helpers take the point in the component's own coordinate space and
+  // convert it onto the window for the synthesised event, so the real
+  // handler's window->local conversion lands exactly on the point passed
+  // (probe-verified). The button is derived from the event's TYPE, not its
+  // buttonNumber (a synthesised right-mouse-down reports buttonNumber 0); the
+  // coordinates ride as doubles and the modifiers as the
+  // osui.common.KeyModifiers bitmask. Drag-and-drop is the pointer input's
+  // other half: the component registers for the string drag type at creation
+  // and reports the dropped payload's text from performDragOperation:, which
+  // the simulate helper drives with a minimal NSDraggingInfo stand-in. One
+  // MouseCallback carries every gesture plus the drop; the fire dispatcher
+  // picks the method from the gesture kind.
+  @native def nMouseCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nMouseSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nMouseIsEnabled(handle: Long): Boolean
+  @native def nMouseSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nMouseIsVisible(handle: Long): Boolean
+  @native def nMouseSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nMouseGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a mouse callback with a mouse component's native handle. Passing
+   * `null` removes a previous registration.
+   */
+  @native def nMouseSetMouseCallback(handle: Long, callback: MouseCallback): Unit
+
+  /**
+   * Press the `button` (an osui.common.MouseButton jniValue) at the point
+   * (`x`, `y`) in the component's own coordinate space, with `clickCount`
+   * clicks and `modifiers` held, as if the user did, routing the event through
+   * the same callback the real press reaches. For tests.
+   */
+  @native def nSimulateMousePress(
+      handle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Release the `button` (an osui.common.MouseButton jniValue) at the point
+   * (`x`, `y`) in the component's own coordinate space, with `clickCount`
+   * clicks and `modifiers` held, as if the user did, routing the event through
+   * the same callback the real release reaches. For tests.
+   */
+  @native def nSimulateMouseRelease(
+      handle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Move the pointer to the point (`x`, `y`) in the component's own coordinate
+   * space with `modifiers` held, as if the user did, routing the event through
+   * the same callback the real move reaches. For tests.
+   */
+  @native def nSimulateMouseMove(
+      handle: Long,
+      x: Double,
+      y: Double,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Drag the `button` (an osui.common.MouseButton jniValue) to the point
+   * (`x`, `y`) in the component's own coordinate space with `modifiers` held,
+   * as if the user did, routing the event through the same callback the real
+   * drag reaches. For tests.
+   */
+  @native def nSimulateMouseDrag(
+      handle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Drop `data` onto the component as if the user dropped it, routing the drop
+   * through the same callback the real drop reaches. For tests.
+   */
+  @native def nSimulateDrop(handle: Long, data: String): Unit
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -1353,3 +1450,47 @@ trait TickCallback:
 trait KeyCallback:
   def onKeyDown(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit
   def onKeyUp(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit
+
+/**
+ * Scala-side contract invoked when the pointer acts on a mouse component. The
+ * native handle that fired, the point in the component's own coordinate space,
+ * the button (an osui.common.MouseButton jniValue), the click count and the
+ * held modifier keys (an osui.common.KeyModifiers bitmask) are passed; the
+ * native fire dispatcher calls the method matching the gesture, so one
+ * contract carries all four gestures — and the drop method, called by the
+ * drop dispatcher, carries the dropped payload's text.
+ */
+trait MouseCallback:
+  def onMousePress(
+      nativeHandle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+  def onMouseRelease(
+      nativeHandle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+  def onMouseMove(
+      nativeHandle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+  def onMouseDrag(
+      nativeHandle: Long,
+      x: Double,
+      y: Double,
+      button: Int,
+      clickCount: Int,
+      modifiers: Int
+  ): Unit
+  def onDrop(nativeHandle: Long, data: String): Unit

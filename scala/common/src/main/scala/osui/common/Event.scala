@@ -124,3 +124,62 @@ object KeyModifiers:
   val Alt: Int = 4
   /** Command (macOS) / Start (Windows) / Super (Linux) was held. */
   val Meta: Int = 8
+
+/**
+ * The mouse button a [[MouseEvent]] reports.
+ *
+ * Each case carries a stable integer code so the value can cross the JNI
+ * boundary without every OS module having to map its own native constants. The
+ * OS module derives the button from the event's kind (a press of the primary
+ * button, the secondary button, or any further button), so it is correct for
+ * both real and synthesised events.
+ */
+enum MouseButton(val jniValue: Int):
+  /** The primary button — the left button on a conventional mouse. */
+  case Left extends MouseButton(0)
+  /** The secondary button — the right button, used for context menus. */
+  case Right extends MouseButton(1)
+  /** Any further button (the middle button, and so on). */
+  case Other extends MouseButton(2)
+
+object MouseButton:
+  /** Decode a JNI integer back into a [[MouseButton]]; unknown codes -> [[Left]]. */
+  def fromJni(code: Int): MouseButton = code match
+    case 1 => Right
+    case 2 => Other
+    case _ => Left
+
+/**
+ * Fired when the pointer acts on a [[MouseComponent]] — a press, a release, a
+ * move or a drag.
+ *
+ * Carries the location (`x`, `y`) in the component's own coordinate space — the
+ * OS module converts the toolkit's window-relative location onto it, so the
+ * point is where the pointer acted *on the widget* — the [[button]] the gesture
+ * used, the [[clickCount]] (1 for a single click, 2 for a double, …) and the
+ * modifier keys held at the time (a bitmask over [[KeyModifiers]]). Press,
+ * release, move and drag are separate listeners (see [[MouseComponent]]), so
+ * the event itself carries no gesture flag.
+ *
+ * A move carries no button or click of its own; those fields are still reported
+ * (the button as the primary) so one event shape serves every gesture.
+ */
+final case class MouseEvent(
+    componentId: Long,
+    x: Double,
+    y: Double,
+    button: MouseButton,
+    clickCount: Int,
+    modifiers: Int
+) extends Event
+
+/**
+ * Fired when something is dropped onto a [[MouseComponent]] that accepts
+ * drag-and-drop.
+ *
+ * Carries the dropped payload as its text: a drop delivers the string on the
+ * drag pasteboard, which is the payload a listener almost always wants. The
+ * component decides what it accepts (by registering for drag types); a drop it
+ * does not accept never reaches this listener.
+ */
+final case class DropEvent(componentId: Long, data: String) extends Event
