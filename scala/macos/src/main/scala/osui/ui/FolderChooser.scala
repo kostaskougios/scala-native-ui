@@ -39,6 +39,10 @@ final class FolderChooser private (
   private val subCounter = new AtomicLong(0L)
 
   override def id: Long = componentId
+  override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
+  override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
+  override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
+  override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
 
   // A folder chooser has no label of its own: `text` is the picked path, and
   // writing it is a programmatic change of the path (silent, like every other

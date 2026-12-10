@@ -52,6 +52,10 @@ final class Border private[osui] (
   private val regions = mutable.Map.empty[UiComponent, BorderRegion]
 
   override def id: Long = componentId
+  override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
+  override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
+  override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
+  override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
   override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
 
   /**

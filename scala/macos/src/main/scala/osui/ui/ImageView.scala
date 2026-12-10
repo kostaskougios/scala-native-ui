@@ -41,6 +41,10 @@ final class ImageView private (
   private val installMarker = new AtomicBoolean(false)
 
   override def id: Long = componentId
+  override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
+  override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
+  override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
+  override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
 
   // An image view shows an image, not text: `text` is always empty, and writing
   // it is ignored (there is no title to set).

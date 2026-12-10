@@ -967,6 +967,21 @@ class JniBridge:
    */
   @native def nTimerSetTickCallback(handle: Long, callback: TickCallback): Unit
 
+  // ---- accessibility (labels, roles) ----
+  // The accessibility label / role hooks are shared by every widget: the handle
+  // is any widget's native object (an NSView, an NSControl or an NSWindow), and
+  // the accessibility selectors are read and written generically, so one pair of
+  // functions serves every widget. A fresh widget's role is "AXUnknown" and its
+  // label is empty (probe-verified); both round-trip exactly.
+  /** The widget's accessibility label (empty when none is set). */
+  @native def nAccessibilityGetLabel(handle: Long): String
+  /** Set the widget's accessibility label. */
+  @native def nAccessibilitySetLabel(handle: Long, label: String): Unit
+  /** The widget's accessibility role (e.g. "AXButton"; "AXUnknown" by default). */
+  @native def nAccessibilityGetRole(handle: Long): String
+  /** Set the widget's accessibility role. */
+  @native def nAccessibilitySetRole(handle: Long, role: String): Unit
+
   // ---- search field (NSSearchField) ----
   // A search field is a text field whose distinctive behaviour is the submit:
   // the user types a query and submits it (presses Return). It reuses the text

@@ -1476,6 +1476,21 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTimerIsRunning(JNIEnv *env
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTimerSetTickCallback(JNIEnv *env,
     jobject thiz, jlong handle, jobject callback);
 
+/* ---- accessibility (labels, roles) ---- */
+/* The accessibility label / role hooks are shared by every widget: the handle
+ * is any widget's native object (an NSView, an NSControl or an NSWindow), and
+ * the accessibility selectors are read and written generically, so one pair of
+ * functions serves every widget. A fresh widget's role is "AXUnknown" and its
+ * label is empty (probe-verified); both round-trip exactly. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAccessibilitySetLabel(JNIEnv *env, jobject thiz,
+    jlong handle, jstring label);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nAccessibilityGetLabel(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAccessibilitySetRole(JNIEnv *env, jobject thiz,
+    jlong handle, jstring role);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nAccessibilityGetRole(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 #ifdef __cplusplus
 }
 #endif

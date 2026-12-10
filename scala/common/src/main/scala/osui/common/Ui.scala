@@ -26,6 +26,28 @@ trait UiComponent:
   def setBounds(r: Rectangle): Unit
 
   /**
+   * The accessibility label announced to assistive technologies (a screen
+   * reader, VoiceOver, …) in place of, or alongside, [[text]]. The empty
+   * string means "no label has been set", so the assistive technology falls
+   * back to whatever the widget already exposes. Writing a label replaces it.
+   *
+   * Like every other property here this is a plain hook: a write is a plain
+   * set and fires no event of its own.
+   */
+  def accessibilityLabel: String
+  def accessibilityLabel_=(s: String): Unit
+
+  /**
+   * The accessibility role — what kind of thing the widget is, as an opaque
+   * role string (on macOS an Accessibility role such as `"AXButton"` or
+   * `"AXStaticText"`). A freshly created widget reports `"AXUnknown"` until a
+   * role is set; writing a role replaces it. The role is carried as the plain
+   * string the OS reports so it round-trips exactly on every platform.
+   */
+  def accessibilityRole: String
+  def accessibilityRole_=(s: String): Unit
+
+  /**
    * The OS-native handle of this component. It is used to route native events
    * back to the right widget and to parent child widgets into a container. It
    * is an implementation detail of the OS module (a native pointer), so it is

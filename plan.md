@@ -225,6 +225,18 @@ behaviour change, all 391 tests pass.
   `stop` suspends, the interval is fixed at creation and a non-positive one
   clamps to 1 ms, and the tick fires on the timer's own dispatch queue through
   its own `TickCallback` / `TickEvent` family — see the note below).
+- **Accessibility hooks (labels, roles)** — DONE (native generic get/set +
+  `accessibilityLabel` / `accessibilityRole` on the root `UiComponent` trait +
+  macOS impl + 7 tests + example; the first cross-cutting hook — it lives on the
+  root trait so *every* widget carries it, rather than on a per-widget trait —
+  and the first hook whose native handle is any widget's object: the
+  accessibility selectors are sent generically (guarded by `respondsToSelector:`)
+  so one pair of functions serves every widget instead of one pair per widget; a
+  fresh widget reports the role `"AXUnknown"` and an empty label, except a
+  button, whose label AppKit derives from its title — probe-verified — and a
+  write is a plain set that fires no event and leaves the widget's text
+  untouched; the role rides as the plain AX role string so it round-trips
+  exactly — see the note below).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -310,7 +322,7 @@ behaviour change, all 391 tests pass.
 - [ ] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [x] Timer / periodic callback
-- [ ] Accessibility hooks (labels, roles)
+- [x] Accessibility hooks (labels, roles)
 
 ## 6. App lifecycle
 
@@ -1273,3 +1285,47 @@ value change, so it borrows no dispatch. `offTick` detaches the native callback
 when the last listener is removed but does NOT stop the timer (a running timer
 keeps ticking, it just notifies nobody); a fresh registration reinstalls the
 callback.
+
+### Accessibility: the first cross-cutting hook — on the root trait, one generic native pair
+The accessibility label / role hook is the first hook that lives on the root
+`UiComponent` trait rather than on a per-widget trait: every component carries
+it (36 classes implement it directly; GroupBox inherits it from Panel). That is
+because accessibility is universal — every AppKit UI element has an
+accessibility label and role — so it belongs on the root alongside text /
+enabled / visible / bounds, not on any one widget. It is also the first hook
+whose native handle is *any* widget's object.
+
+The native side is therefore **one generic pair of functions**
+(`osui_accessibility.m`), not one pair per widget: the handle is any widget's
+native object (an `NSView`, an `NSControl` or an `NSWindow`), and the four
+accessibility selectors are declared in a small local protocol
+(`OsuiAccessibility <NSObject>`) and sent type-safely, each guarded by
+`respondsToSelector:`. A handle that does not carry a selector is a safe no-op
+(set) / neutral value (get). Every *other* hook is per-widget natively because
+its events / values are widget-specific; a label / role is a plain `NSView`
+property, so one pair serves every widget. The selectors are declared locally
+rather than imported from AppKit's accessibility protocol (whose exact shape
+varies across SDKs), and the protocol inherits `NSObject` so the guard's
+`respondsToSelector:` is in scope.
+
+Probe-verified defaults (probes 18–19), all pinned by `AccessibilitySpec`:
+1. **A freshly created widget reports the role `"AXUnknown"`** — AppKit's
+   neutral role — on every widget kind probed (`NSView`, `NSButton`,
+   `NSTextField`, `NSSlider`, `NSPopUpButton`).
+2. **A freshly created widget reports the empty label — except a button.** A
+   button's accessibility label is *derived from its title* by AppKit (an
+   `NSButton` titled "T" reports the label "T"), so a fresh bridge button's
+   label is its title, not the empty string. The spec pins the empty default on
+   a slider (which carries no derived label) and pins the button's round-trip
+   over the derivation.
+3. **A write is a plain set:** it fires no event (accessibility carries no
+   events of its own) and leaves the widget's own text untouched — the spec pins
+   both.
+
+The role rides as the **plain string** AppKit reports (`"AXButton"`,
+`"AXStaticText"`, …) rather than a lossy Scala enum, so it round-trips exactly
+on every platform; the label is likewise a plain string (empty = "no label
+set"). Both are declared on `UiComponent` as `accessibilityLabel` /
+`accessibilityRole` (get + `accessibilityLabel_=` / `accessibilityRole_=`), and
+the generic JNI entry points are `nAccessibilityGetLabel` /
+`nAccessibilitySetLabel` / `nAccessibilityGetRole` / `nAccessibilitySetRole`.

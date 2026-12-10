@@ -37,6 +37,10 @@ final class Grid private[osui] (
   private val kids = ArrayBuffer.empty[UiComponent]
 
   override def id: Long = componentId
+  override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
+  override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
+  override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
+  override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
   override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
 
   /** Adopt `child`: parent it into the grid and re-lay it out. */

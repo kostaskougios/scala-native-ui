@@ -39,6 +39,10 @@ final class PasswordField private (
   private val subCounter = new AtomicLong(0L)
 
   override def id: Long = componentId
+  override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
+  override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
+  override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
+  override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
 
   override def text: String = bridge.nPasswordFieldGetText(nativeHandle)
   override def text_=(s: String): Unit = bridge.nPasswordFieldSetText(nativeHandle, s)
