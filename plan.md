@@ -189,6 +189,16 @@ behaviour change, all 391 tests pass.
   surface; AppKit's deferred display never runs without a run loop (probe), so
   the test helper paints by calling `drawRect:` directly — see the note below).
 
+- Next up: **Rich text / web view**.
+- **Rich text / web view** — DONE (native `WKWebView` + `UiWebView` trait +
+  macOS impl + 14 tests + example; the value is the page's HTML kept verbatim
+  for an exact round-trip — WebKit exposes no synchronous "current HTML"
+  accessor — and writing it also tells WebKit to load the page, fire-and-forget;
+  a web view carries no events of its own here, since the page-load completion
+  is an asynchronous, run-loop-driven notification that this bridge's
+  synchronous, run-loop-free test model deliberately leaves out — see the note
+  below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -262,7 +272,7 @@ behaviour change, all 391 tests pass.
   header absent from every SDK, class not registered at runtime)
 - [x] Image / icon view
 - [x] Custom drawing surface / canvas
-- [ ] Rich text / web view
+- [x] Rich text / web view
 
 ## 5. Interaction & events
 
@@ -1131,3 +1141,34 @@ commands. Three things shape the module:
    `display` / `updateWindows` all leave `drawRect:` uninvoked), so the test
    helper `Ui.forceCanvasRender` paints by calling `drawRect:` directly and
    reports the cumulative paint count.
+
+### Rich text / web view: the HTML kept verbatim, and the event left out on purpose
+The web view is a `WKWebView` that displays an HTML page. Three things shape
+the module:
+
+1. **The value is the page's HTML, stored verbatim for an exact round-trip.**
+   `WKWebView` exposes no synchronous "current HTML" accessor (its `HTMLString`
+   is an async JavaScript eval), so the original string is kept on the view
+   (an immutable `NSString` copy) and echoed back unchanged — `html` round-trips
+   exactly, the same trick the image view and canvas use. Writing the HTML also
+   tells WebKit to load it (`loadHTMLString:baseURL:`, fire-and-forget): in a
+   running app WebKit renders the page via its own deferred, run-loop-driven
+   machinery, and under the test JVM (no run loop) the load is simply queued
+   and never proceeds — safe, because the value round-trip does not depend on
+   it.
+2. **A web view carries no events of its own here — deliberately.** The
+   page-load completion is an asynchronous, run-loop-driven notification (WebKit
+   loads the page in a separate content process), which this bridge's
+   synchronous, run-loop-free test model cannot exercise; betting the element
+   on it would risk an untestable (or worse, flaky) path. So the web view is
+   the display half of the page, like a label, and the load completion is left
+   out on purpose rather than shipped untested.
+3. **`WKWebView` is an `NSView`, not an `NSControl`, so it has no native
+   disabled state of its own.** The enabled flag is therefore carried on the
+   view subclass (`OsuiWebView`) and round-tripped for contract uniformity — it
+   has no rendering or interaction effect. `text` is always empty (a web view
+   has no title) and writing it is ignored; the view is attached directly (it IS
+   the page surface, not a scrolling widget), so geometry and visibility apply
+   to it itself. A probe confirmed the class is registered and the whole
+   create/load/round-trip path works under the test JVM before any of this was
+   committed.

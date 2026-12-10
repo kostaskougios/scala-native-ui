@@ -660,6 +660,40 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasSetBounds(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- web view (WKWebView) ---- */
+/* The handle is a WKWebView; it is attached directly (it IS the page surface,
+ * not a scrolling widget), so geometry and visibility apply to it itself. The
+ * value is the page's HTML, kept verbatim so `html` round-trips exactly;
+ * writing it also tells WebKit to load the page (fire-and-forget). A web view
+ * carries no events of its own here — the page-load completion is an
+ * asynchronous, run-loop-driven notification that this bridge's synchronous,
+ * run-loop-free test model deliberately leaves out. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWebViewCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `html` is the page's HTML; an empty string clears the page. The original
+ * string is kept so `nWebViewGetHtml` echoes it back. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWebViewSetHtml(JNIEnv *env, jobject thiz,
+    jlong handle, jstring html);
+/* Returns the page's current HTML (an empty string when nothing is set). */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nWebViewGetHtml(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* A WKWebView has no native disabled state of its own; the enabled flag is
+ * carried on the view and round-tripped (it has no rendering or interaction
+ * effect). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWebViewSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWebViewIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWebViewSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWebViewIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWebViewSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWebViewGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */

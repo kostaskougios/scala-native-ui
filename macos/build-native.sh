@@ -27,6 +27,7 @@ echo "Building libosui_jni.dylib for $ARCH from ${#SOURCES[@]} sources ..."
 clang -dynamiclib -arch "$ARCH" \
   -I"$JNI_INC" -I"$JNI_MD" -I"$HERE/src" \
   -framework AppKit \
+  -framework WebKit \
   -o "$OUT_DIR/libosui_jni.dylib" \
   "${SOURCES[@]}"
 

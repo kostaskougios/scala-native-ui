@@ -573,6 +573,31 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nCanvasGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- web view (WKWebView) ----
+  // The handle is a WKWebView; it is attached directly (it IS the page surface,
+  // not a scrolling widget), so geometry/visibility apply to it itself. The
+  // value is the page's HTML, kept verbatim so `html` round-trips exactly;
+  // writing it also tells WebKit to load the page (fire-and-forget). A web view
+  // carries no events of its own here — the page-load completion is an
+  // asynchronous, run-loop-driven notification that this bridge's synchronous,
+  // run-loop-free test model deliberately leaves out.
+  @native def nWebViewCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** `html` is the page's HTML; an empty string clears the page. The original
+    * string is kept so `nWebViewGetHtml` echoes it back. */
+  @native def nWebViewSetHtml(handle: Long, html: String): Unit
+  /** Returns the page's current HTML (an empty string when nothing is set). */
+  @native def nWebViewGetHtml(handle: Long): String
+  /** A WKWebView has no native disabled state of its own; the enabled flag is
+    * carried on the view and round-tripped (it has no rendering or interaction
+    * effect). */
+  @native def nWebViewSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nWebViewIsEnabled(handle: Long): Boolean
+  @native def nWebViewSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nWebViewIsVisible(handle: Long): Boolean
+  @native def nWebViewSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nWebViewGetBounds(handle: Long, out: Array[Int]): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.
