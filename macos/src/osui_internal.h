@@ -241,6 +241,16 @@ extern OsuiRatingReg *g_ratings;   // rating-change callbacks, per rating contro
 extern int g_ratingCount;
 extern int g_ratingCap;
 
+typedef struct {
+  jlong   handle;     // native timer handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiTimerReg;
+
+extern OsuiTimerReg *g_ticks;   // tick callbacks, per timer
+extern int g_tickCount;
+extern int g_tickCap;
+
 // Combo-box selection resolutions queued on the main queue but not yet
 // delivered. AppKit posts the selection-changed notification BEFORE it writes
 // the new value into the combo box's `stringValue`, so the delegate cannot
@@ -326,6 +336,7 @@ void osui_fire_font_change(jlong handle, NSString *oldFamily, double oldSize,
     NSString *newFamily, double newSize);
 void osui_fire_file_chosen(jlong handle, NSString *path);
 void osui_fire_rating(jlong handle, jint rating);
+void osui_fire_tick(jlong handle);
 
 // ---------------------------------------------------------------------------
 // Notification observer for one text field

@@ -214,6 +214,17 @@ behaviour change, all 391 tests pass.
   selection alike, a re-pick of the already-selected tab does NOT re-fire, and an
   out-of-range `selectTabViewItemAtIndex:` raises `NSRangeException` so every
   entry point guards the index — see the note below).
+- **Timer / periodic callback** — DONE (native GCD dispatch-source timer +
+  `UiTimer` trait + macOS impl + 13 tests + example; the first headless element
+  — no view, no geometry, no parent, a periodic callback rather than a widget —
+  and the first event that fires on a thread other than the UI thread: AppKit's
+  `NSTimer` only fires from a run loop, but a GCD timer is driven by GCD's own
+  threads and fires without one (probe-verified), which is exactly what this
+  bridge's run-loop-free test model needs; a fresh timer starts suspended,
+  `start` re-arms the deadline so the first tick lands a full interval after it,
+  `stop` suspends, the interval is fixed at creation and a non-positive one
+  clamps to 1 ms, and the tick fires on the timer's own dispatch queue through
+  its own `TickCallback` / `TickEvent` family — see the note below).
 
 ## 0. Foundations (not UI elements, but required)
 
@@ -298,7 +309,7 @@ behaviour change, all 391 tests pass.
 - [ ] Mouse events (press, release, move, drag/drop)
 - [ ] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
-- [ ] Timer / periodic callback
+- [x] Timer / periodic callback
 - [ ] Accessibility hooks (labels, roles)
 
 ## 6. App lifecycle
@@ -1220,3 +1231,45 @@ committed. The split pane — §1's other probe candidate — was probed too:
 direct position getter (it must be derived from the first subview's frame) and it
 is a container of panes, a larger scope, so the tab strip was the cleaner
 candidate to implement first.
+
+### Timer: a headless periodic callback that fires with no run loop
+The timer is the first **headless** element: no view, no geometry, no parent — a
+periodic callback, not a widget. AppKit's own timer (`NSTimer`) only fires from
+a run loop, and this bridge's test JVM has none, so the bridge uses a GCD
+dispatch-source timer instead: it is driven by GCD's own threads and fires with
+no run loop anywhere (probe-verified — a 50 ms period ticks ~7 times in 360 ms
+with no run loop). Five behaviours (all probe-verified) shape the module:
+
+1. **A freshly created source starts SUSPENDED** (zero ticks before
+   `dispatch_resume`), so creation leaves it suspended and `start` is what makes
+   it tick.
+2. **start/stop ride on suspend/resume**, and the suspend count is a counter, so
+   the two stay paired: `start` on a running timer and `stop` on a stopped one
+   are no-ops, and an unbalanced resume would leave the timer stuck suspended.
+3. **Resuming past a long stop fires an immediate tick** (the deadline is
+   absolute and has passed), so `start` re-arms the deadline first — re-arming a
+   suspended source works and defers the first tick — and the first tick always
+   lands a full interval after `start`.
+4. **The tick fires on the timer's own serial GCD queue, not the AppKit main
+   thread**: a periodic callback is time-driven, and the GCD queue is the one
+   queue guaranteed to be serviced with no run loop. This makes the tick the
+   first event that reaches Scala off the UI thread; the fire dispatcher's
+   JVM attach/detach carries it from that thread — the same path the main-queue
+   threads already take in the test JVM (whose main queue is serviced by the
+   idle process main thread). A listener that touches UI must hop to the UI
+   thread itself, so the example's tick listener only prints and its status line
+   is reconciled by the start/stop buttons (which run on the UI thread).
+5. **The process exits cleanly even with timers still running** (probe-verified),
+   so the forked test JVM exits even if a test leaves a timer behind; the specs
+   still stop every timer they start, because a running timer keeps ticking for
+   the lifetime of the process unless stopped (resource disposal is §6's task).
+
+The interval is fixed at creation and carried on the Scala instance (like the
+rating control's `maxRating`); a non-positive interval clamps to 1 ms, natively
+and in Scala, so the carried interval matches what the native layer ticks at.
+The tick routes through its own `g_ticks` table, `osui_fire_tick` and
+`TickCallback.onTick()V` / `TickEvent` family — a tick is neither a click nor a
+value change, so it borrows no dispatch. `offTick` detaches the native callback
+when the last listener is removed but does NOT stop the timer (a running timer
+keeps ticking, it just notifies nobody); a fresh registration reinstalls the
+callback.

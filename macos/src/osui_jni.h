@@ -1454,6 +1454,28 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetStateChangedCallback
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSectionToggle(JNIEnv *env,
     jobject thiz, jlong handle);
 
+/* ---- timer / periodic callback ---- */
+/* A timer is headless — no view, no geometry, no parent: it is a periodic
+ * callback, not a widget. The handle is the timer's target object. A fresh
+ * timer starts suspended (a fresh GCD dispatch source starts suspended,
+ * probe-verified): `start` is what makes it tick, and the first tick lands a
+ * full interval after `start` (`start` re-arms the deadline — probe-verified).
+ * The interval is fixed at creation; a non-positive interval clamps to 1 ms.
+ * The tick fires on the timer's own GCD queue and reports through its own
+ * TickCallback contract, because a tick is neither a click nor a value change. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTimerCreate(JNIEnv *env, jobject thiz,
+    jint intervalMs);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTimerStart(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTimerStop(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTimerIsRunning(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Associates `callback` (an osui/macos/TickCallback) with a timer's native
+ * handle; a NULL callback removes the registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTimerSetTickCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
 #ifdef __cplusplus
 }
 #endif

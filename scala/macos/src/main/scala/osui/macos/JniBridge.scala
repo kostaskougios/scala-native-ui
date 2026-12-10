@@ -945,6 +945,28 @@ class JniBridge:
    */
   @native def nSimulateRatingControlChange(handle: Long, rating: Int): Unit
 
+  // ---- timer / periodic callback ----
+  // A timer is headless — no view, no geometry, no parent: it is a periodic
+  // callback, not a widget. A GCD dispatch-source timer (AppKit's `NSTimer`
+  // only fires from a run loop; a GCD timer is driven by GCD's own threads and
+  // fires without one — probe-verified). A fresh timer starts suspended:
+  // `start` is what makes it tick, and the first tick lands a full interval
+  // after `start` (the native layer re-arms the deadline — probe-verified).
+  // The interval is fixed at creation; a non-positive interval clamps to 1 ms.
+  // It reports through its own TickCallback contract, because a tick is neither
+  // a click nor a value change, and the tick fires on the timer's own dispatch
+  // queue, not the UI thread.
+  @native def nTimerCreate(intervalMs: Int): Long
+  @native def nTimerStart(handle: Long): Unit
+  @native def nTimerStop(handle: Long): Unit
+  @native def nTimerIsRunning(handle: Long): Boolean
+
+  /**
+   * Associate a tick callback with a timer's native handle. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nTimerSetTickCallback(handle: Long, callback: TickCallback): Unit
+
   // ---- search field (NSSearchField) ----
   // A search field is a text field whose distinctive behaviour is the submit:
   // the user types a query and submits it (presses Return). It reuses the text
@@ -1246,3 +1268,11 @@ trait FileCallback:
  */
 trait RatingCallback:
   def onRatingChanged(rating: Int): Unit
+
+/**
+ * Scala-side contract invoked on each tick of a running timer. The tick fires
+ * on the timer's own dispatch queue, not the UI thread — a periodic callback
+ * is time-driven, and the queue that guarantees it needs no run loop.
+ */
+trait TickCallback:
+  def onTick(): Unit

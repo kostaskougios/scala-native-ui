@@ -83,3 +83,9 @@ final case class ToggleEvent(
     oldState: CheckState,
     newState: CheckState
 ) extends Event
+
+/**
+ * Fired on each tick of a running timer. The tick fires on the timer's own
+ * dispatch queue, not the UI thread — a periodic callback is time-driven.
+ */
+final case class TickEvent(componentId: Long) extends Event

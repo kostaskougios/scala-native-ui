@@ -78,6 +78,10 @@ OsuiRatingReg *g_ratings = NULL;   // rating-change callbacks, per rating contro
 int g_ratingCount = 0;
 int g_ratingCap   = 0;
 
+OsuiTimerReg *g_ticks = NULL;   // tick callbacks, per timer
+int g_tickCount = 0;
+int g_tickCap   = 0;
+
 volatile int g_pending_selections = 0;
 
 volatile int g_loopRunning = 0;   // 1 while the event pump is live
@@ -726,6 +730,51 @@ void osui_fire_rating(jlong handle, jint rating) {
 
   if (ratingMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, ratingMethod, (jint)rating);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Tick dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a tick to the Scala callback registered for `handle`. Called on
+// the timer's own GCD queue — a periodic callback is time-driven, not
+// AppKit-driven — so this is the one dispatcher whose caller is never an
+// AppKit thread; the attach/detach below carries it to the JVM from that
+// thread (the same path the main-queue threads already take).
+void osui_fire_tick(jlong handle) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_tickCount; i++) {
+    if (g_ticks[i].handle == handle) { cb = g_ticks[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  static jmethodID tickMethod = NULL;   // TickCallback.onTick()V
+  if (tickMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/TickCallback");
+    if (decl) tickMethod = (*je)->GetMethodID(je, decl, "onTick", "()V");
+  }
+
+  if (tickMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, tickMethod);
     if ((*je)->ExceptionCheck(je)) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);
