@@ -124,6 +124,14 @@ object Ui:
     nativeBridge.nSimulateTableSelect(table.nativeHandle, index)
 
   /**
+    * Select a node in a tree as if the user picked it from the tree, so the
+    * selection-change path can be exercised without a mouse and a live event
+    * loop. Intended for tests and examples.
+    */
+  def simulateTreeSelect(tree: Tree, index: Int): Unit =
+    nativeBridge.nSimulateTreeSelect(tree.nativeHandle, index)
+
+  /**
    * Move a slider's knob to `value` as if the user dragged it there, so the
    * value-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

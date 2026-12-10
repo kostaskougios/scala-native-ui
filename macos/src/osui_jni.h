@@ -485,6 +485,62 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetSelectionChangedCallba
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTableSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- tree view (hierarchical NSOutlineView) ---- */
+/* The handle is the NSOutlineView; geometry and visibility live on the
+ * enclosing NSScrollView, which the native layer owns. The tree is a flat
+ * list of nodes — each with a label and the flat index of its parent (-1 for
+ * a root) — rendered as a hierarchy with disclosure triangles. `nTreeSetNodes`
+ * replaces the whole tree (collapsing every node and clearing the selection),
+ * which is also how the initial data arrives right after creation. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `labels` and `parents` are parallel java.lang arrays — one label and one
+ * parent index per node; replaces the whole tree and clears the selection. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray labels, jintArray parents);
+/* Returns the current node labels as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTreeGetLabels(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Returns the current parent indices as a int[]. */
+JNIEXPORT jintArray JNICALL Java_osui_macos_JniBridge_nTreeGetParents(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Whether the node at `index` is expanded (its children are visible). */
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTreeIsExpanded(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+/* Expand / collapse the node at `index`; an out-of-range index is ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetExpanded(JNIEnv *env, jobject thiz,
+    jlong handle, jint index, jboolean expanded);
+/* An out-of-range index is ignored; a tree cannot be deselected. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTreeGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTreeIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTreeIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a tree's
+ * native handle. Shares the selection-dispatch contract with the combo box /
+ * list box / table: the tree reports the newly selected node. NULL removes
+ * it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select a node as if the user picked it from the tree, routing the change
+ * through the real delegate/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */

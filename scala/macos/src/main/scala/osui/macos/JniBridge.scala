@@ -444,6 +444,49 @@ class JniBridge:
     */
   @native def nSimulateTableSelect(handle: Long, index: Int): Unit
 
+  // ---- tree view (hierarchical NSOutlineView) ----
+  // The tree is the table's foundation given a hierarchy: the handle is the
+  // NSOutlineView; geometry/visibility live on the enclosing scroll view. The
+  // tree is a flat list of nodes — each with a label and the flat index of its
+  // parent (-1 for a root) — rendered as a hierarchy with disclosure triangles.
+  // `nTreeSetNodes` replaces the whole tree (collapsing every node and clearing
+  // the selection), which is also how the initial data arrives right after
+  // creation.
+  @native def nTreeCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Parallel `labels` / `parents` arrays; replaces the whole tree and clears
+    * the selection. */
+  @native def nTreeSetNodes(handle: Long, labels: Array[String], parents: Array[Int]): Unit
+  @native def nTreeGetLabels(handle: Long): Array[String]
+  @native def nTreeGetParents(handle: Long): Array[Int]
+  /** Whether the node at `index` is expanded (its children are visible). */
+  @native def nTreeIsExpanded(handle: Long, index: Int): Boolean
+  /** Expand / collapse the node at `index`; an out-of-range index is ignored. */
+  @native def nTreeSetExpanded(handle: Long, index: Int, expanded: Boolean): Unit
+  /** An out-of-range or hidden index is ignored; a tree cannot be deselected. */
+  @native def nTreeSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nTreeGetSelectedIndex(handle: Long): Int
+  @native def nTreeSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nTreeIsEnabled(handle: Long): Boolean
+  @native def nTreeSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nTreeIsVisible(handle: Long): Boolean
+  @native def nTreeSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nTreeGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+    * Associate a selection-change callback with a tree's native handle.
+    * Shares the combo box's SelectionCallback contract. Passing `null` removes
+    * a previous registration.
+    */
+  @native def nTreeSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+    * Select a node in a tree as if the user picked it from the tree, routing
+    * the change through the same callback the real selection reaches. For
+    * tests.
+    */
+  @native def nSimulateTreeSelect(handle: Long, index: Int): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.

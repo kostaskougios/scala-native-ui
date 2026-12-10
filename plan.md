@@ -153,6 +153,15 @@ behaviour change, all 391 tests pass.
   view, and a pick reports through the selection dispatch the combo box, list
   box and segmented control already share — see the note below).
 
+- Next up: **Tree view (hierarchical, expand/collapse)**.
+- **Tree view (hierarchical, expand/collapse)** — DONE (native hierarchical
+  `NSOutlineView` + `TreeNode` model + `UiTree` trait + macOS impl + 18 tests +
+  example; the table's foundation given a hierarchy — the same value-binding
+  data source renders each node's label, the hierarchy is derived from a flat
+  list of (label, parent) nodes, branches expand and collapse with disclosure
+  triangles, and a pick reports through the selection dispatch the combo box,
+  list box, table and segmented control already share — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -220,7 +229,7 @@ behaviour change, all 391 tests pass.
 ## 4. Data / advanced
 
 - [x] Table / grid with columns and cell rendering
-- [ ] Tree view (hierarchical, expand/collapse)
+- [x] Tree view (hierarchical, expand/collapse)
 - [ ] Outline / expandable list
 - [ ] Calendar view
 - [ ] Image / icon view
@@ -967,3 +976,42 @@ module:
    selects the first row whose joined cells match; `Ui.simulateTableSelect`
    drives the real selection path, so registration and dispatch are genuinely
    exercised.
+
+### Tree view: the table's foundation given a hierarchy
+The tree is an `NSOutlineView` in the same bezel-bordered scroll view and
+served by the same target-as-data-source-and-delegate shape as the table —
+generalized from a flat grid to a hierarchy. Four things shape the module:
+
+1. **The data model is a flat list of nodes, each a label plus the flat index
+   of its parent (`-1` for a root); the hierarchy is derived, not stored.**
+   `numberOfChildrenOfItem:` counts the nodes whose parent is the item AppKit
+   asks about, and `child:ofItem:` picks the index-th of them — so the native
+   side stays two parallel arrays and the outline view's tree is computed on
+   demand. Every node is represented by a stable `NSNumber` item created once
+   per `setNodes` and keyed by its flat index, so the outline view can track
+   each node's expand/collapse and selection state across reloads (a standalone
+   probe confirmed the items round-trip). Cells render through the same
+   value-binding data source the table uses — `objectValueForTableColumn:
+   byItem:` — and the header view is removed (a tree is a single column of
+   nodes with disclosure triangles, like the list box, not a titled grid).
+2. **Expand / collapse is the outline view's own state, so the target stores
+   none.** `isItemExpanded:` reads it and `expandItem:` / `collapseItem:` move
+   it; a freshly replaced tree starts with every node collapsed (the fresh items
+   have never been expanded) and nothing selected. The distinctive rule — a node
+   nested inside a collapsed branch is not a visible row, so it cannot be picked
+   until its branch is expanded — falls out for free: `rowForItem:` returns -1
+   for a hidden node and the selection write is ignored.
+3. **The reported index is the selected node's flat index, read back off the
+   selected item, not its display row** — so the index is stable whether or not
+   the node is nested inside a collapsed branch. The pick shares the selection
+   dispatch the combo box, list box, table and segmented control already use
+   (`g_selections` / `osui_fire_selection` / `SelectionCallback`), keyed by
+   native handle; a re-pick of the already-selected node is not reported
+   (AppKit does not post the notification when the selection is unchanged), and
+   programmatic writes stay silent through the `suppressEvent` flag.
+4. **The column width is a rendering detail, not part of the API**: the single
+   column is sized at set time to the longest label, clamped to a readable
+   range, and labels wider than the frame scroll horizontally. `text` is the
+   selected node's label, and writing it selects the first node whose label
+   matches; `Ui.simulateTreeSelect` drives the real selection path, so
+   registration and dispatch are genuinely exercised.
