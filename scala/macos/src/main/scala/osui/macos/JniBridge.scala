@@ -547,6 +547,32 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nImageViewGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- canvas (custom drawing surface) ----
+  // The handle is a self-painting NSControl; it is attached directly (it IS the
+  // drawing surface, not a scrolling widget), so geometry/visibility apply to
+  // it itself. The value is the drawing commands' ENCODED form: the encoded
+  // bytes are kept verbatim so `commands` round-trips exactly, and the Scala
+  // layer owns the codec. A canvas carries no events of its own — it is a pure
+  // display surface — so no callback machinery is introduced here.
+  @native def nCanvasCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** `bytes` is the encoded command stream (the Scala codec's output); an empty
+    * array clears the drawing. The original bytes are kept so
+    * `nCanvasGetCommands` echoes them back, and a write schedules a repaint. */
+  @native def nCanvasSetCommands(handle: Long, bytes: Array[Byte]): Unit
+  /** Returns the commands' current bytes (an empty array when nothing is set). */
+  @native def nCanvasGetCommands(handle: Long): Array[Byte]
+  /** Test helper: force one synchronous paint (drawRect: called directly —
+    * AppKit's deferred display never runs without a run loop) and return the
+    * cumulative paint count. */
+  @native def nCanvasForceRender(handle: Long): Int
+  @native def nCanvasSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nCanvasIsEnabled(handle: Long): Boolean
+  @native def nCanvasSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nCanvasIsVisible(handle: Long): Boolean
+  @native def nCanvasSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nCanvasGetBounds(handle: Long, out: Array[Int]): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.

@@ -624,6 +624,42 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewSetBounds(JNIEnv *env
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- canvas (custom drawing surface) ---- */
+/* The handle is a self-painting NSControl; it is attached directly (it IS the
+ * drawing surface, not a scrolling widget), so geometry and visibility apply
+ * to it itself. The value is the drawing commands' ENCODED form: the encoded
+ * bytes are kept verbatim so `commands` round-trips exactly, and the Scala
+ * layer owns the codec. A canvas carries no events of its own — it is a pure
+ * display surface — so no callback machinery is introduced here. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCanvasCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `bytes` is the encoded command stream (the Scala codec's output); an empty
+ * array clears the drawing. The original bytes are kept so
+ * `nCanvasGetCommands` echoes them back, and a write schedules a repaint. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasSetCommands(JNIEnv *env, jobject thiz,
+    jlong handle, jbyteArray bytes);
+/* Returns the commands' current bytes (an empty array when nothing is set). */
+JNIEXPORT jbyteArray JNICALL Java_osui_macos_JniBridge_nCanvasGetCommands(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Test helper: force one synchronous paint (drawRect: called directly —
+ * AppKit's deferred display never runs without a run loop) and return the
+ * cumulative paint count. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nCanvasForceRender(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCanvasIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCanvasIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCanvasGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */

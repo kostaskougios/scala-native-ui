@@ -179,6 +179,16 @@ behaviour change, all 391 tests pass.
   search field already use; a plain `NSImageView` ignores the mouse, so the
   native layer subclasses it to report the click — see the note below).
 
+- Next up: **Custom drawing surface / canvas**.
+- **Custom drawing surface / canvas** — DONE (native self-painting `NSControl`
+  + `CanvasCommand` shape algebra (`Line` / `Rect` / `Oval`, each with an
+  `Rgb`) + `UiCanvas` trait + macOS impl + 16 tests + example; the value is
+  the commands' encoded form kept verbatim for an exact round-trip — the Scala
+  codec owns the format and the native layer parses it in `drawRect:` to
+  paint — and a canvas carries no events of its own, it is a pure display
+  surface; AppKit's deferred display never runs without a run loop (probe), so
+  the test helper paints by calling `drawRect:` directly — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -251,7 +261,7 @@ behaviour change, all 391 tests pass.
 - [ ] Calendar view — skipped: control unavailable (probe: `NSCalendarView`
   header absent from every SDK, class not registered at runtime)
 - [x] Image / icon view
-- [ ] Custom drawing surface / canvas
+- [x] Custom drawing surface / canvas
 - [ ] Rich text / web view
 
 ## 5. Interaction & events
@@ -1093,3 +1103,31 @@ Three things shape the module:
    has no title) and writing it is ignored; the view is attached directly (it
    scales its image rather than scrolling), so geometry and visibility apply to
    it itself; `Ui.simulateImageClick` drives the real click path.
+
+### Custom drawing surface / canvas: an encoded command list, painted on demand
+The canvas is a self-painting `NSControl` that renders a sequence of drawing
+commands. Three things shape the module:
+
+1. **The value is the commands' encoded form, stored verbatim for an exact
+   round-trip.** The Scala codec (`CanvasCodec`) owns the wire format — a
+   stream of fixed-size records (an opcode byte, then the shape's coordinates
+   and colour as native-order IEEE-754 doubles, then a filled flag for
+   rect/oval) — and the native layer keeps the encoded bytes unchanged and
+   echoes them back, the same trick the image view uses, so `commands`
+   round-trips exactly. The native `drawRect:` parses the same records to
+   paint (stroke/fill via `NSBezierPath`); a malformed record stops painting,
+   the same rule the Scala decoder follows.
+2. **The shape algebra is minimal: a stroked line, and a rectangle or oval
+   that is stroked or filled, each with an `Rgb` colour.** Coordinates are
+   `Double`s in the canvas's own space (the toolkit's — AppKit's origin is the
+   bottom-left); colour components are `Rgb`'s 0.0–1.0 doubles, and AppKit
+   gives out-of-range components a defined (extended-sRGB) meaning, so no
+   clamping is needed.
+3. **A canvas carries no events of its own — it is a pure display surface,
+   like a label.** `text` is always empty (a canvas has no title) and writing
+   it is ignored; the base is `NSControl` so the enabled switch is the
+   control's own. AppKit paints via its deferred display in a running app, but
+   a probe confirmed it never runs without a run loop (`displayIfNeeded` /
+   `display` / `updateWindows` all leave `drawRect:` uninvoked), so the test
+   helper `Ui.forceCanvasRender` paints by calling `drawRect:` directly and
+   reports the cumulative paint count.

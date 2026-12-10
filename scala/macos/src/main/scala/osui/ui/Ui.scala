@@ -148,6 +148,15 @@ object Ui:
     nativeBridge.nSimulateClick(imageView.nativeHandle)
 
   /**
+    * Force one synchronous paint of a canvas and return the cumulative paint
+    * count, so the drawing path can be exercised without a run loop — AppKit's
+    * deferred display never runs without one (probe-verified). Intended for
+    * tests and examples.
+    */
+  def forceCanvasRender(canvas: Canvas): Int =
+    nativeBridge.nCanvasForceRender(canvas.nativeHandle)
+
+  /**
    * Move a slider's knob to `value` as if the user dragged it there, so the
    * value-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.
