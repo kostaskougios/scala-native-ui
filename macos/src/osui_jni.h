@@ -433,6 +433,58 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetSelectionChangedCall
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateListBoxSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- table / grid (multi-column NSTableView) ---- */
+/* The handle is the NSTableView; geometry and visibility live on the
+ * enclosing NSScrollView, which the native layer owns. The table starts
+ * with no columns: the headers and the grid are replaced right after
+ * creation, which is also how a later change arrives. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTableCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `columns` is a java.lang.String[] of header titles; replaces the headers
+ * (the selection stays — the rows are untouched). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetColumns(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray columns);
+/* Returns the current headers as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTableGetColumns(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* `rows` is a java.lang.String[][] — one java.lang.String[] of cell values
+ * per row (rows may be ragged); replaces the whole grid and clears the
+ * selection. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetRows(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray rows);
+/* Returns the current grid as a java.lang.String[][]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTableGetRows(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range index is ignored; a table cannot be deselected. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTableGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTableIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTableIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a table's
+ * native handle. Shares the selection-dispatch contract with the combo box:
+ * the table reports the newly selected row. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTableSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select a row as if the user picked it from the grid, routing the change
+ * through the real delegate/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTableSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */

@@ -31,6 +31,7 @@ int g_textCap   = 0;
 NSMutableDictionary *g_textTargets = NULL;
 NSMutableDictionary *g_areaTargets = NULL;
 NSMutableDictionary *g_listTargets = NULL;
+NSMutableDictionary *g_tableTargets = NULL;
 NSMutableDictionary *g_sliderTargets = NULL;
 NSMutableDictionary *g_progressTargets = NULL;
 NSMutableDictionary *g_spinTargets = NULL;

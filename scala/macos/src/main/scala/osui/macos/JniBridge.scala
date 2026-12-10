@@ -405,6 +405,45 @@ class JniBridge:
    */
   @native def nSimulateListBoxSelect(handle: Long, index: Int): Unit
 
+  // ---- table / grid (multi-column NSTableView) ----
+  // The table is the list box's foundation generalized to several columns:
+  // the handle is the NSTableView; geometry/visibility live on the enclosing
+  // scroll view. The table starts with no columns — `nTableSetColumns` and
+  // `nTableSetRows` replace the headers and the grid right after creation,
+  // which is also how a later change arrives.
+  @native def nTableCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Replaces the header titles; the selection stays (the rows are untouched). */
+  @native def nTableSetColumns(handle: Long, columns: Array[String]): Unit
+  @native def nTableGetColumns(handle: Long): Array[String]
+  /** One `Array[String]` of cell values per row (rows may be ragged);
+    * replaces the whole grid and clears the selection. */
+  @native def nTableSetRows(handle: Long, rows: Array[Array[String]]): Unit
+  @native def nTableGetRows(handle: Long): Array[Array[String]]
+  /** An out-of-range index is ignored; a table cannot be deselected. */
+  @native def nTableSetSelectedIndex(handle: Long, index: Int): Unit
+  @native def nTableGetSelectedIndex(handle: Long): Int
+  @native def nTableSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nTableIsEnabled(handle: Long): Boolean
+  @native def nTableSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nTableIsVisible(handle: Long): Boolean
+  @native def nTableSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nTableGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+    * Associate a selection-change callback with a table's native handle.
+    * Shares the combo box's SelectionCallback contract. Passing `null` removes
+    * a previous registration.
+    */
+  @native def nTableSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+    * Select a row in a table as if the user picked it from the grid, routing
+    * the change through the same callback the real selection reaches. For
+    * tests.
+    */
+  @native def nSimulateTableSelect(handle: Long, index: Int): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.

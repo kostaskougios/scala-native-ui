@@ -116,6 +116,14 @@ object Ui:
     nativeBridge.nSimulateListBoxSelect(list.nativeHandle, index)
 
   /**
+    * Select a row in a table as if the user picked it from the grid, so the
+    * selection-change path can be exercised without a mouse and a live event
+    * loop. Intended for tests and examples.
+    */
+  def simulateTableSelect(table: Table, index: Int): Unit =
+    nativeBridge.nSimulateTableSelect(table.nativeHandle, index)
+
+  /**
    * Move a slider's knob to `value` as if the user dragged it there, so the
    * value-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

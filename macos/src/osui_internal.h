@@ -86,6 +86,11 @@ extern NSMutableDictionary *g_areaTargets;
 // geometry/visibility applied to the whole widget.
 extern NSMutableDictionary *g_listTargets;
 
+// Table handle -> its data source/delegate (which also owns the column
+// titles, the row grid and the enclosing scroll view), so selection events
+// can be reported and geometry/visibility applied to the whole widget.
+extern NSMutableDictionary *g_tableTargets;
+
 // Slider handle -> its action target (which remembers the last value so the
 // next user move can report the value it replaced), so programmatic writes can
 // keep that memory in step.

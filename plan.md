@@ -143,6 +143,16 @@ behaviour change, all 391 tests pass.
   collapsed, and clicking the header flips the state and reports through the
   check box's toggle dispatch — see the note below).
 
+- Next up: **Table / grid with columns and cell rendering** (the first
+  data / advanced element).
+- **Table / grid with columns and cell rendering** — DONE (native
+  multi-column `NSTableView` + `UiTable` trait + macOS impl + 18 tests +
+  example; the first element of §4 and the list box's foundation generalized
+  to several columns — the same value-binding data source renders one cell
+  per (row, column), the column headers render in the table's default header
+  view, and a pick reports through the selection dispatch the combo box, list
+  box and segmented control already share — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -209,7 +219,7 @@ behaviour change, all 391 tests pass.
 
 ## 4. Data / advanced
 
-- [ ] Table / grid with columns and cell rendering
+- [x] Table / grid with columns and cell rendering
 - [ ] Tree view (hierarchical, expand/collapse)
 - [ ] Outline / expandable list
 - [ ] Calendar view
@@ -909,3 +919,51 @@ collapse is a user gesture, not a layout action. Four decisions shape the module
     `Ui.simulateSectionToggle` sends the header's real action to its real
     target — the same method AppKit sends when the user clicks it — so
     registration and dispatch are genuinely exercised; the path is synchronous.
+
+### Table / grid: the list box's foundation generalized to several columns
+The table is the same `NSTableView` the list box uses, embedded in the same
+bezel-bordered scroll view and served by the same target-as-data-source-and-
+delegate shape — generalized from one column to many. Four things shape the
+module:
+
+1. **The cells render through the value-binding data source, as the list box
+   does — verified with a standalone probe before writing a line of it.**
+   Although `dataCell` is deprecated in the SDK, a column created with
+   `initWithIdentifier:` still carries a default `NSTextFieldCell` (and an
+   `NSTableHeaderCell` whose title renders in the header), so
+   `objectValueForTableColumn:row:` — which is *not* deprecated — renders one
+   cell per (row, column) with no view-based cell views at all. A
+   programmatically created table already carries a header view (the probe
+   checked), so the table simply keeps it where the list box removes it. The
+   column AppKit asks about is mapped back to its index by pointer identity
+   against the table's own column array; a ragged grid renders blanks for the
+   cells a row does not hold, never a crash.
+2. **Two JNI/AppKit traps, both caught by the suite on its first run.** The
+   grid's outer Java array must have component type `String[]` — storing
+   `String[]` rows into a `String[]` raises `ArrayStoreException`, so
+   `nTableGetRows` builds it with `FindClass("[Ljava/lang/String;")`. And
+   `[table tableColumns]` hands back the table's *own* array, so it must be
+   copied before `removeTableColumn:` mutates it mid-enumeration (the SDK
+   header's own recommendation — "make a copy of the array if you are going
+   to manipulate the NSTableView"); enumerating the live array raises
+   "collection was mutated while being enumerated" and kills the process. The
+   first run survived only because a fresh table has zero columns; the second
+   `setColumns` call is where it crashed.
+3. **The pick shares the selection dispatch the combo box, list box and
+   segmented control already use** (`g_selections` / `osui_fire_selection` /
+   `SelectionCallback`), keyed by native handle — a table and a list box in
+   one window keep their events separate. Programmatic writes stay silent
+   through the `suppressEvent` flag and a re-pick of the already-selected row
+   is not reported, exactly as for the list box. Replacing the grid with
+   `setRows` clears the selection (a replaced grid starts with nothing
+   selected); replacing only the headers with `setColumns` keeps it — the
+   rows, and their indices, are untouched, so the selection is restored
+   silently after the column rebuild.
+4. **Column widths are a rendering detail, not part of the API.** Every
+   column is sized when it is set to a generous estimate of its longest
+   string — the header title or any cell — clamped to a readable range, and a
+   grid wider than the frame scrolls horizontally (both scrollers are on).
+   `text` is the selected row's cells joined with `" | "`, and writing it
+   selects the first row whose joined cells match; `Ui.simulateTableSelect`
+   drives the real selection path, so registration and dispatch are genuinely
+   exercised.
