@@ -140,6 +140,14 @@ object Ui:
     nativeBridge.nSimulateBrowserSelect(browser.nativeHandle, index)
 
   /**
+    * Click an image view as if the user clicked it, so the click path can be
+    * exercised without a mouse and a live event loop. Intended for tests and
+    * examples.
+    */
+  def simulateImageClick(imageView: ImageView): Unit =
+    nativeBridge.nSimulateClick(imageView.nativeHandle)
+
+  /**
    * Move a slider's knob to `value` as if the user dragged it there, so the
    * value-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

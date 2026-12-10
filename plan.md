@@ -171,6 +171,14 @@ behaviour change, all 391 tests pass.
   and the pick reports through the selection dispatch the combo box, list box,
   table, tree and segmented control already share — see the note below).
 
+- Next up: **Image / icon view**.
+- **Image / icon view** — DONE (native click-reporting `NSImageView` subclass +
+  `UiImageView` trait + macOS impl + 14 tests + example; the value is the
+  image's bytes kept verbatim for an exact round-trip — re-encoding a decoded
+  image is not byte-stable — and the click shares the dispatch the button and
+  search field already use; a plain `NSImageView` ignores the mouse, so the
+  native layer subclasses it to report the click — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -240,8 +248,9 @@ behaviour change, all 391 tests pass.
 - [x] Table / grid with columns and cell rendering
 - [x] Tree view (hierarchical, expand/collapse)
 - [x] Outline / expandable list
-- [ ] Calendar view
-- [ ] Image / icon view
+- [ ] Calendar view — skipped: control unavailable (probe: `NSCalendarView`
+  header absent from every SDK, class not registered at runtime)
+- [x] Image / icon view
 - [ ] Custom drawing surface / canvas
 - [ ] Rich text / web view
 
@@ -1063,3 +1072,24 @@ module:
    its ancestors; `Ui.simulateBrowserSelect` drives the real selection path and
    reports through the same dedupe gate, so registration and dispatch are
    genuinely exercised.
+
+### Image / icon view: bytes in, bytes out — and a click a plain image view never sends
+The image view is an `NSImageView` that shows an image and reports a click.
+Three things shape the module:
+
+1. **The value is the image's bytes, stored verbatim for an exact round-trip.**
+   Re-encoding a decoded `NSImage` is not byte-stable (a probe confirmed a PNG
+   re-extracted from the view differs from the bytes it was set with), so the
+   original encoded data is kept on the view as `NSData` and echoed back
+   unchanged — `image` round-trips exactly, the same way the tree echoes back
+   the labels it was given. An empty array clears the image.
+2. **A plain `NSImageView` ignores the mouse, so the module subclasses it.**
+   The subclass overrides `mouseUp:` to send the control's action via
+   `sendAction:to:from:` (a probe confirmed the plain view fires nothing while
+   the subclass fires), and its target calls the shared `osui_fire_click`.
+3. **The click shares the dispatch the button and search field already use**
+   (`osui_fire_click` / the `g_cbs` table / `ActionCallback`), keyed by native
+   handle, so no new dispatch is introduced. `text` is always empty (an image
+   has no title) and writing it is ignored; the view is attached directly (it
+   scales its image rather than scrolling), so geometry and visibility apply to
+   it itself; `Ui.simulateImageClick` drives the real click path.

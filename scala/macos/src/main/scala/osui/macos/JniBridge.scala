@@ -527,6 +527,26 @@ class JniBridge:
     */
   @native def nSimulateBrowserSelect(handle: Long, index: Int): Unit
 
+  // ---- image / icon view (NSImageView) ----
+  // The handle is the NSImageView; it is attached directly (it scales its image
+  // rather than scrolling), so geometry/visibility apply to it itself. The value
+  // is the image's BYTES: the original encoded data is kept so `image`
+  // round-trips exactly. A click reports through the generic click dispatch the
+  // button and search field already use (nSetActionCallback / nSimulateClick),
+  // so no new callback machinery is introduced here.
+  @native def nImageViewCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** `bytes` is the encoded image data (e.g. PNG); an empty array clears the
+    * image. The original bytes are kept so `nImageViewGetImage` echoes them. */
+  @native def nImageViewSetImage(handle: Long, bytes: Array[Byte]): Unit
+  @native def nImageViewGetImage(handle: Long): Array[Byte]
+  @native def nImageViewSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nImageViewIsEnabled(handle: Long): Boolean
+  @native def nImageViewSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nImageViewIsVisible(handle: Long): Boolean
+  @native def nImageViewSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nImageViewGetBounds(handle: Long, out: Array[Int]): Unit
+
   // ---- slider (NSSlider) ----
   // The range, value, orientation and tick marks all round-trip on the
   // control; `value` clamps an out-of-range write to the range.

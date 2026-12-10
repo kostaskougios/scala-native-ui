@@ -594,6 +594,36 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nBrowserSetSelectionChangedCall
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateBrowserSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- image / icon view (NSImageView) ---- */
+/* The handle is the NSImageView; it is attached directly (it scales its image
+ * rather than scrolling), so geometry and visibility apply to it itself. The
+ * value is the image's BYTES: the original encoded data is kept so `image`
+ * round-trips exactly, and the view reports a click through the shared click
+ * dispatch the button and search field already use (nSetActionCallback /
+ * nSimulateClick — no new dispatch is introduced here). */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nImageViewCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* `bytes` is the encoded image data (e.g. PNG); an empty array clears the
+ * image. The original bytes are kept so `nImageViewGetImage` echoes them back. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewSetImage(JNIEnv *env, jobject thiz,
+    jlong handle, jbyteArray bytes);
+/* Returns the image's current bytes (an empty array when no image is set). */
+JNIEXPORT jbyteArray JNICALL Java_osui_macos_JniBridge_nImageViewGetImage(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nImageViewIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nImageViewIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nImageViewGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 /* ---- slider (NSSlider) ---- */
 /* The range, value, orientation and tick marks all round-trip on the control
  * itself; `value` clamps an out-of-range write to the range. */
