@@ -151,6 +151,12 @@ extern NSMutableDictionary *g_boxTargets;
 // it has no native disabled state, and AppKit exposes no selection accessor).
 extern NSMutableDictionary *g_stackTargets;
 
+// Tab strip handle -> its delegate target (which remembers the user's enabled
+// intent — the NSTabView is an NSView, not an NSControl, so it has no native
+// disabled state — and suppresses events while the bridge makes a programmatic
+// selection, so only a user-driven tab pick is reported).
+extern NSMutableDictionary *g_tabTargets;
+
 extern OsuiCloseReg *g_closes;   // close callbacks, per window
 extern int g_closeCount;
 extern int g_closeCap;

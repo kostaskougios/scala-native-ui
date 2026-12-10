@@ -199,6 +199,22 @@ behaviour change, all 391 tests pass.
   synchronous, run-loop-free test model deliberately leaves out — see the note
   below).
 
+- Next up: **Tab strip / tabbed document interface** (the first §1 item — the
+  user approved probing §1's split pane and tab strip next, and implementing
+  whichever verifies cleanly against the run-loop-free test model).
+- **Tab strip / tabbed document interface** — DONE (native `NSTabView` +
+  `UiTabStrip` trait + macOS impl + 17 tests + example; a tab strip shows exactly
+  one tab — [[tabs]] are the tab labels and the selected index is a direct
+  integer read straight off the tab view; the user's pick fires
+  `onSelectionChanged` through the tab view's real delegate, and a programmatic
+  write stays silent via the delegate's `suppressEvent` flag — the same contract
+  the list box follows; because a tab strip always shows one tab, replacing the
+  tab list selects the first tab and an empty list selects nothing; probe-verified
+  the class is registered, the delegate fires for a user pick AND a programmatic
+  selection alike, a re-pick of the already-selected tab does NOT re-fire, and an
+  out-of-range `selectTabViewItemAtIndex:` raises `NSRangeException` so every
+  entry point guards the index — see the note below).
+
 ## 0. Foundations (not UI elements, but required)
 
 - [x] JNI bridge scaffolding (library loading, symbol layout, build glue)
@@ -225,7 +241,7 @@ behaviour change, all 391 tests pass.
 - [ ] Pop-up / context menu on right-click
 - [ ] Toolbar
 - [ ] Status bar
-- [ ] Tab strip / tabbed document interface
+- [x] Tab strip / tabbed document interface
 - [ ] Split pane (horizontal / vertical)
 - [ ] Scrollable viewport / scroll view
 - [ ] Multiple monitor / DPI awareness
@@ -1172,3 +1188,35 @@ the module:
    to it itself. A probe confirmed the class is registered and the whole
    create/load/round-trip path works under the test JVM before any of this was
    committed.
+
+### Tab strip: a direct selection integer, and the delegate fires for programmatic picks too
+The tab strip is an `NSTabView` that shows exactly one tab at a time. Four
+things shape the module:
+
+1. **The selected index is a direct integer.** `NSTabView` exposes
+   `selectTabViewItemAtIndex:` / `selectedTabViewItem`, so the selected index is
+   read and written synchronously — the same clean shape as the combo box and
+   list box. Tabs are `NSTabViewItem`s carrying a label; `tabs` round-trips them.
+2. **The delegate fires for a user pick AND a programmatic selection alike.**
+   AppKit drives `tabView:didSelectTabViewItem:` for every selection, so the
+   delegate stays silent while the bridge makes a programmatic change (the
+   `suppressEvent` flag) — the same contract the list box follows. A re-pick of
+   the already-selected tab does NOT re-fire the delegate (probe-verified),
+   matching the list box's dedupe behaviour.
+3. **`selectTabViewItemAtIndex:` RAISES `NSRangeException` for an out-of-range
+   index** (probe-verified), so every entry point guards the index before calling
+   it, exactly as the list box does. A tab strip always shows one tab, so it
+   cannot be deselected, and replacing the tab list selects the first tab (an
+   empty list selects nothing).
+4. **`NSTabView` is an `NSView`, not an `NSControl`, so it has no native disabled
+   state of its own.** The enabled flag is therefore remembered on the target
+   (`OsuiTabStripTarget`) and round-tripped, the same trick the panel, stack and
+   web view use for their switches.
+
+Probes confirmed the class is registered, the delegate behaviour above, and the
+empty-tab-view case (`selectedTabViewItem` is nil) before any of this was
+committed. The split pane — §1's other probe candidate — was probed too:
+`NSSplitView` is registered and its divider position can be set, but it has no
+direct position getter (it must be derived from the first subview's frame) and it
+is a container of panes, a larger scope, so the tab strip was the cleaner
+candidate to implement first.

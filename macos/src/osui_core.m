@@ -44,6 +44,7 @@ NSMutableDictionary *g_fileTargets = NULL;
 NSMutableDictionary *g_ratingTargets = NULL;
 NSMutableDictionary *g_boxTargets = NULL;
 NSMutableDictionary *g_stackTargets = NULL;
+NSMutableDictionary *g_tabTargets = NULL;
 
 OsuiToggleReg *g_toggles = NULL;   // toggle callbacks, per check box
 int g_toggleCount = 0;

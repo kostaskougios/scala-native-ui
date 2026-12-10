@@ -405,6 +405,44 @@ class JniBridge:
    */
   @native def nSimulateListBoxSelect(handle: Long, index: Int): Unit
 
+  // ---- tab strip (NSTabView) ----
+  // A tab strip shows one tab at a time and reports the picked tab. The handle
+  // is the NSTabView; it is attached directly (it IS the strip), so
+  // geometry/visibility apply to it itself. An NSTabView is an NSView, not an
+  // NSControl, so it has no native disabled state — the enabled flag is
+  // remembered on the native target and round-tripped. `text` has no native
+  // counterpart: the Scala class derives it from the selection.
+  @native def nTabStripCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** Rebuilds the strip and selects the first tab (an empty list selects
+    * nothing — a tab strip always shows exactly one tab). */
+  @native def nTabStripSetTabs(handle: Long, tabs: Array[String]): Unit
+  @native def nTabStripGetTabs(handle: Long): Array[String]
+  /** An out-of-range index is ignored; a tab strip cannot be deselected. */
+  @native def nTabStripSetSelectedIndex(handle: Long, index: Int): Unit
+  /** Returns the selected tab's index, or -1 when there are no tabs. */
+  @native def nTabStripGetSelectedIndex(handle: Long): Int
+  @native def nTabStripSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nTabStripIsEnabled(handle: Long): Boolean
+  @native def nTabStripSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nTabStripIsVisible(handle: Long): Boolean
+  @native def nTabStripSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nTabStripGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a selection-change callback with a tab strip's native handle.
+   * Shares the combo box / list box SelectionCallback contract. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nTabStripSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
+
+  /**
+   * Select a tab in a tab strip as if the user picked it from the strip,
+   * routing the change through the same callback the real selection reaches.
+   * For tests.
+   */
+  @native def nSimulateTabStripSelect(handle: Long, index: Int): Unit
+
   // ---- table / grid (multi-column NSTableView) ----
   // The table is the list box's foundation generalized to several columns:
   // the handle is the NSTableView; geometry/visibility live on the enclosing

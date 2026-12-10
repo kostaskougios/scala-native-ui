@@ -116,6 +116,14 @@ object Ui:
     nativeBridge.nSimulateListBoxSelect(list.nativeHandle, index)
 
   /**
+   * Select a tab in a tab strip as if the user picked it from the strip, so
+   * the selection-change path can be exercised without a mouse and a live
+   * event loop. Intended for tests and examples.
+   */
+  def simulateTabStripSelect(strip: TabStrip, index: Int): Unit =
+    nativeBridge.nSimulateTabStripSelect(strip.nativeHandle, index)
+
+  /**
     * Select a row in a table as if the user picked it from the grid, so the
     * selection-change path can be exercised without a mouse and a live event
     * loop. Intended for tests and examples.

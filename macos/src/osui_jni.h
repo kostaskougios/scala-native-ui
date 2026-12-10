@@ -433,6 +433,52 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nListBoxSetSelectionChangedCall
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateListBoxSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* ---- tab strip (NSTabView) ---- */
+/* The handle is the NSTabView; it is attached directly (it IS the strip), so
+ * geometry and visibility apply to it itself. An NSTabView is an NSView, not an
+ * NSControl, so it has no native disabled state of its own — the enabled flag is
+ * remembered on the native target and round-tripped. `tabs` is a
+ * java.lang.String[]; replacing it rebuilds the strip and selects the first tab
+ * (a tab strip always shows exactly one tab; an empty list selects nothing). */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray tabs);
+/* Returns the current tab list as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTabStripGetTabs(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An out-of-range index is ignored; a tab strip always shows one tab, so it
+ * cannot be deselected either. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+/* Returns the selected tab's index, or -1 when there are no tabs. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTabStripGetSelectedIndex(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTabStripIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTabStripIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/SelectionCallback) with a tab strip's
+ * native handle. Shares the combo box / list box selection-dispatch contract:
+ * the tab strip reports the newly selected tab. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetSelectionChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Select a tab as if the user picked it from the strip, routing the change
+ * through the real delegate/callback path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripSelect(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 /* ---- table / grid (multi-column NSTableView) ---- */
 /* The handle is the NSTableView; geometry and visibility live on the
  * enclosing NSScrollView, which the native layer owns. The table starts
