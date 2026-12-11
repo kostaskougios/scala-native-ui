@@ -1,6 +1,7 @@
 package osui.examples
 
 import osui.common.Rectangle
+import osui.ui.Alert
 import osui.ui.Label
 import osui.ui.MenuBar
 import osui.ui.Ui
@@ -21,7 +22,8 @@ import osui.ui.Window
  * names it in the bar, and writing a title renames it. Each menu's dropdown is
  * then filled with plain items, separator lines and a tickable check item, and
  * a few of the lines are wired to listeners so their activation (and the check
- * item's toggle) is printed here as it fires.
+ * item's toggle) is printed here as it fires. The Help menu's About line opens
+ * a message box crediting the example's author.
  *
  * What it demonstrates
  * --------------------
@@ -30,6 +32,7 @@ import osui.ui.Window
  * 3. Renaming a menu by writing its title.
  * 4. Filling each menu's dropdown with items, separators and a check item.
  * 5. Listening for a menu item's activation and a check item's toggle.
+ * 6. Opening a message box (alert) from a menu item's action.
  *
  * AppKit's origin is the **bottom-left** corner, so `y` grows upwards.
  */
@@ -86,8 +89,21 @@ object MenuBarExample:
       val help = bar.addMenu("Help")
       // Writing a menu's title renames it; the bar shows the new name.
       help.title = "Help & About"
+
+      // The About box: a message box crediting the example's author. Its single
+      // OK button dismisses it.
+      val about = Alert.create(
+        "MenuBarExample",
+        Seq("OK"),
+        informativeText = "Created by Qwen (qwen4:35b-a3b-nvfp4)."
+      )
+
+      // Activating the About line runs the message box modally: exec blocks
+      // until the user clicks OK, then returns that button's index.
       help.addItem("About MenuBarExample").onAction: e =>
         println(s"[MenuBarExample] About activated (id ${e.componentId})")
+        val index = about.exec()
+        println(s"[MenuBarExample] About dismissed (button index $index)")
 
       println(
         s"[MenuBarExample] menu bar installed: " +
