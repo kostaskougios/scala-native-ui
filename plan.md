@@ -27,7 +27,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Window — activation, focus, z-order
 - [x] Window — close/termination notification to Scala
 - [x] Dialog windows (modal / modeless), alert + message boxes
-- [ ] Menu bar (application menu, per-window menu)
+- [x] Menu bar (application menu, per-window menu)
 - [ ] Menu items / separators / checkboxes / radio groups
 - [ ] Pop-up / context menu on right-click
 - [ ] Toolbar

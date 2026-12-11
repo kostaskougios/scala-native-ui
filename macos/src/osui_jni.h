@@ -1108,6 +1108,29 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAlertSetButtonCallback(JNIEnv 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateAlertButton(JNIEnv *env,
     jobject thiz, jlong handle, jint index);
 
+/* ---- menu bar (application menu) ---- */
+/* On macOS the menu bar is application-global: nMenuBarCreate builds an NSMenu
+ * and installs it as NSApp.mainMenu, the one bar every window shares. The
+ * handle is the bar's NSMenu. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuBarCreate(JNIEnv *env, jobject thiz);
+/* Appends a top-level menu named `title` to the bar and returns its handle:
+ * the new NSMenuItem, which carries an initially empty submenu for the menu
+ * items a later step will add. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuBarAddMenu(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+/* Removes a top-level menu from the bar; a menu the bar does not hold is
+ * left alone. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuBarRemoveMenu(JNIEnv *env, jobject thiz,
+    jlong handle, jlong menu);
+/* The number of top-level menus the bar currently holds. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nMenuBarGetMenuCount(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* A top-level menu's title. */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+
 /* ---- toggle / switch button (NSSwitch) ---- */
 /* A switch button is a check box in all but appearance: the same on/off state
  * and the same toggle event, rendered as a sliding switch. It carries no title

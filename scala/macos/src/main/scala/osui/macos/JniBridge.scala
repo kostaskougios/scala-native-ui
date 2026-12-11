@@ -923,6 +923,22 @@ class JniBridge:
    */
   @native def nSimulateAlertButton(handle: Long, index: Int): Unit
 
+  // ---- menu bar (application menu) ----
+  // On macOS the menu bar is application-global: nMenuBarCreate builds an
+  // NSMenu and installs it as NSApp.mainMenu, the one bar every window shares.
+  // The bar's handle is its NSMenu; a top-level menu's handle is its
+  // NSMenuItem, which carries an initially empty submenu.
+  @native def nMenuBarCreate(): Long
+  /** Appends a top-level menu named `title` to the bar and returns its handle. */
+  @native def nMenuBarAddMenu(handle: Long, title: String): Long
+  /** Removes a top-level menu from the bar; a menu the bar does not hold is left alone. */
+  @native def nMenuBarRemoveMenu(handle: Long, menu: Long): Unit
+  /** The number of top-level menus the bar currently holds. */
+  @native def nMenuBarGetMenuCount(handle: Long): Int
+  /** A top-level menu's title. */
+  @native def nMenuGetTitle(handle: Long): String
+  @native def nMenuSetTitle(handle: Long, title: String): Unit
+
   // ---- toggle / switch button (NSSwitch) ----
   // A switch button is a check box in all but appearance: the same on/off state
   // and the same toggle event, rendered as a sliding switch. It carries no title
