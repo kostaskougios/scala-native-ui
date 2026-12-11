@@ -37,7 +37,7 @@ with your name followed by ":" and then a very brief 1-2 lines describing the ch
 name and example class name. And then pick the next task.
 Don't ask which task and you don't have to pick them in order if it is better to pick something out of order.
 
-Prioritize 5. Interaction & events.
+Prioritize 1. Window / Top-level.
 
 Code standards, apply these and fix existing code if necessary:
 - Use identation based syntax. Fix any code that still uses brackets but only if you bump into it.
