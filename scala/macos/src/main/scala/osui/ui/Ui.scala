@@ -227,6 +227,22 @@ object Ui:
     nativeBridge.nSimulateFileChooserChange(chooser.nativeHandle, path)
 
   /**
+   * Dismiss a dialog with `code` as if it had been dismissed, so the dismiss
+   * path can be exercised without a modal session and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateDialogDismiss(dialog: Dialog, code: Int): Unit =
+    nativeBridge.nSimulateDialogDismiss(dialog.nativeHandle, code)
+
+  /**
+   * Click a button in an alert as if the user clicked it, so the button-click
+   * path can be exercised without a modal session and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateAlertButton(alert: Alert, index: Int): Unit =
+    nativeBridge.nSimulateAlertButton(alert.nativeHandle, index)
+
+  /**
    * Toggle a switch button as if the user clicked it, so the toggle path can be
    * exercised without a mouse and a live event loop. Intended for tests and
    * examples.

@@ -157,6 +157,15 @@ extern NSMutableDictionary *g_stackTargets;
 // selection, so only a user-driven tab pick is reported).
 extern NSMutableDictionary *g_tabTargets;
 
+// Dialog handle -> its target (which owns the dialog's window and remembers
+// whether a modal session is live), so a dismissal can be reported and the
+// window shown / hidden.
+extern NSMutableDictionary *g_dialogTargets;
+
+// Alert handle -> its target (which owns the NSAlert and its buttons), so a
+// button click can be reported and the alert run modally.
+extern NSMutableDictionary *g_alertTargets;
+
 extern OsuiCloseReg *g_closes;   // close callbacks, per window
 extern int g_closeCount;
 extern int g_closeCap;
@@ -230,6 +239,26 @@ typedef struct {
 extern OsuiFileReg *g_files;   // file-chosen callbacks, per file chooser
 extern int g_fileCount;
 extern int g_fileCap;
+
+typedef struct {
+  jlong   handle;     // native dialog handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiDialogReg;
+
+extern OsuiDialogReg *g_dialogs;   // dismiss callbacks, per dialog
+extern int g_dialogCount;
+extern int g_dialogCap;
+
+typedef struct {
+  jlong   handle;     // native alert handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiAlertReg;
+
+extern OsuiAlertReg *g_alerts;   // button callbacks, per alert
+extern int g_alertCount;
+extern int g_alertCap;
 
 typedef struct {
   jlong   handle;     // native widget handle
@@ -373,6 +402,8 @@ void osui_fire_color_change(jlong handle,
 void osui_fire_font_change(jlong handle, NSString *oldFamily, double oldSize,
     NSString *newFamily, double newSize);
 void osui_fire_file_chosen(jlong handle, NSString *path);
+void osui_fire_dialog_dismiss(jlong handle, jint code);
+void osui_fire_alert_button(jlong handle, jint buttonIndex);
 void osui_fire_rating(jlong handle, jint rating);
 void osui_fire_tick(jlong handle);
 void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,

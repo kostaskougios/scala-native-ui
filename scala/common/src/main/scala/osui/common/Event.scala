@@ -183,3 +183,18 @@ final case class MouseEvent(
  * does not accept never reaches this listener.
  */
 final case class DropEvent(componentId: Long, data: String) extends Event
+
+/**
+ * Fired when a dialog window is dismissed — closed, cancelled or otherwise
+ * ended — carrying the result code the dismissal reported. A modal dialog's
+ * [[osui.common.UiDialog.exec]] returns this same code, so a listener that
+ * also drives the dialog can reconcile the two.
+ */
+final case class DialogEvent(componentId: Long, code: Int) extends Event
+
+/**
+ * Fired when a button in an alert / message box is clicked, carrying the
+ * clicked button's index (0-based, in the order the buttons were added). The
+ * alert's [[osui.common.UiAlert.exec]] returns this same index.
+ */
+final case class AlertEvent(componentId: Long, buttonIndex: Int) extends Event

@@ -857,6 +857,72 @@ class JniBridge:
    */
   @native def nSimulateFileChooserChange(handle: Long, path: String): Unit
 
+  // ---- dialog windows (modal / modeless) ----
+  // A dialog is a top-level window shown modelessly (nDialogOpen) or modally
+  // (nDialogExec), and dismissed with a result code (nDialogDismiss). The
+  // handle is the dialog's window; the dismissal arrives through the same
+  // target/action path as the other controls.
+  @native def nDialogCreate(title: String, x: Int, y: Int, w: Int, h: Int): Long
+  /** Show the dialog modelessly and return (orderFront, made key). */
+  @native def nDialogOpen(handle: Long): Unit
+  /**
+   * Run the dialog modally; blocks until the dialog is dismissed and returns
+   * the code the dismissal reported.
+   */
+  @native def nDialogExec(handle: Long): Int
+  /** Dismiss the dialog with `code`, hiding it and firing the dismiss callback. */
+  @native def nDialogDismiss(handle: Long, code: Int): Unit
+  @native def nDialogSetTitle(handle: Long, title: String): Unit
+  @native def nDialogTitle(handle: Long): String
+  @native def nDialogIsVisible(handle: Long): Boolean
+  /** Show / hide the dialog without dismissing it (orderFront / orderOut). */
+  @native def nDialogSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nDialogSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nDialogGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a dismiss callback with a dialog's native handle. The callback
+   * reports the dismissal code. Passing `null` removes a previous registration.
+   */
+  @native def nDialogSetDismissCallback(handle: Long, callback: DialogCallback): Unit
+
+  /**
+   * Dismiss `code` as if the dialog had been dismissed, routing the dismissal
+   * through the same callback the real dismissal reaches. For tests.
+   */
+  @native def nSimulateDialogDismiss(handle: Long, code: Int): Unit
+
+  // ---- alert / message box (NSAlert) ----
+  // An alert is a message box: a message, an optional informative sub-line and
+  // a row of buttons, shown modally. The handle is the NSAlert; exec returns
+  // the clicked button's index (0-based, in the order the buttons were added).
+  @native def nAlertCreate(message: String, informativeText: String, buttons: Array[String]): Long
+  @native def nAlertGetMessage(handle: Long): String
+  @native def nAlertSetMessage(handle: Long, message: String): Unit
+  @native def nAlertGetInformativeText(handle: Long): String
+  @native def nAlertSetInformativeText(handle: Long, text: String): Unit
+  /** The button titles, in the order they were added. */
+  @native def nAlertGetButtons(handle: Long): Array[String]
+  /**
+   * Run the alert modally; blocks until a button is clicked and returns that
+   * button's index (0-based).
+   */
+  @native def nAlertExec(handle: Long): Int
+
+  /**
+   * Associate a button callback with an alert's native handle. The callback
+   * reports the clicked button's index. Passing `null` removes a previous
+   * registration.
+   */
+  @native def nAlertSetButtonCallback(handle: Long, callback: AlertCallback): Unit
+
+  /**
+   * Click `index` as if the user had clicked it, routing the click through the
+   * same callback the real click reaches. For tests.
+   */
+  @native def nSimulateAlertButton(handle: Long, index: Int): Unit
+
   // ---- toggle / switch button (NSSwitch) ----
   // A switch button is a check box in all but appearance: the same on/off state
   // and the same toggle event, rendered as a sliding switch. It carries no title
@@ -1460,6 +1526,23 @@ trait FontCallback:
  */
 trait FileCallback:
   def onFileChosen(path: String): Unit
+
+/**
+ * Scala-side contract invoked when a dialog window is dismissed. The
+ * dismissal code is passed, because a listener needs to know what result the
+ * dismissal reported in order to decide what else to do.
+ */
+trait DialogCallback:
+  def onDialogDismissed(code: Int): Unit
+
+/**
+ * Scala-side contract invoked when a button in an alert / message box is
+ * clicked. The clicked button's index (0-based, in the order the buttons were
+ * added) is passed, because a listener needs to know which button was clicked
+ * in order to decide what else to do.
+ */
+trait AlertCallback:
+  def onAlertButton(index: Int): Unit
 
 /**
  * Scala-side contract invoked when the user changes a rating control's rating.

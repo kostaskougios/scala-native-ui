@@ -45,6 +45,8 @@ NSMutableDictionary *g_ratingTargets = NULL;
 NSMutableDictionary *g_boxTargets = NULL;
 NSMutableDictionary *g_stackTargets = NULL;
 NSMutableDictionary *g_tabTargets = NULL;
+NSMutableDictionary *g_dialogTargets = NULL;
+NSMutableDictionary *g_alertTargets = NULL;
 
 OsuiToggleReg *g_toggles = NULL;   // toggle callbacks, per check box
 int g_toggleCount = 0;
@@ -73,6 +75,14 @@ int g_fontCap   = 0;
 OsuiFileReg *g_files = NULL;   // file-chosen callbacks, per file chooser
 int g_fileCount = 0;
 int g_fileCap   = 0;
+
+OsuiDialogReg *g_dialogs = NULL;   // dismiss callbacks, per dialog
+int g_dialogCount = 0;
+int g_dialogCap   = 0;
+
+OsuiAlertReg *g_alerts = NULL;   // button callbacks, per alert
+int g_alertCount = 0;
+int g_alertCap   = 0;
 
 OsuiRatingReg *g_ratings = NULL;   // rating-change callbacks, per rating control
 int g_ratingCount = 0;
@@ -701,6 +711,98 @@ void osui_fire_file_chosen(jlong handle, NSString *path) {
     jstring pathStr = (*je)->NewStringUTF(je, utf);
     (*je)->CallVoidMethod(je, cb, fileMethod, pathStr);
     if (pathStr) (*je)->DeleteLocalRef(je, pathStr);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Dialog-dismiss dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a dismissal code to the Scala callback registered for `handle`. The
+// code rides as the payload: the registration is keyed by handle, so the
+// callback only needs the code itself.
+void osui_fire_dialog_dismiss(jlong handle, jint code) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_dialogCount; i++) {
+    if (g_dialogs[i].handle == handle) { cb = g_dialogs[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodID is taken from the callback's INTERFACE, not its runtime
+  // class, so one cached method serves every dialog. The signature is (I)V —
+  // just the dismissal code.
+  static jmethodID dismissMethod = NULL;   // DialogCallback.onDialogDismissed(I)V
+  if (dismissMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/DialogCallback");
+    if (decl) dismissMethod = (*je)->GetMethodID(je, decl, "onDialogDismissed", "(I)V");
+  }
+
+  if (dismissMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, dismissMethod, (jint)code);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Alert-button dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a clicked alert button's index to the Scala callback registered for
+// `handle`. The index rides as the payload: the registration is keyed by
+// handle, so the callback only needs the index itself.
+void osui_fire_alert_button(jlong handle, jint buttonIndex) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_alertCount; i++) {
+    if (g_alerts[i].handle == handle) { cb = g_alerts[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodID is taken from the callback's INTERFACE, not its runtime
+  // class, so one cached method serves every alert. The signature is (I)V —
+  // just the clicked button's index.
+  static jmethodID buttonMethod = NULL;   // AlertCallback.onAlertButton(I)V
+  if (buttonMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/AlertCallback");
+    if (decl) buttonMethod = (*je)->GetMethodID(je, decl, "onAlertButton", "(I)V");
+  }
+
+  if (buttonMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, buttonMethod, (jint)buttonIndex);
     if ((*je)->ExceptionCheck(je)) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);

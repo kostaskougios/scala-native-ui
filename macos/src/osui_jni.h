@@ -1034,6 +1034,80 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFileChooserShowChooser(JNIEnv 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFileChooserChange(JNIEnv *env,
     jobject thiz, jlong handle, jstring path);
 
+/* ---- dialog windows (modal / modeless) ---- */
+/* A dialog is a top-level window shown modelessly (nDialogOpen) or modally
+ * (nDialogExec), and dismissed with a result code (nDialogDismiss). The handle
+ * is the dialog's window; the dismissal arrives through the target/action path,
+ * like the other controls. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nDialogCreate(JNIEnv *env, jobject thiz,
+    jstring title, jint x, jint y, jint w, jint h);
+/* Show the dialog modelessly and return (orderFront, made key). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogOpen(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Run the dialog modally; blocks until dismissed and returns the code the
+ * dismissal reported. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nDialogExec(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Dismiss the dialog with `code`, hiding it and firing the dismiss callback. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogDismiss(JNIEnv *env, jobject thiz,
+    jlong handle, jint code);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nDialogTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nDialogIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Show / hide the dialog without dismissing it (orderFront / orderOut). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
+/* Associate `callback` (an osui/macos/DialogCallback) with a dialog's native
+ * handle. The callback reports the dismissal code. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDialogSetDismissCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Dismiss `code` as if the dialog had been dismissed, routing the dismissal
+ * through the same callback the real dismissal reaches (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDialogDismiss(JNIEnv *env,
+    jobject thiz, jlong handle, jint code);
+
+/* ---- alert / message box (NSAlert) ---- */
+/* An alert is a message box: a message, an optional informative sub-line and a
+ * row of buttons, shown modally. The handle is the NSAlert; exec returns the
+ * clicked button's index (0-based, in the order the buttons were added). */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAlertCreate(JNIEnv *env, jobject thiz,
+    jstring message, jstring informativeText, jobjectArray buttons);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nAlertGetMessage(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAlertSetMessage(JNIEnv *env, jobject thiz,
+    jlong handle, jstring message);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nAlertGetInformativeText(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAlertSetInformativeText(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text);
+/* The button titles, in the order they were added. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nAlertGetButtons(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Run the alert modally; blocks until a button is clicked and returns that
+ * button's index (0-based). */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nAlertExec(JNIEnv *env, jobject thiz,
+    jlong handle);
+
+/* Associate `callback` (an osui/macos/AlertCallback) with an alert's native
+ * handle. The callback reports the clicked button's index. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAlertSetButtonCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Click `index` as if the user had clicked it, routing the click through the
+ * same callback the real click reaches (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateAlertButton(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
+
 /* ---- toggle / switch button (NSSwitch) ---- */
 /* A switch button is a check box in all but appearance: the same on/off state
  * and the same toggle event, rendered as a sliding switch. It carries no title
