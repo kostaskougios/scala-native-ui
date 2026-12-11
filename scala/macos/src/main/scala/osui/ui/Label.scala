@@ -3,6 +3,7 @@ package osui.ui
 import osui.common.Alignment
 import osui.common.Rectangle
 import osui.common.UiContainer
+import osui.common.UiContextMenu
 import osui.common.UiLabel
 import osui.common.WidgetIds
 import osui.macos.JniBridge
@@ -25,6 +26,15 @@ final class Label private (
   override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
   override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
   override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
+
+  // --- context menu ---------------------------------------------------------
+  // The right-click hook: the attached menu's stored reference plus the one JNI
+  // call that installs it on the widget's view. Writing None detaches it.
+  @volatile private var contextMenuRef: Option[UiContextMenu] = None
+  override def contextMenu: Option[UiContextMenu] = contextMenuRef
+  override def contextMenu_=(menu: Option[UiContextMenu]): Unit =
+    contextMenuRef = menu
+    bridge.nContextMenuAttach(nativeHandle, menu.map(_.nativeHandle).getOrElse(0L))
 
   override def text: String = bridge.nLabelGetText(nativeHandle)
   override def text_=(s: String): Unit = bridge.nLabelSetText(nativeHandle, s)

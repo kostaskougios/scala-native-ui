@@ -47,6 +47,7 @@ NSMutableDictionary *g_stackTargets = NULL;
 NSMutableDictionary *g_tabTargets = NULL;
 NSMutableDictionary *g_dialogTargets = NULL;
 NSMutableDictionary *g_alertTargets = NULL;
+NSMutableDictionary *g_contextMenuViews = NULL;
 
 OsuiToggleReg *g_toggles = NULL;   // toggle callbacks, per check box
 int g_toggleCount = 0;

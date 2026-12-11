@@ -166,6 +166,11 @@ extern NSMutableDictionary *g_dialogTargets;
 // button click can be reported and the alert run modally.
 extern NSMutableDictionary *g_alertTargets;
 
+// Context menu handle -> the view it is attached to, so popUp can position the
+// menu relative to the widget it belongs to (a menu that is not attached pops
+// up in screen coordinates instead). Only touched on the main queue.
+extern NSMutableDictionary *g_contextMenuViews;
+
 extern OsuiCloseReg *g_closes;   // close callbacks, per window
 extern int g_closeCount;
 extern int g_closeCap;

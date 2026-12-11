@@ -29,7 +29,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Dialog windows (modal / modeless), alert + message boxes
 - [x] Menu bar (application menu, per-window menu)
 - [x] Menu items / separators / checkboxes / radio groups
-- [ ] Pop-up / context menu on right-click
+- [x] Pop-up / context menu on right-click
 - [ ] Toolbar
 - [ ] Status bar
 - [x] Tab strip / tabbed document interface

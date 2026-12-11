@@ -4,6 +4,7 @@ import osui.common.Point
 import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.UiComponent
+import osui.common.UiContextMenu
 import osui.common.UiWindow
 import osui.macos.JniBridge
 import osui.macos.WindowCloseCallback
@@ -39,6 +40,15 @@ final class Window private (
   override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
   override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
   override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
+
+  // --- context menu ---------------------------------------------------------
+  // The right-click hook: the attached menu's stored reference plus the one JNI
+  // call that installs it on the widget's view. Writing None detaches it.
+  @volatile private var contextMenuRef: Option[UiContextMenu] = None
+  override def contextMenu: Option[UiContextMenu] = contextMenuRef
+  override def contextMenu_=(menu: Option[UiContextMenu]): Unit =
+    contextMenuRef = menu
+    bridge.nContextMenuAttach(nativeHandle, menu.map(_.nativeHandle).getOrElse(0L))
   override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
 
   override def title: String = bridge.nWindowTitle(nativeHandle)

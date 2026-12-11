@@ -1176,6 +1176,30 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuToggle(JNIEnv *env
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuSelect(JNIEnv *env, jobject thiz,
     jlong handle);
 
+/* ---- context menu (pop-up menu) ---- */
+/* A context menu is the same shape as a menu-bar menu — an NSMenuItem carrying
+ * a submenu — but it is installed in no bar: it pops up where the user asks for
+ * it. The menu item functions above serve it unchanged (they operate on the
+ * carrier's submenu); the functions here are the only context-menu-specific
+ * surface. */
+/* Create a context menu — an NSMenuItem carrying an empty submenu, installed
+ * in no bar — and return its handle. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nContextMenuCreate(JNIEnv *env, jobject thiz);
+/* Attach the menu to the widget's view — the right-click hook: a right-click
+ * (control-click) on the view pops the menu up. A `menu` of 0 detaches. A
+ * widget whose handle is not a view (an alert) has no view to carry a menu, so
+ * attaching to it is a no-op. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nContextMenuAttach(JNIEnv *env, jobject thiz,
+    jlong handle, jlong menu);
+/* Whether a context menu is currently attached to the widget's view. */
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nContextMenuIsAttached(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Pop the menu up at the point (`x`, `y`) — relative to the view the menu is
+ * attached to when it is attached, in screen coordinates when it is not — and
+ * block until it is dismissed. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nContextMenuPopUp(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y);
+
 /* ---- toggle / switch button (NSSwitch) ---- */
 /* A switch button is a check box in all but appearance: the same on/off state
  * and the same toggle event, rendered as a sliding switch. It carries no title

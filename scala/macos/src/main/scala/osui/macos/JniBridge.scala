@@ -966,6 +966,23 @@ class JniBridge:
   /** Select a radio menu item as if the user clicked it. For tests. */
   @native def nSimulateMenuSelect(handle: Long): Unit
 
+  // ---- context menu (pop-up menu) ----
+  // A context menu is the same shape as a menu-bar menu — an NSMenuItem
+  // carrying a submenu — but it is installed in no bar: it pops up where the
+  // user asks for it. The menu item functions above serve it unchanged (they
+  // operate on the carrier's submenu); the functions here are the only
+  // context-menu-specific surface. nContextMenuAttach is the right-click hook:
+  // it installs the menu on the widget's view, and a right-click (control-
+  // click) on that view pops it up. A widget whose handle is not a view (an
+  // alert) has no view to carry a menu, so attaching to it is a no-op.
+  @native def nContextMenuCreate(): Long
+  /** Attach the menu to the widget's view; a `menu` of 0 detaches it. */
+  @native def nContextMenuAttach(handle: Long, menu: Long): Unit
+  /** Whether a context menu is currently attached to the widget's view. */
+  @native def nContextMenuIsAttached(handle: Long): Boolean
+  /** Pop the menu up at (`x`, `y`), blocking until it is dismissed. */
+  @native def nContextMenuPopUp(handle: Long, x: Int, y: Int): Unit
+
   // ---- toggle / switch button (NSSwitch) ----
   // A switch button is a check box in all but appearance: the same on/off state
   // and the same toggle event, rendered as a sliding switch. It carries no title

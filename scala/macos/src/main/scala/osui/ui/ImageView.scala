@@ -4,6 +4,7 @@ import osui.common.ActionEvent
 import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.UiContainer
+import osui.common.UiContextMenu
 import osui.common.UiImageView
 import osui.common.WidgetIds
 import osui.macos.ActionCallback
@@ -45,6 +46,15 @@ final class ImageView private (
   override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
   override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)
   override def accessibilityRole_=(s: String): Unit = bridge.nAccessibilitySetRole(nativeHandle, s)
+
+  // --- context menu ---------------------------------------------------------
+  // The right-click hook: the attached menu's stored reference plus the one JNI
+  // call that installs it on the widget's view. Writing None detaches it.
+  @volatile private var contextMenuRef: Option[UiContextMenu] = None
+  override def contextMenu: Option[UiContextMenu] = contextMenuRef
+  override def contextMenu_=(menu: Option[UiContextMenu]): Unit =
+    contextMenuRef = menu
+    bridge.nContextMenuAttach(nativeHandle, menu.map(_.nativeHandle).getOrElse(0L))
 
   // An image view shows an image, not text: `text` is always empty, and writing
   // it is ignored (there is no title to set).
