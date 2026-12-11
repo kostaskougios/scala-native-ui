@@ -1131,6 +1131,51 @@ JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuGetTitle(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetTitle(JNIEnv *env, jobject thiz,
     jlong handle, jstring title);
 
+/* ---- menu items ---- */
+/* The dropdown of a top-level menu is the submenu of its NSMenuItem: each add
+ * function appends a new NSMenuItem to that submenu and returns the item's
+ * handle. */
+/* Appends a plain menu item named `title`. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddItem(JNIEnv *env, jobject thiz,
+    jlong menu, jstring title);
+/* Appends a separator line. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddSeparator(JNIEnv *env, jobject thiz,
+    jlong menu);
+/* Appends a tickable check item named `title` with the given initial state. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddCheckItem(JNIEnv *env, jobject thiz,
+    jlong menu, jstring title, jboolean checked);
+/* Appends a radio item named `title` with the given initial selection; the
+ * group's exclusivity is enforced on the Scala side. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddRadioItem(JNIEnv *env, jobject thiz,
+    jlong menu, jstring title, jboolean selected);
+/* Removes an item from the menu's submenu; an item the menu does not hold is
+ * left alone. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuRemoveItem(JNIEnv *env, jobject thiz,
+    jlong menu, jlong item);
+/* The number of items the menu's submenu currently holds. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nMenuGetItemCount(JNIEnv *env, jobject thiz,
+    jlong menu);
+/* A menu item's title. */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuItemGetTitle(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+/* A check / radio item's tick state. */
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nMenuItemGetChecked(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetChecked(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean checked);
+/* Associate `callback` (an osui/macos/ToggleCallback) with a check / radio menu
+ * item. NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetStateChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Toggle a check menu item as if the user clicked it (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuToggle(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* Select a radio menu item as if the user clicked it (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuSelect(JNIEnv *env, jobject thiz,
+    jlong handle);
+
 /* ---- toggle / switch button (NSSwitch) ---- */
 /* A switch button is a check box in all but appearance: the same on/off state
  * and the same toggle event, rendered as a sliding switch. It carries no title

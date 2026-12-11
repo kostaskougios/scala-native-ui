@@ -101,6 +101,30 @@ object Ui:
     nativeBridge.nSimulateRadioClick(radio.nativeHandle)
 
   /**
+   * Fire a plain menu item's activation as if the user clicked it, routing the
+   * click through the same callback the real click reaches. Intended for tests
+   * and examples.
+   */
+  def simulateMenuItemClick(item: MenuItem): Unit =
+    nativeBridge.nSimulateClick(item.nativeHandle)
+
+  /**
+   * Toggle a check menu item as if the user clicked it, so the toggle path can
+   * be exercised without a mouse and a live event loop. Intended for tests and
+   * examples.
+   */
+  def simulateMenuToggle(item: CheckMenuItem): Unit =
+    nativeBridge.nSimulateMenuToggle(item.nativeHandle)
+
+  /**
+   * Select a radio menu item through the same dispatch the real click reaches,
+   * so the group's exclusivity and the callback dispatch are exercised without
+   * a mouse and a live event loop. Intended for tests and examples.
+   */
+  def simulateMenuSelect(item: RadioMenuItem): Unit =
+    nativeBridge.nSimulateMenuSelect(item.nativeHandle)
+
+  /**
    * Select an item in a combo box as if the user picked it from the drop-down,
    * so the selection-change path can be exercised without a mouse and a live
    * event loop. Intended for tests and examples.

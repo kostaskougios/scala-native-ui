@@ -1587,9 +1587,12 @@ trait UiTimer:
  * A menu is created by [[UiMenuBar.addMenu]] and taken back out by
  * [[UiMenuBar.removeMenu]]; it exists as part of the bar it was added to. Its
  * title is the label the bar shows for it, and writing the title renames it.
- * What the menu drops down — its items, separators, check items and radio
- * groups — is layered on in a later step, so a freshly created menu drops down
- * an empty list for now.
+ *
+ * What the menu drops down is its [[items]]: plain [[UiMenuItem]] lines,
+ * [[UiMenu.addSeparator separator]] lines, tickable [[UiCheckMenuItem check
+ * items]] and the mutually exclusive [[UiRadioMenuItem radio items]] of a
+ * [[UiMenuRadioGroup]]. They are added in order and reported back in that
+ * order, so the dropdown mirrors the order they were added.
  */
 trait UiMenu:
   /** Stable identifier for this menu. */
@@ -1598,6 +1601,41 @@ trait UiMenu:
   /** The menu's title — the label the menu bar shows for it. */
   def title: String
   def title_=(s: String): Unit
+
+  /** The menu's items, in the order they were added. */
+  def items: Seq[UiMenuItem]
+
+  /** Append a plain menu item named `title` and return it. */
+  def addItem(title: String): UiMenuItem
+
+  /** Append a separator line to the menu and return it. */
+  def addSeparator(): UiMenuItem
+
+  /**
+   * Append a tickable check item named `title` and return it. `checked` is its
+   * initial state.
+   */
+  def addCheckItem(title: String, checked: Boolean): UiCheckMenuItem
+
+  /**
+   * Create an empty radio group whose members this menu will host. The group
+   * owns the exclusivity: selecting one of its [[UiRadioMenuItem radio items]]
+   * clears the others.
+   */
+  def addRadioGroup(): UiMenuRadioGroup
+
+  /**
+   * Append a radio item named `title` to the menu and make it a member of
+   * `group`. `selected` is its initial selection; the group keeps at most one
+   * member selected.
+   */
+  def addRadioItem(title: String, group: UiMenuRadioGroup, selected: Boolean): UiRadioMenuItem
+
+  /**
+   * Remove an item from the menu. An item the menu does not hold — one that was
+   * already removed, or that belongs to another menu — is left alone.
+   */
+  def removeItem(item: UiMenuItem): Unit
 
 /**
  * The application menu bar — the bar of named menus across the top of the
@@ -1629,3 +1667,113 @@ trait UiMenuBar:
    * that was already removed, or that belongs to another bar — is left alone.
    */
   def removeMenu(menu: UiMenu): Unit
+
+/**
+ * A single item in a menu's dropdown — a plain line of text that, when the user
+ * activates it, fires an [[ActionEvent]].
+ *
+ * Like the menu and menu bar it belongs to, a menu item is headless: it has no
+ * geometry and no parent of its own — it is a line in a dropdown, not a widget
+ * in a window. Its title is the label the dropdown shows for it, and writing the
+ * title renames it.
+ */
+trait UiMenuItem:
+  /** Stable identifier for this menu item. */
+  def id: Long
+
+  /** The item's title — the label the dropdown shows for it. */
+  def title: String
+  def title_=(s: String): Unit
+
+  /**
+   * Register a listener fired when the user activates the item. Returns a
+   * de-registration token.
+   */
+  def onAction(listener: ActionEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offAction(sub: Subscription): Unit
+
+/**
+ * A menu item that can be ticked — a check item.
+ *
+ * Unlike a plain [[UiMenuItem]], whose event is a one-off activation, a check
+ * item reports the state it moved to, together with the state it moved from. As
+ * with every stateful control, a programmatic write ([[checked_=`]]) is silent:
+ * only a user-driven toggle reports an event.
+ */
+trait UiCheckMenuItem extends UiMenuItem:
+  /** Whether the item is currently ticked. */
+  def checked: Boolean
+  def checked_=(checked: Boolean): Unit
+
+  /** Convenience for the common "is it ticked?" question. */
+  def isChecked: Boolean = checked
+
+  /**
+   * Register a listener fired whenever the item is toggled, carrying both the
+   * state that preceded the change and the new one. Returns a de-registration
+   * token.
+   */
+  def onStateChanged(listener: ToggleEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offStateChanged(sub: Subscription): Unit
+
+/**
+ * A menu item that represents one member of a mutually exclusive selection — a
+ * radio item.
+ *
+ * A radio item is created inside a [[UiMenuRadioGroup]] and is always On or Off:
+ * selecting it clears the group's other members. A member cleared by the group's
+ * exclusivity fires nothing of its own: only the item the user acted on reports
+ * an event.
+ */
+trait UiRadioMenuItem extends UiMenuItem:
+  /** Whether this item currently holds the group's selection. */
+  def selected: Boolean
+  def setSelected(selected: Boolean): Unit
+
+  /**
+   * Register a listener fired when the user selects this item, carrying the
+   * state it moved from and to. Returns a de-registration token.
+   */
+  def onStateChanged(listener: ToggleEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offStateChanged(sub: Subscription): Unit
+
+/**
+ * A mutually exclusive selection of [[UiRadioMenuItem]]s.
+ *
+ * The group owns the exclusivity: selecting a member clears the others.
+ * Programmatic changes ([[selectIndex]]) are silent, matching the other stateful
+ * controls — only user-driven selection fires events.
+ */
+trait UiMenuRadioGroup:
+  /** Stable identifier for this group, used to route native events. */
+  def id: Long
+
+  /** The group's members, in creation order. */
+  def items: Seq[UiRadioMenuItem]
+
+  /** The index of the selected member, or -1 when nothing is selected. */
+  def selectedIndex: Int
+
+  /**
+   * Select the member at `index`, clearing the others. Silent: no events
+   * fire, so a listener cannot observe its own programmatic write.
+   */
+  def selectIndex(index: Int): Unit
+
+  /** The currently selected member, if any. */
+  def selected: Option[UiRadioMenuItem]
+
+  /**
+   * Register a listener fired when the user changes the selection, carrying
+   * the index of the newly selected member. Returns a de-registration token.
+   */
+  def onSelectionChanged(listener: SelectionChangeEvent => Unit): Subscription
+
+  /** Remove a previously registered listener. */
+  def offSelectionChanged(sub: Subscription): Unit

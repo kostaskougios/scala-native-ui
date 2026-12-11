@@ -939,6 +939,33 @@ class JniBridge:
   @native def nMenuGetTitle(handle: Long): String
   @native def nMenuSetTitle(handle: Long, title: String): Unit
 
+  // ---- menu items ----
+  // The dropdown of a top-level menu is the submenu of its NSMenuItem; each add
+  // function appends a new NSMenuItem to that submenu and returns its handle.
+  @native def nMenuAddItem(menu: Long, title: String): Long
+  /** Appends a separator line. */
+  @native def nMenuAddSeparator(menu: Long): Long
+  /** Appends a tickable check item with the given initial state. */
+  @native def nMenuAddCheckItem(menu: Long, title: String, checked: Boolean): Long
+  /** Appends a radio item; the group's exclusivity is enforced on the Scala side. */
+  @native def nMenuAddRadioItem(menu: Long, title: String, selected: Boolean): Long
+  /** Removes an item from the menu's submenu; an absent item is left alone. */
+  @native def nMenuRemoveItem(menu: Long, item: Long): Unit
+  /** The number of items the menu's submenu currently holds. */
+  @native def nMenuGetItemCount(menu: Long): Int
+  /** A menu item's title. */
+  @native def nMenuItemGetTitle(handle: Long): String
+  @native def nMenuItemSetTitle(handle: Long, title: String): Unit
+  /** A check / radio item's tick state. */
+  @native def nMenuItemGetChecked(handle: Long): Boolean
+  @native def nMenuItemSetChecked(handle: Long, checked: Boolean): Unit
+  /** Associate a ToggleCallback with a check / radio menu item; NULL removes it. */
+  @native def nMenuItemSetStateChangedCallback(handle: Long, callback: ToggleCallback): Unit
+  /** Toggle a check menu item as if the user clicked it. For tests. */
+  @native def nSimulateMenuToggle(handle: Long): Unit
+  /** Select a radio menu item as if the user clicked it. For tests. */
+  @native def nSimulateMenuSelect(handle: Long): Unit
+
   // ---- toggle / switch button (NSSwitch) ----
   // A switch button is a check box in all but appearance: the same on/off state
   // and the same toggle event, rendered as a sliding switch. It carries no title

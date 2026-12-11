@@ -35,7 +35,7 @@ final class MenuBar private (
   override def menus: Seq[UiMenu] = menusList.synchronized(menusList.toSeq)
 
   /** Append a top-level menu named `title` to the bar and return it. */
-  override def addMenu(title: String): UiMenu = menusList.synchronized:
+  override def addMenu(title: String): Menu = menusList.synchronized:
     val handle = bridge.nMenuBarAddMenu(nativeHandle, title)
     val menu = new Menu(handle, bridge, WidgetIds.next())
     menusList += menu
