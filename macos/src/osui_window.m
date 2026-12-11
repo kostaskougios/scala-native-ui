@@ -93,7 +93,23 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
 // A timed polling loop rather than `[NSApp run]`: it drains the event queue
 // while `g_loopRunning` is set, and it can be entered from whichever thread
 // the bootstrap decided is appropriate.
+//
+// It also honours the Cmd-Q convention: a manual pump has no `[NSApp run]`
+// to service the standard application-menu Quit item (which AppKit wires to
+// `terminate:`), so Cmd-Q is recognised here and unwinds the pump instead of
+// being dispatched — every example quits on Cmd-Q, with or without a menu
+// bar. `charactersIgnoringModifiers` strips the modifiers the same way a key
+// equivalent does, so the match is on the "q" key plus the Command flag.
 // ---------------------------------------------------------------------------
+
+// YES when `evt` is the Cmd-Q key-down that quits the application.
+static BOOL osui_is_quit_shortcut(NSEvent *evt) {
+  if ([evt type] != NSEventTypeKeyDown) return NO;
+  if (([evt modifierFlags] & NSEventModifierFlagCommand) == 0) return NO;
+  return [[evt charactersIgnoringModifiers].lowercaseString
+            isEqualToString:@"q"];
+}
+
 static void osui_event_pump(void *unused) {
   (void)unused;
   g_loopEntered = 1;
@@ -104,6 +120,10 @@ static void osui_event_pump(void *unused) {
                                            inMode:NSDefaultRunLoopMode
                                           dequeue:YES];
       if (evt != nil) {
+        if (osui_is_quit_shortcut(evt)) {
+          g_loopRunning = 0;   // Cmd-Q: unwind the pump, do not dispatch.
+          break;
+        }
         [NSApp sendEvent:evt];
       } else {
         usleep(2000);   // idle briefly so the pump keeps CPU flat
