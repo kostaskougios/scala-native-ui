@@ -1254,6 +1254,43 @@ class JniBridge:
       modifiers: Int
   ): Unit
 
+  // ---- focus events ----
+  // A focus component is a focusable view that reports keyboard focus gained
+  // and lost: its becomeFirstResponder / resignFirstResponder overrides — the
+  // real AppKit focus hooks — fire when the component takes or relinquishes
+  // first-responder status. AppKit's real first-responder assignment
+  // (makeFirstResponder:) does not settle headlessly, so the simulate helpers
+  // invoke the hooks directly — probe-verified to fire synchronously with no
+  // run loop and no key window. The component has no text of its own (it is a
+  // focus target, not a display). One FocusCallback carries both directions;
+  // the fire dispatcher picks the gained or the lost method.
+  @native def nFocusCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nFocusSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nFocusIsEnabled(handle: Long): Boolean
+  @native def nFocusSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nFocusIsVisible(handle: Long): Boolean
+  @native def nFocusSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nFocusGetBounds(handle: Long, out: Array[Int]): Unit
+
+  /**
+   * Associate a focus callback with a focus component's native handle. Passing
+   * `null` removes a previous registration.
+   */
+  @native def nFocusSetFocusCallback(handle: Long, callback: FocusCallback): Unit
+
+  /**
+   * Give the component focus as if the user did, routing the change through
+   * the same callback the real focus gain reaches. For tests.
+   */
+  @native def nSimulateFocusGained(handle: Long): Unit
+
+  /**
+   * Take focus away from the component as if the user did, routing the change
+   * through the same callback the real focus loss reaches. For tests.
+   */
+  @native def nSimulateFocusLost(handle: Long): Unit
+
   // ---- mouse events ----
   // A mouse component is an NSControl subclass that reports pointer gestures:
   // its mouseDown:/mouseUp:/mouseMoved:/mouseDragged: overrides fire when the
@@ -1450,6 +1487,16 @@ trait TickCallback:
 trait KeyCallback:
   def onKeyDown(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit
   def onKeyUp(nativeHandle: Long, key: String, keyCode: Int, modifiers: Int): Unit
+
+/**
+ * Scala-side contract invoked when a component gains or loses keyboard focus.
+ * The native handle that fired is passed; the native fire dispatcher calls
+ * `onFocusGained` when the component takes focus and `onFocusLost` when it
+ * relinquishes it, so one contract carries both directions.
+ */
+trait FocusCallback:
+  def onFocusGained(nativeHandle: Long): Unit
+  def onFocusLost(nativeHandle: Long): Unit
 
 /**
  * Scala-side contract invoked when the pointer acts on a mouse component. The

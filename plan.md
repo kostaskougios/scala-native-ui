@@ -87,7 +87,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Multiple listeners per widget + de-registration
 - [x] Keyboard events (key down/up, shortcuts)
 - [x] Mouse events (press, release, move, drag/drop)
-- [ ] Focus gained / lost
+- [x] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [x] Timer / periodic callback
 - [x] Accessibility hooks (labels, roles)
@@ -133,3 +133,13 @@ isolation between mice. (The keyboard's `keyDown:` super call does not re-route,
 so this is specific to the mouse path.) Related: a synthesised right-mouse-down
 reports `buttonNumber` 0 (the `NSEvent` factory has no button parameter), so the
 button is derived from the event's TYPE, never its `buttonNumber`.
+
+### Focus hooks fire cleanly when invoked directly
+AppKit assigns first-responder status via `makeFirstResponder:`, which does not
+settle headlessly: a single call can fire `becomeFirstResponder` and
+`resignFirstResponder` together and `firstResponder` does not resolve (probe-
+verified). The focus component's real hooks — `becomeFirstResponder` /
+`resignFirstResponder` — are plain methods, so invoking one directly fires its
+override synchronously with no run loop and no key window, and `super` returns
+`YES` (probe-verified). The simulate helpers therefore invoke the hooks directly,
+exercising the real handler rather than bypassing it.

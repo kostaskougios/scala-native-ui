@@ -86,6 +86,10 @@ OsuiKeyReg *g_keys = NULL;   // key callbacks, per keyboard
 int g_keyCount = 0;
 int g_keyCap   = 0;
 
+OsuiFocusReg *g_focuses = NULL;   // focus callbacks, per focus component
+int g_focusCount = 0;
+int g_focusCap   = 0;
+
 OsuiMouseReg *g_mouses = NULL;   // mouse callbacks, per mouse component
 int g_mouseCount = 0;
 int g_mouseCap   = 0;
@@ -851,6 +855,62 @@ void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
       (*je)->ExceptionClear(je);
     }
     if (jKey) (*je)->DeleteLocalRef(je, jKey);
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Focus dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch a focus-gained / focus-lost to the Scala callback registered for
+// `handle`. One callback carries both directions: the dispatcher picks the
+// gained or the lost method of the FocusCallback contract from `focused`. The
+// view overrides becomeFirstResponder / resignFirstResponder — the real
+// AppKit focus hooks — and each fires this dispatcher, so a real focus change
+// and a simulated one take the same path.
+void osui_fire_focus(jlong handle, jboolean focused) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_focusCount; i++) {
+    if (g_focuses[i].handle == handle) { cb = g_focuses[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The methodIDs are taken from the callback's INTERFACE, not its runtime
+  // class, so one cached pair serves every focus component. Both share the
+  // signature (J)V — just the native handle.
+  static jmethodID gainedMethod = NULL;   // FocusCallback.onFocusGained(J)V
+  static jmethodID lostMethod   = NULL;   // FocusCallback.onFocusLost(J)V
+  if (gainedMethod == NULL || lostMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/FocusCallback");
+    if (decl) {
+      if (gainedMethod == NULL)
+        gainedMethod = (*je)->GetMethodID(je, decl, "onFocusGained", "(J)V");
+      if (lostMethod == NULL)
+        lostMethod = (*je)->GetMethodID(je, decl, "onFocusLost", "(J)V");
+    }
+  }
+
+  jmethodID method = focused ? gainedMethod : lostMethod;
+  if (method != NULL) {
+    (*je)->CallVoidMethod(je, cb, method, (jlong)handle);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
   }
 
   if (attached) (*g_vm)->DetachCurrentThread(g_vm);

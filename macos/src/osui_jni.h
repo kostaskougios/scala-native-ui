@@ -1528,6 +1528,41 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyDown(JNIEnv *env, j
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateKeyUp(JNIEnv *env, jobject thiz,
     jlong handle, jstring key, jint keyCode, jint modifiers);
 
+/* ---- focus events ---- */
+/* A focus component is a focusable NSControl that reports keyboard focus
+ * gained / lost: its becomeFirstResponder / resignFirstResponder overrides —
+ * the real AppKit focus hooks — fire when the component takes or relinquishes
+ * first-responder status. AppKit's real first-responder assignment
+ * (makeFirstResponder:) does not settle headlessly, so the simulate helpers
+ * invoke the hooks directly — probe-verified to fire synchronously with no run
+ * loop and no key window. The component has no text of its own (it is a focus
+ * target, not a display). One FocusCallback carries both directions; the fire
+ * dispatcher picks the gained or the lost method. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFocusCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFocusSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFocusIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFocusSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nFocusIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFocusSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFocusGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+/* Associates `callback` (an osui/macos/FocusCallback) with a focus component's
+ * native handle; a NULL callback removes the registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nFocusSetFocusCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Gives / takes focus as if the user did, routing the change through the same
+ * callback the real focus change reaches. For tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFocusGained(JNIEnv *env, jobject thiz,
+    jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateFocusLost(JNIEnv *env, jobject thiz,
+    jlong handle);
+
 /* ---- mouse events ---- */
 /* A mouse component is an NSControl subclass that reports pointer gestures:
  * its mouseDown:/mouseUp:/mouseMoved:/mouseDragged: overrides fire when the

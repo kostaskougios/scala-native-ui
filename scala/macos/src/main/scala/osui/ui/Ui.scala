@@ -291,6 +291,22 @@ object Ui:
     nativeBridge.nSimulateKeyUp(keyboard.nativeHandle, key, keyCode, modifiers)
 
   /**
+   * Give a focus component focus as if the user did, so the focus-gained path
+   * can be exercised without a live event loop. Intended for tests and
+   * examples.
+   */
+  def simulateFocusGained(focus: Focus): Unit =
+    nativeBridge.nSimulateFocusGained(focus.nativeHandle)
+
+  /**
+   * Take focus away from a focus component as if the user did, so the
+   * focus-lost path can be exercised without a live event loop. Intended for
+   * tests and examples.
+   */
+  def simulateFocusLost(focus: Focus): Unit =
+    nativeBridge.nSimulateFocusLost(focus.nativeHandle)
+
+  /**
    * Press a mouse button as if the user pressed it, so the press path can be
    * exercised without a physical mouse and a live event loop. The point is in
    * the mouse's own coordinate space — what the event reports — and `button`

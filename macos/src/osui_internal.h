@@ -261,6 +261,16 @@ extern OsuiKeyReg *g_keys;   // key callbacks, per keyboard
 extern int g_keyCount;
 extern int g_keyCap;
 
+typedef struct {
+  jlong   handle;     // native widget handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
+} OsuiFocusReg;
+
+extern OsuiFocusReg *g_focuses;   // focus callbacks, per focus component
+extern int g_focusCount;
+extern int g_focusCap;
+
 // The gestures a mouse component reports. A mouse component's one native
 // callback carries all of them — the four pointer gestures plus the drop —
 // and the fire dispatcher picks the matching method from the gesture kind.
@@ -367,6 +377,7 @@ void osui_fire_rating(jlong handle, jint rating);
 void osui_fire_tick(jlong handle);
 void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
     jboolean isDown);
+void osui_fire_focus(jlong handle, jboolean focused);
 void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
     jint clickCount, jint modifiers, jint kind);
 void osui_fire_drop(jlong handle, NSString *data);
