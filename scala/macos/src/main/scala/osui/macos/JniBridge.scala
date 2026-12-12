@@ -1453,6 +1453,56 @@ class JniBridge:
   /** The index of the screen `window` is on, or -1 when it has none. */
   @native def nWindowScreenIndex(window: Long): Int
 
+  // ---- calendar view (composite: a month grid of day buttons) ----
+  // AppKit has no calendar view (probe-verified: the NSCalendarView header is
+  // absent from every SDK and the class is not registered at runtime), so the
+  // bridge builds one from a composite widget (the same trick the rating
+  // control uses): a container view — the handle — holding a month header
+  // (previous / next buttons and a month label), a row of weekday labels and a
+  // 7×6 grid of day buttons tagged with their 0-based cell index. The grid is
+  // laid out by deterministic Gregorian arithmetic (weeks start on Sunday);
+  // the selected day is drawn in the pushed-on state. A day click is a date
+  // change and reports through the shared date-change dispatch (the date
+  // picker's registration table), carrying both the instant it replaced and
+  // the new one; a programmatic write is silent. Month navigation moves the
+  // display only and reports nothing.
+  /** Creates the calendar inside `parent`, using the given frame. The
+    * selection starts at the current instant and the display shows its month. */
+  @native def nCalendarCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** The selected instant, as epoch milliseconds. */
+  @native def nCalendarGetSelectedDate(handle: Long): Long
+  /** Moves the selection to `millis` without firing an event, and moves the
+    * display to the instant's month. */
+  @native def nCalendarSetSelectedDate(handle: Long, millis: Long): Unit
+  /** The container (a plain NSView) has no native disabled state, so the
+    * user's enabled intent is applied to every button and remembered. */
+  @native def nCalendarSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nCalendarIsEnabled(handle: Long): Boolean
+  /** Visibility and geometry apply to the container: it is the widget on
+    * screen, so hiding or moving it hides or moves the whole grid. */
+  @native def nCalendarSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nCalendarIsVisible(handle: Long): Boolean
+  @native def nCalendarSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nCalendarGetBounds(handle: Long, out: Array[Int]): Unit
+  /** Writes {year, month} — both 1-based — of the displayed month into `out`. */
+  @native def nCalendarGetDisplayedMonth(handle: Long, out: Array[Int]): Unit
+  /** Moves the display one month back / forward; reports nothing. */
+  @native def nCalendarShowPreviousMonth(handle: Long): Unit
+  @native def nCalendarShowNextMonth(handle: Long): Unit
+  /**
+    * Associate a date-change callback with a calendar's native handle. Passing
+    * `null` removes a previous registration. Shares the date picker's
+    * registration table: a calendar pick is a date change.
+    */
+  @native def nCalendarSetValueChangedCallback(handle: Long, callback: DateCallback): Unit
+  /**
+    * Pick `millis` in a calendar as if the user clicked it, so the
+    * date-change path can be exercised without a mouse and a live event loop.
+    * Intended for tests and examples.
+    */
+  @native def nSimulateCalendarSelect(handle: Long, millis: Long): Unit
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when

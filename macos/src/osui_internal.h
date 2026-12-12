@@ -141,6 +141,11 @@ extern NSMutableDictionary *g_fileTargets;
 // remembered rating in step, and the stars can be redrawn.
 extern NSMutableDictionary *g_ratingTargets;
 
+// Calendar view handle -> its target (which owns the day grid and the
+// remembered selection), so a pick can be reported, a programmatic write can
+// keep the remembered selection in step, and the grid can be redrawn.
+extern NSMutableDictionary *g_calendarTargets;
+
 // Panel / group box handle -> its target (which remembers the user's enabled
 // intent: the NSBox is an NSView, not an NSControl, so it has no native
 // disabled state of its own).

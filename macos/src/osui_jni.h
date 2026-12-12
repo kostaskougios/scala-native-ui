@@ -1782,6 +1782,66 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nScreensIsMain(JNIEnv *env,
 JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nWindowScreenIndex(JNIEnv *env, jobject thiz,
     jlong window);
 
+/* ---- calendar view (composite: a month grid of day buttons) ---- */
+/* AppKit has no calendar view (probe-verified: the NSCalendarView header is
+ * absent from every SDK and the class is not registered at runtime), so the
+ * bridge builds one from a composite widget (the same trick the rating
+ * control uses): a container view — the handle — holding a month header
+ * (previous / next buttons and a month label), a row of weekday labels and a
+ * 7×6 grid of day buttons tagged with their 0-based cell index. The grid is
+ * laid out by deterministic Gregorian arithmetic (weeks start on Sunday); the
+ * selected day is drawn in the pushed-on state. A day click is a date change
+ * and reports through the shared date-change dispatch (the date picker's
+ * registration table), carrying both the instant it replaced and the new one;
+ * a programmatic write is silent. Month navigation moves the display only and
+ * reports nothing. */
+/* Creates the calendar inside `parent`, using the given frame. The selection
+ * starts at the current instant and the display shows its month. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCalendarCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h);
+/* The selected instant, as epoch milliseconds. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nCalendarGetSelectedDate(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Moves the selection to `millis` without firing an event, and moves the
+ * display to the instant's month. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarSetSelectedDate(JNIEnv *env,
+    jobject thiz, jlong handle, jlong millis);
+/* The container (a plain NSView) has no native disabled state, so the user's
+ * enabled intent is applied to every button and remembered on the target. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarSetEnabled(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCalendarIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Visibility and geometry apply to the container: it is the widget on screen,
+ * so hiding or moving it hides or moves the whole grid. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarSetVisible(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nCalendarIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarSetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the supplied 4-element int array. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarGetBounds(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+/* Writes {year, month} — both 1-based — of the displayed month into `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarGetDisplayedMonth(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+/* Moves the display one month back / forward; reports nothing. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarShowPreviousMonth(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarShowNextMonth(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Registers the Scala date-change callback for the calendar's handle; a NULL
+ * callback removes it. Shares the date picker's registration table and
+ * DateCallback contract: a calendar pick is a date change. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nCalendarSetValueChangedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+/* Test helper: pick `millis` as if the user clicked it — the display moves to
+ * the instant's month and the day button's real action is sent, so
+ * registration and dispatch are genuinely exercised. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateCalendarSelect(JNIEnv *env,
+    jobject thiz, jlong handle, jlong millis);
+
 /* ---- timer / periodic callback ---- */
 /* A timer is headless — no view, no geometry, no parent: it is a periodic
  * callback, not a widget. The handle is the timer's target object. A fresh

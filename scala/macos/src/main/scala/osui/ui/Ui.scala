@@ -222,6 +222,14 @@ object Ui:
     nativeBridge.nSimulateDatePickerChange(picker.nativeHandle, millis)
 
   /**
+   * Pick `millis` in a calendar as if the user clicked it, so the
+   * date-change path can be exercised without a mouse and a live event loop.
+   * Intended for tests and examples.
+   */
+  def simulateCalendarSelect(calendar: Calendar, millis: Long): Unit =
+    nativeBridge.nSimulateCalendarSelect(calendar.nativeHandle, millis)
+
+  /**
    * Change a colour well's colour as if the user picked it, so the
    * colour-change path can be exercised without a mouse and a live event loop.
    * Intended for tests and examples.

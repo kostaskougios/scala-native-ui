@@ -42,6 +42,7 @@ NSMutableDictionary *g_colorTargets = NULL;
 NSMutableDictionary *g_fontTargets = NULL;
 NSMutableDictionary *g_fileTargets = NULL;
 NSMutableDictionary *g_ratingTargets = NULL;
+NSMutableDictionary *g_calendarTargets = NULL;
 NSMutableDictionary *g_boxTargets = NULL;
 NSMutableDictionary *g_stackTargets = NULL;
 NSMutableDictionary *g_tabTargets = NULL;

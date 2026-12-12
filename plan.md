@@ -75,8 +75,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Table / grid with columns and cell rendering
 - [x] Tree view (hierarchical, expand/collapse)
 - [x] Outline / expandable list
-- [ ] Calendar view — skipped: control unavailable (probe: `NSCalendarView`
-  header absent from every SDK, class not registered at runtime)
+- [x] Calendar view — composite month grid (`NSCalendarView` absent from
+  every SDK, so built from a container + month header + 42 tagged day buttons)
 - [x] Image / icon view
 - [x] Custom drawing surface / canvas
 - [x] Rich text / web view
@@ -156,3 +156,19 @@ verified). The focus component's real hooks — `becomeFirstResponder` /
 override synchronously with no run loop and no key window, and `super` returns
 `YES` (probe-verified). The simulate helpers therefore invoke the hooks directly,
 exercising the real handler rather than bypassing it.
+
+### Calendar view: built as a composite month grid
+AppKit has no calendar view (probe-verified: the `NSCalendarView` header is
+absent from every SDK and the class is not registered at runtime), so the
+bridge builds one from a composite widget — the same trick the rating control
+uses: a container view (the handle) holding a month header (‹ / month label /
+›), a row of weekday labels and a 7×6 grid of day buttons tagged with their
+0-based cell index. The grid is laid out by deterministic Gregorian arithmetic
+(probe-verified: no locale and no current-date dependency) — the first of the
+month sits in the cell matching its weekday, weeks start on Sunday, and 42
+cells cover any month — and the selected day is drawn in the pushed-on state
+(`NSButtonTypePushOnPushOff`, probe-verified to persist through `setState:` +
+`sendAction:`). A day click is a date change and reports through the date
+picker's shared `g_dates` dispatch, carrying both the instant it replaced and
+the new one; month navigation moves the display only and reports nothing.
+Dates ride as epoch milliseconds, which round-trip exactly through `NSDate`.
