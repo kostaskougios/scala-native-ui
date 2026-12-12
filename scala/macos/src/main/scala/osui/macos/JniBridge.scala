@@ -1409,6 +1409,26 @@ class JniBridge:
   @native def nStatusBarSetVisible(handle: Long, visible: Boolean): Unit
   @native def nStatusBarIsVisible(handle: Long): Boolean
 
+  // ---- viewport (composite: a scroll surface filling the window) ----
+  // A viewport is a window-attached scroll surface: an NSScrollView attached to
+  // the window's content view and pinned to fill it (by its autoresizing mask),
+  // so it carries no geometry of its own. It is distinct from the scroller (a
+  // parented scrollable content container): the viewport belongs to the window
+  // and fills it. The handle is the NSScrollView — a plain one, with no subclass,
+  // target or registry entry — so the disposal module's generic view branch
+  // releases it. The viewport holds at most one piece of content, adopted as the
+  // scroll view's document view (the scroller's mechanism), and fires no events
+  // of its own.
+  /** Creates the scroll surface attached to `window`, filling its content view. */
+  @native def nViewportCreate(window: Long): Long
+  /** Adopts `child` as the content the viewport scrolls, replacing any held. */
+  @native def nViewportSetContent(handle: Long, child: Long): Unit
+  /** Detaches the content, if it is `child` (the content view is left alive). */
+  @native def nViewportRemoveContent(handle: Long, child: Long): Unit
+  /** The surface's own visibility (hiding it hides the whole viewport). */
+  @native def nViewportSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nViewportIsVisible(handle: Long): Boolean
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when

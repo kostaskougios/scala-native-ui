@@ -34,7 +34,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Status bar
 - [x] Tab strip / tabbed document interface
 - [x] Split pane (horizontal / vertical)
-- [ ] Scrollable viewport / scroll view
+- [x] Scrollable viewport / scroll view
 - [ ] Multiple monitor / DPI awareness
 
 ## 2. Core widgets (present in AppKit, Win32, GTK)
