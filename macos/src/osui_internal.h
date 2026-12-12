@@ -157,6 +157,11 @@ extern NSMutableDictionary *g_stackTargets;
 // selection, so only a user-driven tab pick is reported).
 extern NSMutableDictionary *g_tabTargets;
 
+// Split pane handle -> its target (which remembers the user's enabled intent:
+// the NSSplitView is an NSView, not an NSControl, so it has no native disabled
+// state of its own).
+extern NSMutableDictionary *g_splitTargets;
+
 // Dialog handle -> its target (which owns the dialog's window and remembers
 // whether a modal session is live), so a dismissal can be reported and the
 // window shown / hidden.

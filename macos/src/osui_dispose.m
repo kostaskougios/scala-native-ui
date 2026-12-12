@@ -280,6 +280,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDispose(JNIEnv *env, jobject t
         target = osui_release_target(g_boxTargets, handle);      if (target) [target release];
         target = osui_release_target(g_stackTargets, handle);    if (target) [target release];
         target = osui_release_target(g_tabTargets, handle);      if (target) [target release];
+        target = osui_release_target(g_splitTargets, handle);    if (target) [target release];
 
         [view removeFromSuperview];
         [view release];

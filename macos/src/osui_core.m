@@ -45,6 +45,7 @@ NSMutableDictionary *g_ratingTargets = NULL;
 NSMutableDictionary *g_boxTargets = NULL;
 NSMutableDictionary *g_stackTargets = NULL;
 NSMutableDictionary *g_tabTargets = NULL;
+NSMutableDictionary *g_splitTargets = NULL;
 NSMutableDictionary *g_dialogTargets = NULL;
 NSMutableDictionary *g_alertTargets = NULL;
 NSMutableDictionary *g_contextMenuViews = NULL;

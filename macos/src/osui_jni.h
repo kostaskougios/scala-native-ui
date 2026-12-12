@@ -1627,6 +1627,48 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSectionSetStateChangedCallback
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSectionToggle(JNIEnv *env,
     jobject thiz, jlong handle);
 
+/* ---- split pane (NSSplitView) ---- */
+/* A split pane is a container that divides its area into panes separated by a
+ * divider the user can drag. The handle is the NSSplitView. The orientation is
+ * fixed at creation: Horizontal (panes side by side) is a vertical split view
+ * in AppKit terms, Vertical (panes stacked) the opposite. `enabled` is the
+ * user intent remembered natively (the NSSplitView is an NSView, not an
+ * NSControl). The divider position is measured from the leading edge — the
+ * left edge when Horizontal, the top edge when Vertical (the split view is
+ * flipped, probe-verified); it reads as 0 and writes are ignored when the
+ * split view holds fewer than two panes, and a position the panes cannot
+ * honour is clamped, as dragging the divider there would be. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSplitPaneCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h, jint orientation);
+/* Parents `pane` into the split view and re-tiles the panes so they, plus the
+ * dividers between them, fill the split view again. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneAddPane(JNIEnv *env, jobject thiz,
+    jlong handle, jlong pane);
+/* Detaches `pane` from the split view and re-tiles the remaining panes. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneRemovePane(JNIEnv *env, jobject thiz,
+    jlong handle, jlong pane);
+/* The position of the first divider, from the leading edge; 0 when the split
+ * view holds fewer than two panes. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nSplitPaneGetDividerPosition(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* A position the panes cannot honour is clamped; writing when the split view
+ * holds fewer than two panes is ignored. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneSetDividerPosition(JNIEnv *env,
+    jobject thiz, jlong handle, jint position);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneSetEnabled(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean enabled);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSplitPaneIsEnabled(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nSplitPaneIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneSetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jint x, jint y, jint w, jint h);
+/* Writes {x, y, width, height} into the 4-element jintArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneGetBounds(JNIEnv *env, jobject thiz,
+    jlong handle, jintArray out);
+
 /* ---- timer / periodic callback ---- */
 /* A timer is headless — no view, no geometry, no parent: it is a periodic
  * callback, not a widget. The handle is the timer's target object. A fresh

@@ -343,6 +343,55 @@ trait UiSection extends UiContainer:
   /** Remove a previously registered listener. */
   def offStateChanged(sub: Subscription): Unit
 
+/**
+ * The orientation of a [[UiSplitPane]] — the way its panes are arranged.
+ *
+ * Each case carries a stable integer code so the value can cross the JNI
+ * boundary without every OS module having to map its own native constants.
+ */
+enum SplitOrientation(val jniValue: Int):
+  /** The panes sit side by side and the divider runs vertically. */
+  case Horizontal extends SplitOrientation(0)
+  /** The panes are stacked and the divider runs horizontally. */
+  case Vertical extends SplitOrientation(1)
+
+/**
+ * A split pane — an `NSSplitView` on macOS, a splitter window on Windows, a
+ * `GtkPaned` on Linux.
+ *
+ * A split pane is a container that divides its area into panes separated by a
+ * divider the user can drag. Every child added to the split pane is a pane;
+ * panes are parented in the same way they are parented into a [[UiWindow]] or
+ * a [[UiPanel]]. Adding or removing a pane re-tiles the panes: they, plus the
+ * dividers between them, fill the split pane again.
+ *
+ * [[dividerPosition]] is the position of the split pane's first divider — the
+ * distance in points from the leading edge: from the left edge when
+ * [[SplitOrientation.Horizontal]], from the top edge when
+ * [[SplitOrientation.Vertical]]. A split pane holding fewer than two panes has
+ * no divider: the position reads as `0` and writing it is ignored. A position
+ * the panes cannot honour is clamped, exactly as dragging the divider there
+ * would be.
+ *
+ * The orientation is fixed at creation. Like the other containers here a split
+ * pane fires no events of its own — tiling the panes and dragging a divider are
+ * layout actions, not gestures the container reports — and a programmatic
+ * write ([[dividerPosition_=`]]) is silent.
+ */
+trait UiSplitPane extends UiContainer:
+  /** The way the split pane's panes are arranged; fixed at creation. */
+  def orientation: SplitOrientation
+
+  /**
+   * The position of the split pane's first divider, from the leading edge: the
+   * left edge when [[SplitOrientation.Horizontal]], the top edge when
+   * [[SplitOrientation.Vertical]]. Reads as `0` when the split pane holds
+   * fewer than two panes — there is no divider — and writing it is then
+   * ignored.
+   */
+  def dividerPosition: Int
+  def dividerPosition_=(position: Int): Unit
+
 /** A top-level window. */
 trait UiWindow extends UiContainer:
   def title: String

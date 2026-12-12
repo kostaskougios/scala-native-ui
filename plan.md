@@ -33,7 +33,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [ ] Toolbar
 - [ ] Status bar
 - [x] Tab strip / tabbed document interface
-- [ ] Split pane (horizontal / vertical)
+- [x] Split pane (horizontal / vertical)
 - [ ] Scrollable viewport / scroll view
 - [ ] Multiple monitor / DPI awareness
 

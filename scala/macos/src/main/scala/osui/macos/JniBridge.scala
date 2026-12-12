@@ -1339,6 +1339,36 @@ class JniBridge:
    */
   @native def nSimulateSectionToggle(handle: Long): Unit
 
+  // ---- split pane (NSSplitView) ----
+  // A split pane is a container that divides its area into panes separated by
+  // a divider the user can drag. The handle is the NSSplitView. The orientation
+  // is fixed at creation: Horizontal (panes side by side) is a vertical split
+  // view in AppKit terms, Vertical (panes stacked) the opposite. `enabled` is
+  // the user intent remembered natively (the NSSplitView is an NSView, not an
+  // NSControl). The divider position is measured from the leading edge — the
+  // left edge when Horizontal, the top edge when Vertical (the split view is
+  // flipped, probe-verified); it reads as 0 and writes are ignored when the
+  // split view holds fewer than two panes, and a position the panes cannot
+  // honour is clamped, as dragging the divider there would be.
+  @native def nSplitPaneCreate(
+      parent: Long, x: Int, y: Int, w: Int, h: Int, orientation: Int
+  ): Long
+  /** Parents `pane` into the split view and re-tiles the panes. */
+  @native def nSplitPaneAddPane(handle: Long, pane: Long): Unit
+  /** Detaches `pane` from the split view and re-tiles the remaining panes. */
+  @native def nSplitPaneRemovePane(handle: Long, pane: Long): Unit
+  /** The position of the first divider; 0 when fewer than two panes. */
+  @native def nSplitPaneGetDividerPosition(handle: Long): Int
+  /** A position the panes cannot honour is clamped; ignored with <2 panes. */
+  @native def nSplitPaneSetDividerPosition(handle: Long, position: Int): Unit
+  @native def nSplitPaneSetEnabled(handle: Long, enabled: Boolean): Unit
+  @native def nSplitPaneIsEnabled(handle: Long): Boolean
+  @native def nSplitPaneSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nSplitPaneIsVisible(handle: Long): Boolean
+  @native def nSplitPaneSetBounds(handle: Long, x: Int, y: Int, w: Int, h: Int): Unit
+  /** Returns {x, y, width, height} written into the supplied array. */
+  @native def nSplitPaneGetBounds(handle: Long, out: Array[Int]): Unit
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when
