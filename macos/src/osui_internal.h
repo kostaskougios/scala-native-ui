@@ -405,6 +405,18 @@ NSInteger osui_ns_check_state(jint state);
 // NSControlStateValue -> osui.common.CheckState jniValue
 jint osui_jni_check_state(NSInteger state);
 
+// Modifier bits, kept in lockstep with osui.common.KeyModifiers.
+#define OSUI_KEY_SHIFT   1
+#define OSUI_KEY_CONTROL 2
+#define OSUI_KEY_ALT     4
+#define OSUI_KEY_META    8
+
+// osui.common.KeyModifiers bits -> NSEventModifierFlags (for synthesising).
+NSEventModifierFlags osui_cocoa_modifiers(jint mods);
+
+// NSEventModifierFlags -> osui.common.KeyModifiers bits (for reporting).
+jint osui_key_modifiers(NSEventModifierFlags flags);
+
 // ---------------------------------------------------------------------------
 // Event dispatch — one per event kind, shared by every widget that reports it
 // ---------------------------------------------------------------------------

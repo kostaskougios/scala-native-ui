@@ -52,6 +52,23 @@ final class MenuItem private[osui] (
       listeners.remove(sub.handle)
       if listeners.isEmpty then bridge.nSetActionCallback(nativeHandle, null)
 
+  /**
+   * Turn the item into a standard editing action: activating it runs the
+   * toolkit's own editing command on the focused widget instead of firing an
+   * [[ActionEvent]]. Recognized names: "undo", "redo", "cut", "copy", "paste",
+   * "selectAll".
+   */
+  override def setStandardAction(action: String): Unit =
+    bridge.nMenuItemSetStandardAction(nativeHandle, action)
+
+  /**
+   * Set the keyboard shortcut the item shows and answers to: the characters
+   * typed with the modifiers held (a [[osui.common.KeyModifiers]] bitmask). An
+   * empty `chars` removes the shortcut.
+   */
+  override def setKeyEquivalent(chars: String, modifiers: Int): Unit =
+    bridge.nMenuItemSetKeyEquivalent(nativeHandle, chars, modifiers)
+
   /** How many listeners are currently attached. Primarily for tests. */
   def listenerCount: Int = listeners.size
 

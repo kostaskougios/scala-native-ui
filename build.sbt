@@ -54,8 +54,74 @@ lazy val examples = (project in file("scala/examples"))
     javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread"
   )
 
+// AIDE — the plugin-based IDE (see ide-plan.md). The `ide` module is the IDE
+// core: it depends only on the UI modules and never on a plugin; plugins are
+// discovered at runtime via ServiceLoader (META-INF/services).
+
+lazy val ide = (project in file("scala/ide"))
+  .dependsOn(common, macos)
+  .settings(
+    name := "aide-core",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
+  )
+
+lazy val ideSettings = (project in file("scala/ide-settings"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-settings",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  )
+
+lazy val ideFiles = (project in file("scala/ide-files"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-files",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  )
+
+lazy val ideCsv = (project in file("scala/ide-csv"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-csv",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  )
+
+lazy val ideXml = (project in file("scala/ide-xml"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-xml",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  )
+
+lazy val ideGit = (project in file("scala/ide-git"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-git",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  )
+
+// The AIDE launcher: the only module that knows about every plugin.
+lazy val aide = (project in file("scala/aide"))
+  .dependsOn(ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit)
+  .settings(
+    name := "aide",
+    scalacOptions ++= commonScalacOptions,
+    Compile / mainClass := Some("osui.ide.Aide"),
+    fork := true,
+    // AppKit's event loop must run on the process main thread.
+    javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread"
+  )
+
 lazy val root = (project in file("."))
-  .aggregate(common, macos, examples)
+  .aggregate(common, macos, examples, ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit, aide)
   .settings(
     name := "os-ui-to-scala-bridge",
     publish / skip := true

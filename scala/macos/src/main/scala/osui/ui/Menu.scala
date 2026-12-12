@@ -62,6 +62,17 @@ final class Menu private[osui] (
     item
 
   /**
+   * Append a submenu named `title` to the menu and return it. The submenu is
+   * itself a [[Menu]]: its own items — and further submenus — are added through
+   * the very same API, so a menu tree of any depth can be built. Like the bar
+   * it hangs from, a submenu lives for the lifetime of the menu bar and is not
+   * separately disposed.
+   */
+  override def addSubmenu(title: String): Menu =
+    val handle = bridge.nMenuAddSubmenu(nativeHandle, title)
+    new Menu(handle, bridge, WidgetIds.next())
+
+  /**
    * Append a tickable check item named `title` and return it. `checked` is its
    * initial state.
    */

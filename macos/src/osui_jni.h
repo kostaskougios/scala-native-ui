@@ -258,6 +258,45 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetEditable(JNIEnv *en
     jlong handle, jboolean editable);
 JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsEditable(JNIEnv *env,
     jobject thiz, jlong handle);
+
+/* ---- text area editing & highlighting ---- */
+/* Writes {start, end} of the current selection into the 2-element jintArray
+ * `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetSelection(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+/* Moves the selection to [start, end), clamped to the document. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetSelection(JNIEnv *env,
+    jobject thiz, jlong handle, jint start, jint end);
+/* Inserts text at the caret, replacing the selection; fires the text-change
+ * callback like any other edit. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaInsertText(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text);
+/* Writes the caret's screen rectangle {x, y, width, height} into the
+ * 4-element jintArray `out` (zeroes when the caret has no layout). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetCaretRect(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out);
+/* Applies display attributes to [from, from + length): `fg` (4 sRGB
+ * components) is always applied; `bg` only when it holds 4 components with a
+ * positive alpha; `bold` / `italic` derive the matching font traits from the
+ * area's font. The text itself is untouched. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaHighlightRange(JNIEnv *env,
+    jobject thiz, jlong handle, jint from, jint length, jdoubleArray fg,
+    jdoubleArray bg, jboolean bold, jboolean italic);
+
+/* Associate `callback` (an osui/macos/KeyCallback) with a text area's native
+ * handle. Shares the keyboard's registration table and dispatch. NULL removes
+ * it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetKeyCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Press a key on a text area as if the user pressed it, routing the event
+ * through the same callback the real key press reaches (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaKeyDown(JNIEnv *env,
+    jobject thiz, jlong handle, jstring key, jint keyCode, jint modifiers);
+/* Release a key on a text area as if the user released it (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaKeyUp(JNIEnv *env,
+    jobject thiz, jlong handle, jstring key, jint keyCode, jint modifiers);
+
 /* Replaces the area's contents and reports it as a user edit (test helper). */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaEdit(JNIEnv *env, jobject thiz,
     jlong handle, jstring text);
@@ -1182,6 +1221,38 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuToggle(JNIEnv *env
 /* Select a radio menu item as if the user clicked it (test helper). */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMenuSelect(JNIEnv *env, jobject thiz,
     jlong handle);
+
+/* ---- submenus ---- */
+/* A submenu is a menu item carrying its own submenu, appended to the parent
+ * menu's dropdown; the returned handle is that item, which the menu and menu
+ * item functions above serve unchanged (they operate on the carrier's
+ * submenu). A submenu lives for the lifetime of the menu bar. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddSubmenu(JNIEnv *env, jobject thiz,
+    jlong menu, jstring title);
+
+/* ---- standard menu item actions & key equivalents ---- */
+/* A standard action item carries no action target of its own: its action is
+ * one of AppKit's responder-chain editing selectors, routed to the window's
+ * first responder, which also decides the item's enabled state. Recognized
+ * names: "undo", "redo", "cut", "copy", "paste", "selectAll"; an unrecognized
+ * name leaves the item unchanged. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetStandardAction(JNIEnv *env,
+    jobject thiz, jlong handle, jstring action);
+/* The item's standard action name, or "" when it carries none (test helper). */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuItemGetActionName(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Sets the item's keyboard shortcut: the characters typed with the modifiers
+ * held (an osui.common.KeyModifiers bitmask). An empty `chars` removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetKeyEquivalent(JNIEnv *env,
+    jobject thiz, jlong handle, jstring chars, jint modifiers);
+
+/* ---- view reparent ---- */
+/* Move a widget to another container or window after creation: detach it from
+ * its current superview and re-attach it under the new parent (a window's
+ * content view or another view). Scala-side child bookkeeping of the old and
+ * new parents is the caller's concern. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nViewReparent(JNIEnv *env, jobject thiz,
+    jlong view, jlong parent);
 
 /* ---- context menu (pop-up menu) ---- */
 /* A context menu is the same shape as a menu-bar menu — an NSMenuItem carrying

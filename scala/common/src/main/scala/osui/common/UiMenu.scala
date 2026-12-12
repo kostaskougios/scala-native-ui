@@ -31,6 +31,16 @@ trait UiMenu extends UiDisposable:
   def addSeparator(): UiMenuItem
 
   /**
+   * Append a submenu named `title` to the menu and return it. The submenu is
+   * itself a [[UiMenu]]: its own items (including further submenus) are added
+   * through the very same API, so a menu tree of any depth can be built.
+   *
+   * A submenu belongs to the menu that created it and lives for the lifetime
+   * of the menu bar — like the bar itself, it is not separately disposed.
+   */
+  def addSubmenu(title: String): UiMenu
+
+  /**
    * Append a tickable check item named `title` and return it. `checked` is its
    * initial state.
    */

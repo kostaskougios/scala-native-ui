@@ -325,6 +325,83 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetChecked(JNIEnv *env
 }
 
 // ---------------------------------------------------------------------------
+// Menu item: standard editing actions & key equivalents
+// ---------------------------------------------------------------------------
+// A standard action item carries no action target of its own: its action is
+// one of AppKit's responder-chain editing selectors, with a nil target so the
+// action routes to the window's first responder — the standard AppKit wiring
+// for editing commands, which also drives the item's automatic enabling (the
+// item lights up exactly when the focused widget can carry out the command).
+
+// The editing selector a standard action name stands for, or NULL when the
+// name is not one of the recognized ones.
+static SEL osui_standard_action(NSString *name) {
+  if ([name isEqualToString:@"undo"])      return @selector(undo:);
+  if ([name isEqualToString:@"redo"])      return @selector(redo:);
+  if ([name isEqualToString:@"cut"])       return @selector(cut:);
+  if ([name isEqualToString:@"copy"])      return @selector(copy:);
+  if ([name isEqualToString:@"paste"])     return @selector(paste:);
+  if ([name isEqualToString:@"selectAll"]) return @selector(selectAll:);
+  return NULL;
+}
+
+// The standard action name a selector stands for, or "" when the item carries
+// no recognized standard action.
+static NSString *osui_action_name(SEL sel) {
+  if (sel == @selector(undo:))      return @"undo";
+  if (sel == @selector(redo:))      return @"redo";
+  if (sel == @selector(cut:))       return @"cut";
+  if (sel == @selector(copy:))      return @"copy";
+  if (sel == @selector(paste:))     return @"paste";
+  if (sel == @selector(selectAll:)) return @"selectAll";
+  return @"";
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetStandardAction(JNIEnv *env,
+    jobject thiz, jlong handle, jstring action) {
+  (void)thiz;
+  NSMenuItem *item = (NSMenuItem *)(intptr_t)handle;
+  if (!item) return;
+  NSString *nsAction = osui_nsstring(env, action, "");
+  osui_on_main(^{
+    SEL sel = osui_standard_action(nsAction);
+    if (!sel) return;   // unrecognized name: the item is left unchanged
+    [item setTarget:nil];
+    [item setAction:sel];
+  });
+}
+
+// The item's standard action name, or "" when it carries none. For tests: the
+// mapping is the only thing a headless suite can observe — the responder-chain
+// routing itself needs a live event loop and a focused widget.
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuItemGetActionName(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)thiz;
+  NSMenuItem *item = (NSMenuItem *)(intptr_t)handle;
+  __block NSString *name = @"";
+  if (item) {
+    osui_on_main(^{ name = osui_action_name([item action]); });
+  }
+  if (!name) name = @"";
+  return (*env)->NewStringUTF(env, [name UTF8String]);
+}
+
+// Set the item's keyboard shortcut: the characters typed with the modifiers
+// held (an osui.common.KeyModifiers bitmask, mapped onto the toolkit's flags
+// by the shared helper). An empty `chars` removes the shortcut.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetKeyEquivalent(JNIEnv *env,
+    jobject thiz, jlong handle, jstring chars, jint modifiers) {
+  (void)thiz;
+  NSMenuItem *item = (NSMenuItem *)(intptr_t)handle;
+  if (!item) return;
+  NSString *nsChars = osui_nsstring(env, chars, "");
+  osui_on_main(^{
+    [item setKeyEquivalent:nsChars];
+    [item setKeyEquivalentModifierMask:osui_cocoa_modifiers(modifiers)];
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Menu item: Scala toggle callback registration
 // ---------------------------------------------------------------------------
 // Shares the check box's registration table and ToggleCallback contract: a

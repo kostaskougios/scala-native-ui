@@ -86,6 +86,39 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuBarRemoveMenu(JNIEnv *env,
   });
 }
 
+// Append a submenu named `title` to the menu and return its handle: the new
+// NSMenuItem, which carries an initially empty submenu. The carrier has no
+// action target of its own — its submenu is the whole point — and the menu
+// and menu item functions serve it unchanged: they resolve `[parent submenu]`
+// and append to it, so a submenu nests to any depth with the same API.
+//
+// Lifetime: like the bar's own items, the carrier and its submenu are created
+// with alloc/init and deliberately never released (this module is compiled
+// without ARC); a submenu lives for the lifetime of the menu bar.
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nMenuAddSubmenu(JNIEnv *env, jobject thiz,
+    jlong menu, jstring title) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSMenuItem *parent = (NSMenuItem *)(intptr_t)menu;
+  if (!parent) return 0;
+  NSString *nsTitle = osui_nsstring(env, title, "");
+  __block NSMenuItem *item = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSMenu *sub = [parent submenu];
+      if (!sub) {
+        sub = [[NSMenu alloc] init];
+        [parent setSubmenu:sub];
+      }
+      item = [[NSMenuItem alloc] init];
+      [item setTitle:nsTitle];
+      [item setSubmenu:[[NSMenu alloc] init]];
+      [sub addItem:item];
+    }
+  });
+  return (jlong)(intptr_t)item;
+}
+
 // The number of top-level menus the bar currently holds.
 JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nMenuBarGetMenuCount(JNIEnv *env,
     jobject thiz, jlong handle) {

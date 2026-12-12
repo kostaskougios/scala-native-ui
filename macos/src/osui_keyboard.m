@@ -24,38 +24,12 @@
 // simulate helpers therefore synthesise an NSEvent and invoke the handler
 // directly, exercising the real handler rather than bypassing it.
 //
-// The modifiers ride as the osui.common.KeyModifiers bitmask: this module maps
-// the toolkit's NSEventModifierFlags onto those bits on the way out (and back
-// onto NSEventModifierFlags when synthesising), so a shortcut check reads the
-// same on every platform. The bits are kept in lockstep with the Scala
-// constants below.
+// The modifiers ride as the osui.common.KeyModifiers bitmask: the shared
+// osui_cocoa_modifiers / osui_key_modifiers helpers (osui_core.m, declared in
+// osui_internal.h) map the toolkit's NSEventModifierFlags onto those bits on
+// the way out (and back onto NSEventModifierFlags when synthesising), so a
+// shortcut check reads the same on every platform.
 // ---------------------------------------------------------------------------
-
-// Modifier bits, kept in lockstep with osui.common.KeyModifiers.
-#define OSUI_KEY_SHIFT   1
-#define OSUI_KEY_CONTROL 2
-#define OSUI_KEY_ALT     4
-#define OSUI_KEY_META    8
-
-// osui.common.KeyModifiers bits -> NSEventModifierFlags (for synthesising).
-static NSEventModifierFlags osui_cocoa_modifiers(jint mods) {
-  NSEventModifierFlags f = 0;
-  if (mods & OSUI_KEY_SHIFT)   f |= NSEventModifierFlagShift;
-  if (mods & OSUI_KEY_CONTROL) f |= NSEventModifierFlagControl;
-  if (mods & OSUI_KEY_ALT)     f |= NSEventModifierFlagOption;
-  if (mods & OSUI_KEY_META)    f |= NSEventModifierFlagCommand;
-  return f;
-}
-
-// NSEventModifierFlags -> osui.common.KeyModifiers bits (for reporting).
-static jint osui_key_modifiers(NSEventModifierFlags flags) {
-  jint m = 0;
-  if (flags & NSEventModifierFlagShift)   m |= OSUI_KEY_SHIFT;
-  if (flags & NSEventModifierFlagControl) m |= OSUI_KEY_CONTROL;
-  if (flags & NSEventModifierFlagOption)  m |= OSUI_KEY_ALT;
-  if (flags & NSEventModifierFlagCommand) m |= OSUI_KEY_META;
-  return m;
-}
 
 @interface OsuiKeyView : NSControl
 @end

@@ -29,6 +29,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Dialog windows (modal / modeless), alert + message boxes
 - [x] Menu bar (application menu, per-window menu)
 - [x] Menu items / separators / checkboxes / radio groups
+- [x] Menu — submenu (a menu item carrying a nested menu)
+- [x] Menu item — standard action (cut / copy / paste / select all / undo /
+  redo via responder-chain selectors) + key equivalent
 - [x] Pop-up / context menu on right-click
 - [x] Toolbar
 - [x] Status bar
@@ -43,6 +46,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Label / static text (incl. multi-line, alignment)
 - [x] Text field (single-line input) + text-change event
 - [x] Text area / multi-line edit + scrolling
+- [x] Text area — syntax highlighting (foreground / background / font
+  attributes applied to a character range)
+- [x] Text area — caret position, selection range, insert-at-caret, caret
+  rect in screen coordinates (for popups)
 - [x] Password field
 - [x] Check box — tri-state + toggle event
 - [x] Radio button + radio button group
@@ -69,6 +76,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Border / constraint layout helpers
 - [x] Scrollable content container
 - [x] Collapsible / disclosure section
+- [x] Reparent — move a widget to another container / window after creation
 
 ## 4. Data / advanced
 
@@ -86,6 +94,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Action / click event dispatch (native → Scala)
 - [x] Multiple listeners per widget + de-registration
 - [x] Keyboard events (key down/up, shortcuts)
+- [x] Keyboard events on a text area (keys delivered to the text view itself)
 - [x] Mouse events (press, release, move, drag/drop)
 - [x] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)

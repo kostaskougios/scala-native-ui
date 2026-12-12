@@ -347,6 +347,32 @@ object Ui:
     nativeBridge.nSimulateKeyUp(keyboard.nativeHandle, key, keyCode, modifiers)
 
   /**
+   * Press a key on a text area as if the user pressed it, so the area's
+   * key-down path can be exercised without a physical keyboard and a live
+   * event loop. Intended for tests and examples.
+   */
+  def simulateTextAreaKeyDown(
+      area: TextArea,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit =
+    nativeBridge.nSimulateTextAreaKeyDown(area.nativeHandle, key, keyCode, modifiers)
+
+  /**
+   * Release a key on a text area as if the user released it, so the area's
+   * key-up path can be exercised without a physical keyboard and a live event
+   * loop. Intended for tests and examples.
+   */
+  def simulateTextAreaKeyUp(
+      area: TextArea,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit =
+    nativeBridge.nSimulateTextAreaKeyUp(area.nativeHandle, key, keyCode, modifiers)
+
+  /**
    * Give a focus component focus as if the user did, so the focus-gained path
    * can be exercised without a live event loop. Intended for tests and
    * examples.

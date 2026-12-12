@@ -227,6 +227,68 @@ class JniBridge:
   @native def nTextAreaSetEditable(handle: Long, editable: Boolean): Unit
   @native def nTextAreaIsEditable(handle: Long): Boolean
 
+  // ---- text area editing & highlighting ----
+  // The selection, the caret and per-range display attributes: the surface an
+  // editor built on the area (autocomplete, syntax highlighting) needs. The
+  // selection rides as a half-open {start, end} pair; highlighting applies
+  // sRGB colours and font traits to a character range without touching the
+  // text itself.
+  /** Writes {start, end} of the current selection into the supplied array. */
+  @native def nTextAreaGetSelection(handle: Long, out: Array[Int]): Unit
+  /** Moves the selection to `[start, end)`, clamped to the document. */
+  @native def nTextAreaSetSelection(handle: Long, start: Int, end: Int): Unit
+  /** Inserts `text` at the caret, replacing the selection; fires the change. */
+  @native def nTextAreaInsertText(handle: Long, text: String): Unit
+  /** Writes the caret's screen rectangle {x, y, w, h} into the array. */
+  @native def nTextAreaGetCaretRect(handle: Long, out: Array[Int]): Unit
+  /**
+   * Apply display attributes to `[from, from + length)`: `fg` (4 sRGB
+   * components) is always applied; `bg` is applied only when it holds 4
+   * components with a positive alpha; `bold` / `italic` derive the matching
+   * font traits from the area's font.
+   */
+  @native def nTextAreaHighlightRange(
+      handle: Long,
+      from: Int,
+      length: Int,
+      fg: Array[Double],
+      bg: Array[Double],
+      bold: Boolean,
+      italic: Boolean
+  ): Unit
+
+  /**
+   * Associate a key callback with a text area's native handle. Shares the
+   * keyboard's registration table and `KeyCallback` contract: an area reports
+   * the same `KeyEvent`, so both route through the same dispatch. Passing
+   * `null` removes a previous registration.
+   */
+  @native def nTextAreaSetKeyCallback(handle: Long, callback: KeyCallback): Unit
+
+  /**
+   * Press `key` (keyCode `keyCode`, modifiers `modifiers`) on a text area as
+   * if the user pressed it, routing the event through the same callback the
+   * real key press reaches. For tests.
+   */
+  @native def nSimulateTextAreaKeyDown(
+      handle: Long,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit
+
+  /**
+   * Release `key` (keyCode `keyCode`, modifiers `modifiers`) on a text area as
+   * if the user released it, routing the event through the same callback the
+   * real key release reaches. For tests.
+   */
+  @native def nSimulateTextAreaKeyUp(
+      handle: Long,
+      key: String,
+      keyCode: Int,
+      modifiers: Int
+  ): Unit
+
   // ---- event wiring ----
   /**
    * Associate a Scala callback object with a native handle so events route
@@ -975,6 +1037,39 @@ class JniBridge:
   @native def nSimulateMenuToggle(handle: Long): Unit
   /** Select a radio menu item as if the user clicked it. For tests. */
   @native def nSimulateMenuSelect(handle: Long): Unit
+
+  // ---- submenus ----
+  // A submenu is a menu item carrying its own submenu, appended to the parent
+  // menu's dropdown; the returned handle is that item, which the menu and menu
+  // item functions above then serve unchanged (they operate on the carrier's
+  // submenu). A submenu lives for the lifetime of the menu bar.
+  /** Appends a submenu named `title` to the menu and returns its handle. */
+  @native def nMenuAddSubmenu(menu: Long, title: String): Long
+
+  // ---- standard menu item actions & key equivalents ----
+  // A standard action item carries no action target of its own: its action is
+  // one of AppKit's responder-chain editing selectors, routed to the window's
+  // first responder, which also decides the item's enabled state.
+  /**
+   * Turn the item into a standard editing action. Recognized names: "undo",
+   * "redo", "cut", "copy", "paste", "selectAll"; an unrecognized name leaves
+   * the item unchanged.
+   */
+  @native def nMenuItemSetStandardAction(handle: Long, action: String): Unit
+  /** The item's standard action name, or "" when it carries none. For tests. */
+  @native def nMenuItemGetActionName(handle: Long): String
+  /**
+   * Set the item's keyboard shortcut: the characters typed with the modifiers
+   * held (a osui.common.KeyModifiers bitmask). An empty `chars` removes it.
+   */
+  @native def nMenuItemSetKeyEquivalent(handle: Long, chars: String, modifiers: Int): Unit
+
+  // ---- view reparent ----
+  // Move a widget to another container or window after creation: detach it
+  // from its current superview and re-attach it under the new parent (a
+  // window's content view or another view). Scala-side child bookkeeping of
+  // the old and new parents is the caller's concern.
+  @native def nViewReparent(view: Long, parent: Long): Unit
 
   // ---- context menu (pop-up menu) ----
   // A context menu is the same shape as a menu-bar menu — an NSMenuItem

@@ -245,6 +245,28 @@ jint osui_jni_check_state(NSInteger state) {
   }
 }
 
+// osui.common.KeyModifiers bits -> NSEventModifierFlags (for synthesising).
+// Shared by the keyboard, the text area (key events) and menu items (key
+// equivalents), so every path maps the same bits the same way.
+NSEventModifierFlags osui_cocoa_modifiers(jint mods) {
+  NSEventModifierFlags f = 0;
+  if (mods & OSUI_KEY_SHIFT)   f |= NSEventModifierFlagShift;
+  if (mods & OSUI_KEY_CONTROL) f |= NSEventModifierFlagControl;
+  if (mods & OSUI_KEY_ALT)     f |= NSEventModifierFlagOption;
+  if (mods & OSUI_KEY_META)    f |= NSEventModifierFlagCommand;
+  return f;
+}
+
+// NSEventModifierFlags -> osui.common.KeyModifiers bits (for reporting).
+jint osui_key_modifiers(NSEventModifierFlags flags) {
+  jint m = 0;
+  if (flags & NSEventModifierFlagShift)   m |= OSUI_KEY_SHIFT;
+  if (flags & NSEventModifierFlagControl) m |= OSUI_KEY_CONTROL;
+  if (flags & NSEventModifierFlagOption)  m |= OSUI_KEY_ALT;
+  if (flags & NSEventModifierFlagCommand) m |= OSUI_KEY_META;
+  return m;
+}
+
 // ---------------------------------------------------------------------------
 // Action (click) dispatch
 // ---------------------------------------------------------------------------

@@ -1,13 +1,17 @@
 package osui.ui
 
+import osui.common.KeyEvent
 import osui.common.Rectangle
+import osui.common.Rgb
 import osui.common.Subscription
+import osui.common.TextRange
 import osui.common.UiContainer
 import osui.common.UiContextMenu
 import osui.common.UiTextArea
 import osui.common.ValueChangeEvent
 import osui.common.WidgetIds
 import osui.macos.JniBridge
+import osui.macos.KeyCallback
 import osui.macos.TextChangeCallback
 
 import java.util.concurrent.ConcurrentHashMap
@@ -23,6 +27,11 @@ import java.util.concurrent.atomic.AtomicLong
  * user types. The content wraps to the widget's width and scrolls when it
  * outgrows the frame.
  *
+ * The area is also a key-event target — the native view reports the keys
+ * pressed and released while it has focus — and carries the editing surface an
+ * editor built on it needs: the selection, insertion at the caret, the caret's
+ * screen rectangle and per-range display attributes (syntax highlighting).
+ *
  * The native layer installs one observer per area and echoes the area's
  * native handle; this class fans that single native callback out to every
  * registered listener.
@@ -33,9 +42,15 @@ final class TextArea private (
     val componentId: Long
 ) extends UiTextArea with DisposableSupport:
 
-  /** Listeners registered against this area, keyed by subscription handle. */
+  /** Text-change listeners registered against this area, keyed by sub handle. */
   private val listeners = new ConcurrentHashMap[Long, ValueChangeEvent => Unit]()
   private val installMarker = new AtomicBoolean(false)
+
+  /** Key-down / key-up listeners, keyed by subscription handle. */
+  private val downListeners = new ConcurrentHashMap[Long, KeyEvent => Unit]()
+  private val upListeners = new ConcurrentHashMap[Long, KeyEvent => Unit]()
+  private val keyInstallMarker = new AtomicBoolean(false)
+
   private val subCounter = new AtomicLong(0L)
 
   override def id: Long = componentId
@@ -101,6 +116,109 @@ final class TextArea private (
         val evt = ValueChangeEvent(componentId, oldValue, newValue)
         listeners.forEach((_, l) => l(evt))
     bridge.nTextAreaSetTextChangeCallback(nativeHandle, callback)
+
+  // --- selection, insertion, caret and highlighting -------------------------
+
+  /** The current selection, as a half-open character range. */
+  override def selection: TextRange =
+    val buf = Array.fill(2)(0)
+    bridge.nTextAreaGetSelection(nativeHandle, buf)
+    TextRange(buf(0), buf(1))
+
+  /** Move the selection to `[start, end)` and scroll it into view. */
+  override def setSelection(start: Int, end: Int): Unit =
+    bridge.nTextAreaSetSelection(nativeHandle, start, end)
+
+  /** Insert `text` at the caret, replacing the selection when there is one. */
+  override def insert(text: String): Unit =
+    bridge.nTextAreaInsertText(nativeHandle, text)
+
+  /** The caret's rectangle in screen coordinates (zero when it has no layout). */
+  override def caretRect: Rectangle =
+    val buf = Array.fill(4)(0)
+    bridge.nTextAreaGetCaretRect(nativeHandle, buf)
+    Rectangle(buf(0), buf(1), buf(2), buf(3))
+
+  /**
+   * Apply display attributes to `[from, from + length)`: the foreground is
+   * always applied, the background only when `background` is `Some` with a
+   * positive alpha, and `bold` / `italic` derive the matching font traits.
+   */
+  override def highlightRange(
+      from: Int,
+      length: Int,
+      foreground: Rgb,
+      background: Option[Rgb],
+      bold: Boolean,
+      italic: Boolean
+  ): Unit =
+    val fg = Array(
+      foreground.red, foreground.green, foreground.blue, foreground.alpha
+    )
+    val bg = background match
+      case Some(c) => Array(c.red, c.green, c.blue, c.alpha)
+      case None    => Array.empty[Double]
+    bridge.nTextAreaHighlightRange(nativeHandle, from, length, fg, bg, bold, italic)
+
+  // --- key events -----------------------------------------------------------
+  // The native view reports the keys pressed and released while it has focus;
+  // one native callback carries both directions and is fanned out to the
+  // press and release listeners below. Like the keyboard, the callback is
+  // installed once and detached when the last listener of either kind is
+  // removed; a fresh registration reinstalls it.
+
+  /** Register a key-down listener; installs the native callback once. */
+  override def onKeyDown(listener: KeyEvent => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    downListeners.put(sub.handle, listener)
+    ensureNativeKeyInstalled()
+    sub
+
+  /** Remove a key-down listener and detach from native when none remain. */
+  override def offKeyDown(sub: Subscription): Unit =
+    if sub != null then
+      downListeners.remove(sub.handle)
+      detachNativeKeyIfEmpty()
+
+  /** Register a key-up listener; installs the native callback once. */
+  override def onKeyUp(listener: KeyEvent => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    upListeners.put(sub.handle, listener)
+    ensureNativeKeyInstalled()
+    sub
+
+  /** Remove a key-up listener and detach from native when none remain. */
+  override def offKeyUp(sub: Subscription): Unit =
+    if sub != null then
+      upListeners.remove(sub.handle)
+      detachNativeKeyIfEmpty()
+
+  /** How many key-down listeners are currently attached. Primarily for tests. */
+  def downListenerCount: Int = downListeners.size
+
+  /** How many key-up listeners are currently attached. Primarily for tests. */
+  def upListenerCount: Int = upListeners.size
+
+  private def detachNativeKeyIfEmpty(): Unit =
+    if downListeners.isEmpty && upListeners.isEmpty then
+      bridge.nTextAreaSetKeyCallback(nativeHandle, null)
+      keyInstallMarker.set(false)
+
+  private def ensureNativeKeyInstalled(): Unit =
+    if keyInstallMarker.get() then return
+    keyInstallMarker.set(true)
+    val callback = new KeyCallback:
+      // The native layer reports the key on the AppKit main thread; the routing
+      // key is this widget, so events cannot cross between areas.
+      override def onKeyDown(handle: Long, key: String, keyCode: Int, modifiers: Int): Unit =
+        if handle == nativeHandle then
+          val evt = KeyEvent(componentId, key, keyCode, modifiers)
+          downListeners.forEach((_, l) => l(evt))
+      override def onKeyUp(handle: Long, key: String, keyCode: Int, modifiers: Int): Unit =
+        if handle == nativeHandle then
+          val evt = KeyEvent(componentId, key, keyCode, modifiers)
+          upListeners.forEach((_, l) => l(evt))
+    bridge.nTextAreaSetKeyCallback(nativeHandle, callback)
 
 object TextArea:
   /** Create a multi-line editable text area inside `parent`, using the given frame. */

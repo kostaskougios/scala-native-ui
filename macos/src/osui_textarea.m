@@ -6,6 +6,37 @@
 #include "osui_internal.h"
 #include "osui_jni.h"
 
+// The text view itself, subclassed for one reason only: to report key events.
+// An editor built on the area (key bindings, an autocomplete trigger) listens
+// to the keys pressed while it has focus, so the view reports every press and
+// release before handing the event to NSTextView's normal editing behaviour —
+// `[super keyDown:]` / `[super keyUp:]` run untouched. The handle IS the view
+// pointer (like every other widget's native handle), so this is a cast, not a
+// lookup; the modifiers ride as the osui.common.KeyModifiers bits the shared
+// helper maps the toolkit's flags onto.
+@interface OsuiTextAreaView : NSTextView
+@end
+
+@implementation OsuiTextAreaView
+
+- (void)keyDown:(NSEvent *)event {
+  jlong handle = (jlong)(intptr_t)self;
+  NSString *chars = [event characters] ?: @"";
+  osui_fire_key(handle, chars, (jint)[event keyCode],
+      osui_key_modifiers([event modifierFlags]), JNI_TRUE);
+  [super keyDown:event];
+}
+
+- (void)keyUp:(NSEvent *)event {
+  jlong handle = (jlong)(intptr_t)self;
+  NSString *chars = [event characters] ?: @"";
+  osui_fire_key(handle, chars, (jint)[event keyCode],
+      osui_key_modifiers([event modifierFlags]), JNI_FALSE);
+  [super keyUp:event];
+}
+
+@end
+
 // ---------------------------------------------------------------------------
 // Text area (multi-line editable input)
 //
@@ -19,7 +50,8 @@
 // hook, which AppKit fires while the user types or pastes. A programmatic
 // `setString:` does NOT fire it (verified against the SDK headers and a
 // standalone probe), so programmatic writes stay silent — the same contract
-// the text field keeps.
+// the text field keeps. An `insertText:` insertion is NOT a programmatic
+// write: it goes through the real editing pipeline and is reported.
 //
 // Lifetime: created with alloc/init and deliberately never released (this
 // module is compiled without ARC, matching OsuiTextTarget and
@@ -119,7 +151,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextAreaCreate(JNIEnv *env, j
   osui_on_main(^{
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
-      view = [[NSTextView alloc] initWithFrame:frame];
+      view = [[OsuiTextAreaView alloc] initWithFrame:frame];
       [view setString:nsText];
       [view setEditable:YES];
       [view setSelectable:YES];
@@ -288,6 +320,184 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTextAreaIsEditable(JNIEnv 
 }
 
 // ---------------------------------------------------------------------------
+// Text area: selection, insertion, caret and highlighting
+// ---------------------------------------------------------------------------
+// The editing surface an editor built on the area needs. The selection rides
+// as a half-open {start, end} pair of character offsets; insertion goes
+// through AppKit's real `insertText:` entry point so the text-change path
+// reports it; the caret rect is reported in screen coordinates so a popup can
+// position itself next to the caret; highlighting applies display attributes
+// to a character range without touching the text.
+
+// Writes {start, end} of the current selection into the supplied 2-element
+// int array.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetSelection(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 2) return;
+
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  __block NSRange sel = NSMakeRange(0, 0);
+  if (view) {
+    osui_on_main(^{ sel = [view selectedRange]; });
+  }
+
+  jint buf[2];
+  buf[0] = (jint)sel.location;
+  buf[1] = (jint)(sel.location + sel.length);
+  (*env)->SetIntArrayRegion(env, out, 0, 2, buf);
+}
+
+// Moves the selection to [start, end) and scrolls it into view. Out-of-range
+// values are clamped to the document, so a caller can never wedge the view
+// with an offset it cannot hold.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetSelection(JNIEnv *env,
+    jobject thiz, jlong handle, jint start, jint end) {
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSUInteger len = [[view string] length];
+      NSUInteger s = (start < 0) ? 0 : (NSUInteger)start;
+      NSUInteger e = (end < 0) ? 0 : (NSUInteger)end;
+      if (s > len) s = len;
+      if (e > len) e = len;
+      NSRange sel = NSMakeRange(s, e - s);
+      [view setSelectedRange:sel];
+      [view scrollRangeToVisible:sel];
+    }
+  });
+}
+
+// Inserts text at the caret, replacing the selection when there is one — the
+// same edit a paste carries out. This is AppKit's real editing entry point,
+// so the insertion goes through the textDidChange: pipeline and is reported
+// like any other edit (unlike a programmatic setString:).
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaInsertText(JNIEnv *env,
+    jobject thiz, jlong handle, jstring text) {
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  NSString *nsText = osui_nsstring(env, text, "");
+  osui_on_main(^{
+    [view insertText:nsText replacementRange:[view selectedRange]];
+  });
+}
+
+// Writes the caret's screen rectangle {x, y, width, height} into the supplied
+// 4-element int array. The caret sits at the selection's end; the rect is the
+// first logical rectangle of that character range, which the SDK documents as
+// screen coordinates — exactly what a popup positioning itself next to the
+// caret needs. The size can be negative when the text flows to the left, so
+// the rect is normalised to positive extents. A zero rectangle means the caret
+// has no layout to report (no window, or no text yet).
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetCaretRect(JNIEnv *env,
+    jobject thiz, jlong handle, jintArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  __block NSRect rect = NSZeroRect;
+  if (view) {
+    osui_on_main(^{
+      @autoreleasepool {
+        NSRange sel = [view selectedRange];
+        NSRect r = [view firstRectForCharacterRange:sel actualRange:NULL];
+        if (r.size.width < 0) { r.origin.x += r.size.width; r.size.width = -r.size.width; }
+        if (r.size.height < 0) { r.origin.y += r.size.height; r.size.height = -r.size.height; }
+        rect = r;
+      }
+    });
+  }
+
+  jint buf[4];
+  buf[0] = (jint)rect.origin.x;
+  buf[1] = (jint)rect.origin.y;
+  buf[2] = (jint)rect.size.width;
+  buf[3] = (jint)rect.size.height;
+  (*env)->SetIntArrayRegion(env, out, 0, 4, buf);
+}
+
+// Applies display attributes to the character range [from, from + length):
+// the foreground colour is always applied, the background only when `bg`
+// holds 4 components with a positive alpha, and bold / italic derive the
+// matching font traits from the area's own font. The text itself is untouched
+// and no event fires — highlighting is presentation only.
+//
+// The colour arrays are read off the JNI boundary before hopping to the main
+// queue: they are JVM memory, only safe to read on the calling thread. The
+// components ride into the block as plain scalars (a C array cannot be
+// captured by one), and the range is clamped against the document on the main
+// thread, where the text storage lives.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaHighlightRange(JNIEnv *env,
+    jobject thiz, jlong handle, jint from, jint length, jdoubleArray fg,
+    jdoubleArray bg, jboolean bold, jboolean italic) {
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+
+  // Read the colours up front (see above); an absent or short array reads as
+  // "no colour".
+  jboolean hasFg = (fg != NULL) && ((*env)->GetArrayLength(env, fg) >= 4);
+  jboolean hasBg = (bg != NULL) && ((*env)->GetArrayLength(env, bg) >= 4);
+  jdouble fgR = 0, fgG = 0, fgB = 0, fgA = 1;
+  jdouble bgR = 0, bgG = 0, bgB = 0, bgA = 1;
+  if (hasFg) {
+    jdouble tmp[4];
+    (*env)->GetDoubleArrayRegion(env, fg, 0, 4, tmp);
+    fgR = tmp[0]; fgG = tmp[1]; fgB = tmp[2]; fgA = tmp[3];
+  }
+  if (hasBg) {
+    jdouble tmp[4];
+    (*env)->GetDoubleArrayRegion(env, bg, 0, 4, tmp);
+    bgR = tmp[0]; bgG = tmp[1]; bgB = tmp[2]; bgA = tmp[3];
+  }
+  // Clamp the negative side of the range here, off the main queue; the upper
+  // clamp needs the document length, which only the main thread can read.
+  jint start = (from < 0) ? 0 : from;
+  jint count = (length < 0) ? 0 : length;
+
+  osui_on_main(^{
+    @autoreleasepool {
+      NSTextStorage *storage = [view textStorage];
+      if (!storage) return;
+      NSUInteger len = [storage length];
+      if ((NSUInteger)start > len) return;
+      NSUInteger end = ((NSUInteger)start + (NSUInteger)count > len)
+                           ? len
+                           : (NSUInteger)start + (NSUInteger)count;
+      if (end <= (NSUInteger)start) return;   // empty (or fully clamped) range
+      NSRange range = NSMakeRange((NSUInteger)start, end - (NSUInteger)start);
+
+      NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+      attrs[NSForegroundColorAttributeName] =
+          [NSColor colorWithSRGBRed:fgR green:fgG blue:fgB alpha:fgA];
+      if (hasBg && bgA > 0) {
+        attrs[NSBackgroundColorAttributeName] =
+            [NSColor colorWithSRGBRed:bgR green:bgG blue:bgB alpha:bgA];
+      }
+      // Keep the area's own font on the range — an attribute write replaces
+      // every attribute in it — deriving the bold / italic traits when asked.
+      NSFont *font = [view font] ?: [NSFont systemFontOfSize:0];
+      if (bold) {
+        font = [[NSFontManager sharedFontManager] convertFont:font
+                                                  toHaveTrait:NSBoldFontMask];
+      }
+      if (italic) {
+        font = [[NSFontManager sharedFontManager] convertFont:font
+                                                  toHaveTrait:NSItalicFontMask];
+      }
+      attrs[NSFontAttributeName] = font;
+
+      [storage setAttributes:attrs range:range];
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Text area: Scala text-change callback registration
 // ---------------------------------------------------------------------------
 // Shares the text field's registration table and TextChangeCallback
@@ -332,6 +542,59 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetTextChangeCallback(
     g_texts[slot].handle   = handle;
     g_texts[slot].callback = (*env)->NewGlobalRef(env, callback);
     g_texts[slot].cls = (jclass)(*env)->NewGlobalRef(env,
+        (*env)->GetObjectClass(env, callback));
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
+// Text area: Scala key callback registration
+// ---------------------------------------------------------------------------
+// Shares the keyboard's registration table and KeyCallback contract: a text
+// area reports the same KeyEvent, so both route through the same dispatch (the
+// fire dispatcher picks the down or the up method from the event's
+// direction). At most one registration per native handle; a NULL callback
+// removes it.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetKeyCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_keyCount; i++) {
+    if (g_keys[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_keys[slot].callback) (*env)->DeleteGlobalRef(env, g_keys[slot].callback);
+      if (g_keys[slot].cls)      (*env)->DeleteGlobalRef(env, g_keys[slot].cls);
+      if (slot != g_keyCount - 1) g_keys[slot] = g_keys[g_keyCount - 1];
+      memset(&g_keys[g_keyCount - 1], 0, sizeof(OsuiKeyReg));
+      g_keyCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_keyCount == g_keyCap) {
+        int newCap = g_keyCap ? g_keyCap * 2 : 16;
+        OsuiKeyReg *grown = (OsuiKeyReg *)realloc(g_keys,
+            (size_t)newCap * sizeof(OsuiKeyReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_keys    = grown;
+        g_keyCap  = newCap;
+      }
+      slot = g_keyCount++;
+      memset(&g_keys[slot], 0, sizeof(OsuiKeyReg));
+    }
+    if (g_keys[slot].callback) (*env)->DeleteGlobalRef(env, g_keys[slot].callback);
+    if (g_keys[slot].cls)      (*env)->DeleteGlobalRef(env, g_keys[slot].cls);
+    g_keys[slot].handle   = handle;
+    g_keys[slot].callback = (*env)->NewGlobalRef(env, callback);
+    // Remember the runtime class so method lookup is never ambiguous.
+    g_keys[slot].cls = (jclass)(*env)->NewGlobalRef(env,
         (*env)->GetObjectClass(env, callback));
   }
 
@@ -397,6 +660,64 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaType(JNIEnv *e
       // Append at the end, exactly as typing would.
       NSRange end = NSMakeRange([[area string] length], 0);
       [area insertText:nsText replacementRange:end];
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Test helpers: press / release a key on a text area as if the user did.
+//
+// Each synthesises a real NSEvent and invokes the view's keyDown:/keyUp:
+// directly (the same probe-verified path the keyboard's helpers use: the
+// handler fires synchronously with no run loop and no key window), so the
+// OsuiTextAreaView override — extraction and dispatch included — is exercised
+// rather than bypassed, and the text view's own editing behaviour still runs
+// after the report.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaKeyDown(JNIEnv *env,
+    jobject thiz, jlong handle, jstring key, jint keyCode, jint modifiers) {
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  NSString *nsKey = osui_nsstring(env, key, "");
+  NSEventModifierFlags cocoaMods = osui_cocoa_modifiers(modifiers);
+  osui_on_main(^{
+    @autoreleasepool {
+      NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                        location:NSMakePoint(0, 0)
+                                   modifierFlags:cocoaMods
+                                       timestamp:[NSDate timeIntervalSinceReferenceDate]
+                                    windowNumber:0
+                                          context:nil
+                                       characters:nsKey
+                           charactersIgnoringModifiers:nsKey
+                                         isARepeat:NO
+                                            keyCode:(unsigned short)keyCode];
+      [view keyDown:event];
+    }
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTextAreaKeyUp(JNIEnv *env,
+    jobject thiz, jlong handle, jstring key, jint keyCode, jint modifiers) {
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  NSString *nsKey = osui_nsstring(env, key, "");
+  NSEventModifierFlags cocoaMods = osui_cocoa_modifiers(modifiers);
+  osui_on_main(^{
+    @autoreleasepool {
+      NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyUp
+                                        location:NSMakePoint(0, 0)
+                                   modifierFlags:cocoaMods
+                                       timestamp:[NSDate timeIntervalSinceReferenceDate]
+                                    windowNumber:0
+                                          context:nil
+                                       characters:nsKey
+                           charactersIgnoringModifiers:nsKey
+                                         isARepeat:NO
+                                            keyCode:(unsigned short)keyCode];
+      [view keyUp:event];
     }
   });
 }

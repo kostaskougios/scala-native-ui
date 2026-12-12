@@ -1,0 +1,159 @@
+# Plan — AIDE, a plugin-based IDE in Scala 3
+
+AIDE is a native UI IDE built on the osui Scala ↔ native UI bridge
+(`common` + `macos` modules). The IDE **core** provides only the basics:
+windows, the menu framework, the editor framework, project management and
+the plugin host. Everything else — file management, settings, language
+support — is a **plugin in its own sbt module**.
+
+Legend: `[x]` implemented, `[ ]` not yet implemented.
+
+## Architecture at a glance
+
+```
+scala/aide          AIDE launcher (main class, wires core + all plugins)
+scala/ide           IDE core: plugin host, windows, menus, editor framework,
+                    project management, settings SPI (in-memory default)
+scala/ide-settings  plugin: YAML settings engine (~/.aide/settings.yaml,
+                    keys.yaml), auto-reload
+scala/ide-files     plugin: tree file view of the open project
+scala/ide-csv       plugin: CSV syntax highlighting (.csv)
+scala/ide-xml       plugin: XML highlighting + autocomplete (.xml),
+                    "Format" submenu in the Edit menu
+scala/ide-git       plugin: git operations via the `git` command, own menu
+                    when the project dir is a configured git repo
+```
+
+- Plugins are discovered with `java.util.ServiceLoader`
+  (`META-INF/services/osui.ide.IdePlugin`), so each plugin module is just a
+  classpath entry; the core never depends on a plugin.
+- Panels (file manager, errors panel, …) live in `Stack` containers.
+  `Stack.add` reparents natively (`removeFromSuperview` + adopt), so moving a
+  panel between windows is remove-from-old-stack + add-to-new-stack; a new
+  native `reparent` covers moving into any other container.
+- Settings follow a SPI: the core defines the contract with an in-memory
+  default; the `ide-settings` plugin supplies the YAML implementation
+  (auto-reloaded) and registers it with the host.
+
+## 0. UI-lib gaps to close first (tracked in ui-lib-plan.md too)
+
+The IDE needs UI primitives the bridge does not expose yet. Each item below
+gets added to `ui-lib-plan.md`, implemented in `common` + `macos` (Scala +
+ObjC + JNI), and tested before the IDE builds on it.
+
+- [x] Menu — submenu: `UiMenu.addSubmenu(title): UiMenu` (native NSMenuItem
+  carrying an NSMenu; existing item APIs already resolve `[parent submenu]`)
+- [x] Menu item — standard action (cut / copy / paste / select all / undo /
+  redo via responder-chain selectors) + key equivalent
+- [x] Text area — syntax highlighting: apply foreground/background/font
+  attributes to a character range
+- [x] Text area — caret position, selection range, insert-at-caret, caret
+  rect in screen coordinates (for popup positioning)
+- [x] Text area — key events (key down/up delivered to the text area itself,
+  not only the separate Keyboard widget)
+- [x] Native reparent: move a widget to another container/window after
+  creation (`removeFromSuperview` + re-attach), with a Scala `moveTo` helper
+- [x] Rebuild `libosui_jni.dylib` and re-run the UI-lib test suites
+
+## 1. Build & module skeleton
+
+- [x] Add `ide`, `ide-settings`, `ide-files`, `ide-csv`, `ide-xml`, `ide-git`
+  and `aide` modules to `build.sbt` (root aggregates them; plugins depend on
+  `common` + `macos`; `ide` core depends on `common` + `macos`; `aide`
+  depends on everything, `fork := true` + `-XstartOnFirstThread`)
+- [x] Every module compiles with an empty skeleton
+
+## 2. AIDE core (`scala/ide`)
+
+- [ ] Plugin SPI: `IdePlugin` (id, name, onLoad/onUnload, menu contribution,
+  editor contribution, project hooks), `IdeHost` facade
+- [ ] Plugin discovery: `ServiceLoader` scan of `META-INF/services`,
+  ordered load, unload on shutdown, load errors reported but non-fatal
+- [ ] Settings SPI in core: read-only settings view + change subscription,
+  in-memory default store (the `ide-settings` plugin replaces it)
+- [ ] Key bindings: command registry (id → runnable), binding resolution from
+  a keys table, dispatch on editor key events
+- [ ] Window manager: create/close multiple windows, track open windows,
+  route close events; each window hosts panels in a stack
+- [ ] Panels: a dockable panel registry — an errors/output panel provided by
+  the core (plugins report messages to it) and panels contributed by plugins
+  (e.g. the file tree); each panel has an id, title and content widget
+- [ ] Panel moving: move a panel (file manager / errors panel) between
+  windows via the stacks; windows without a panel show a placeholder
+- [ ] Menu framework: build the menu bar —
+  - [ ] File menu: New, Open File…, Open Project…, Close File, Save, Save
+    As…, Close Window, Quit
+  - [ ] Edit menu: Undo, Redo, Cut, Copy, Paste, Select All
+  - [ ] Plugin menu contribution API: plugins add whole menus or submenus to
+    existing IDE menus (e.g. XML's "Format" submenu under Edit)
+- [ ] Project management: Open Project via folder chooser; the project is a
+  user-chosen directory; remember it; notify plugins of open/close
+- [ ] Editor framework (a powerful text editor):
+  - [ ] Editor widget built on `UiTextArea` (text get/set, dirty flag)
+  - [ ] File type registry: plugins register file extensions → editor
+    configuration (highlighting rules, autocomplete provider)
+  - [ ] Syntax highlighting engine: rules applied to the text area via the
+    new range-attribute API, re-applied on text change
+  - [ ] Autocomplete: trigger on typing/key binding, candidate popup near the
+    caret, filter-as-you-type, insert on accept, dismiss on escape
+  - [ ] Pluggable editor actions: plugins register actions (id, key binding,
+    context-menu entry) that operate on the active editor
+  - [ ] Open/save files into editors; extension → editor configuration lookup
+- [ ] AIDE launcher (`scala/aide`): `main` boots the host, loads plugins,
+  opens the first window; quits cleanly
+
+## 3. Plugins
+
+### 3.1 Settings plugin (`scala/ide-settings`)
+
+- [ ] Minimal YAML reader/writer (hand-written, no external deps; nested maps,
+  scalars, comments) — enough for settings + key bindings
+- [ ] `~/.aide/settings.yaml` store: load, save, register with the core host
+- [ ] Auto-reload: poll the file's mtime with `UiTimer`; on change, re-read
+  and notify subscribers (user-editable file must not need a restart)
+- [ ] `keys.yaml`: load configurable key bindings into the core's command
+  registry; auto-reload like settings.yaml
+- [ ] Missing/corrupt files: fall back to defaults, never crash
+
+### 3.2 File tree plugin (`scala/ide-files`)
+
+- [ ] Tree view (`UiTree`) of the open project's directory hierarchy
+- [ ] Double-click / action opens a file in the editor (text files)
+- [ ] Refresh on project change; sensible sort (dirs first)
+- [ ] Lives in a panel that the window manager can move between windows
+
+### 3.3 CSV editor plugin (`scala/ide-csv`)
+
+- [ ] Register the `.csv` extension with the editor framework
+- [ ] Syntax highlighting: header row vs data rows, delimiter/column tinting
+- [ ] Highlighting survives edits (re-applied on text change)
+
+### 3.4 XML editor plugin (`scala/ide-xml`)
+
+- [ ] Register the `.xml` extension with the editor framework
+- [ ] Syntax highlighting: tags, attribute names, attribute values, comments,
+  text content
+- [ ] Autocomplete: detect elements & attributes **from the file being
+  edited** (parse the document, offer open elements / in-scope attributes)
+- [ ] Add a "Format" submenu to the Edit menu (re-indent / pretty-print the
+  active XML editor)
+
+### 3.5 Git plugin (`scala/ide-git`)
+
+- [ ] Detect whether the project directory is a configured git repo
+- [ ] Add its own menu to the menu bar **only when** the project is a git
+  repo (removed when the project changes / closes)
+- [ ] Operations shell out to the `git` command: status, add, commit, log,
+  push, pull; results surfaced to the user (output panel / alerts)
+- [ ] Errors (not a repo, git missing, command failure) reported, never fatal
+
+## 4. Integration & polish
+
+- [ ] `sbt aide/run` starts AIDE with all plugins loaded
+- [ ] End-to-end smoke: open a project, browse the file tree, open a .csv and
+  a .xml file (highlighting + XML autocomplete), edit the XML "Format"
+  submenu, git menu appears for a repo, settings/keys reload on edit
+- [ ] Multi-window check: open a second window, move the file-manager panel
+  and the errors panel into it, move them back
+- [ ] Tick every box above; update `ui-lib-plan.md` for the closed UI gaps
+- [ ] Commit per convention (`qwen4:35b-a3b-nvfp4: …`) after each phase
