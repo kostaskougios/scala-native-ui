@@ -21,10 +21,10 @@ import osui.macos.JniBridge
  * number is ignored).
  */
 final class ProgressBar private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiProgressBar:
+) extends UiProgressBar with DisposableSupport:
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)

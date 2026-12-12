@@ -27,13 +27,20 @@ import scala.collection.mutable.ArrayBuffer
  * its own.
  */
 final class Scroller private[osui] (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiScroller:
+) extends UiScroller with DisposableSupport:
 
   /** The scroller's content, in creation order (at most one). */
   private val kids = ArrayBuffer.empty[UiComponent]
+
+  // Disposal cascades down the tree: every child is disposed first, then the
+  // container's own native object — releasing the parent first would leave
+  // the children's views pointing at a released superview.
+  override def dispose(): Unit =
+    kids.synchronized(kids.foreach(_.dispose()))
+    super.dispose()
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)

@@ -23,11 +23,18 @@ import java.util.concurrent.atomic.AtomicLong
  * to know which platform it is compiled against.
  */
 final class Window private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge
-) extends UiWindow:
+) extends UiWindow with DisposableSupport:
 
   private val kids = scala.collection.mutable.ArrayBuffer.empty[UiComponent]
+
+  // Disposal cascades down the tree: every child is disposed first, then the
+  // container's own native object — releasing the parent first would leave
+  // the children's views pointing at a released superview.
+  override def dispose(): Unit =
+    kids.synchronized(kids.foreach(_.dispose()))
+    super.dispose()
 
   /** Close listeners keyed by subscription handle. */
   private val closeListeners = new ConcurrentHashMap[Long, () => Unit]()

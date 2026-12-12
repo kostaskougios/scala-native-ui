@@ -19,6 +19,13 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRunLoop(JNIEnv *env, jobject thiz);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject thiz);
 
+/* ---- disposal ---- */
+/* Release every callback registration for `handle` and then release the native
+ * object itself on the main queue. A zero handle is a no-op, which is what
+ * makes a disposed component inert (osui_dispose.m). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDispose(JNIEnv *env, jobject thiz,
+    jlong handle);
+
 /* ---- window ---- */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, jobject thiz,
     jstring title, jint x, jint y, jint w, jint h);

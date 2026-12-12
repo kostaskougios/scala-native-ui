@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * rendered as a string, and writing it parses back and moves the pick.
  */
 final class DatePicker private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiDatePicker:
+) extends UiDatePicker with DisposableSupport:
 
   /** Listeners registered against this picker, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, DateChangeEvent => Unit]()

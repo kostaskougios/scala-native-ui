@@ -30,10 +30,10 @@ import java.util.concurrent.atomic.AtomicLong
  * and replaces the font.
  */
 final class FontChooser private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiFontChooser:
+) extends UiFontChooser with DisposableSupport:
 
   /** Listeners registered against this chooser, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, FontChangeEvent => Unit]()

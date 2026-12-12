@@ -1,11 +1,28 @@
 package osui.common
 
 /**
+ * A component that can release the native resources it holds.
+ *
+ * `dispose()` releases the component's native handle and every resource tied
+ * to it: callback registrations are removed (no more events fire), a timer is
+ * cancelled, a window is untracked and released, and a view is removed from
+ * its parent and released. After disposal the component is inert: every method
+ * is a no-op and [[isDisposed]] is `true`. Disposing an already-disposed
+ * component is a no-op.
+ */
+trait UiDisposable:
+  /** Release the native resources held by this component. */
+  def dispose(): Unit
+
+  /** Whether this component has been disposed. */
+  def isDisposed: Boolean
+
+/**
  * The root of the widget hierarchy. Every OS-specific widget implements this
  * trait. Implementations live in the per-OS modules and call into native code
  * via JNI.
  */
-trait UiComponent:
+trait UiComponent extends UiDisposable:
   /** Stable identifier for this component, used to route native events. */
   def id: Long
 
@@ -812,7 +829,7 @@ trait UiRadioButton extends UiComponent:
  * Programmatic changes ([[selectIndex]]) are silent, matching the other
  * stateful widgets — only user-driven selection fires events.
  */
-trait UiRadioButtonGroup:
+trait UiRadioButtonGroup extends UiDisposable:
   /** Stable identifier for this group, used to route native events. */
   def id: Long
 
@@ -1569,7 +1586,7 @@ trait UiTabStrip extends UiComponent:
  * one that needs no run loop. A listener that touches UI must hop to the UI
  * thread itself.
  */
-trait UiTimer:
+trait UiTimer extends UiDisposable:
   /** Stable identifier, echoed back on every tick event. */
   def id: Long
 
@@ -1607,7 +1624,7 @@ trait UiTimer:
  * [[UiMenuRadioGroup]]. They are added in order and reported back in that
  * order, so the dropdown mirrors the order they were added.
  */
-trait UiMenu:
+trait UiMenu extends UiDisposable:
   /** Stable identifier for this menu. */
   def id: Long
 
@@ -1665,7 +1682,7 @@ trait UiMenu:
  * named menu and returns it, [[removeMenu]] takes one back out, and [[menus]]
  * reports them all.
  */
-trait UiMenuBar:
+trait UiMenuBar extends UiDisposable:
   /** Stable identifier for this menu bar. */
   def id: Long
 
@@ -1690,7 +1707,7 @@ trait UiMenuBar:
  * in a window. Its title is the label the dropdown shows for it, and writing the
  * title renames it.
  */
-trait UiMenuItem:
+trait UiMenuItem extends UiDisposable:
   /** Stable identifier for this menu item. */
   def id: Long
 
@@ -1806,7 +1823,7 @@ trait UiMenuRadioGroup:
  * added in order and reported back in that order, so the pop-up mirrors the
  * order they were added.
  */
-trait UiContextMenu:
+trait UiContextMenu extends UiDisposable:
   /** Stable identifier for this context menu. */
   def id: Long
 

@@ -23,6 +23,16 @@ class JniBridge:
   /** Stop the AppKit event loop (causes nRunLoop to return). */
   @native def nAppStop(): Unit
 
+  // ---- disposal ----
+  /**
+   * Release the native resources behind a component's handle: every callback
+   * registration for the handle is removed (so no event can fire again), then
+   * the native object itself is released on the main queue. A zero handle is a
+   * no-op, which is what makes a disposed component inert: the Scala side
+   * zeroes the handle after this returns.
+   */
+  @native def nDispose(handle: Long): Unit
+
   // ---- window ----
   @native def nWindowCreate(title: String, x: Int, y: Int, w: Int, h: Int): Long
   @native def nWindowOpen(handle: Long): Unit

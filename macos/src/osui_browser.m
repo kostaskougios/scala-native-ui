@@ -88,6 +88,19 @@ static void osui_browser_report_selection(jlong handle, OsuiBrowserTarget *targe
   return self;
 }
 
+// Releases what the target owns: the node labels, the parent indices, the
+// stable item objects and the enclosing scroll view. The disposal module
+// releases the target when the browser is disposed; the scroll view — what
+// the parent actually holds — goes with it.
+- (void)dealloc {
+  [_labels release];
+  [_parents release];
+  [_models release];
+  [_roots release];
+  [_scrollView release];
+  [super dealloc];
+}
+
 // --- data source: the columns are derived from the parent indices -----------
 // The root level holds every node whose parent is -1; a node's children are
 // every node whose parent is that node's flat index.

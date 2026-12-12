@@ -28,10 +28,10 @@ import java.util.concurrent.atomic.AtomicLong
  * out to every registered listener.
  */
 final class SegmentedControl private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiSegmentedControl:
+) extends UiSegmentedControl with DisposableSupport:
 
   /** Listeners registered against this control, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

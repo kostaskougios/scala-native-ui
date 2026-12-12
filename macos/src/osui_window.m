@@ -14,12 +14,6 @@
 // change when a window accepts focus: NSWindow asks `canBecomeKeyWindow` on
 // the window itself, and for a titled window the default is YES only when it
 // is a normal window.
-@interface OsuiWindow : NSWindow
-
-/// Set from Scala via `nWindowSetFocusable`.
-@property (nonatomic, assign) BOOL focusable;
-@end
-
 @implementation OsuiWindow
 
 - (instancetype)initWithContentRect:(NSRect)contentRect

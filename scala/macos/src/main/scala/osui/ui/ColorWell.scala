@@ -30,10 +30,10 @@ import java.util.concurrent.atomic.AtomicLong
  * parses back and replaces the colour.
  */
 final class ColorWell private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiColorWell:
+) extends UiColorWell with DisposableSupport:
 
   /** Listeners registered against this well, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ColorChangeEvent => Unit]()

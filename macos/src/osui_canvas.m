@@ -53,6 +53,13 @@
 
 @implementation OsuiCanvas
 
+// Releases the image data this view owns. The disposal module releases the
+// view when the canvas is disposed; the data goes with it.
+- (void)dealloc {
+  [_data release];
+  [super dealloc];
+}
+
 // Paint the commands: parse the record stream and stroke/fill each shape.
 - (void)drawRect:(NSRect)dirtyRect {
   [super drawRect:dirtyRect];

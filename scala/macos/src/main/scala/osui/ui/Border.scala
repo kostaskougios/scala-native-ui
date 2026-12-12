@@ -42,13 +42,20 @@ import scala.collection.mutable.ArrayBuffer
  * changes.
  */
 final class Border private[osui] (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiBorder:
+) extends UiBorder with DisposableSupport:
 
   /** The border's children, in creation order. */
   private val kids = ArrayBuffer.empty[UiComponent]
+
+  // Disposal cascades down the tree: every child is disposed first, then the
+  // container's own native object — releasing the parent first would leave
+  // the children's views pointing at a released superview.
+  override def dispose(): Unit =
+    kids.synchronized(kids.foreach(_.dispose()))
+    super.dispose()
   /** The region each child occupies. */
   private val regions = mutable.Map.empty[UiComponent, BorderRegion]
 

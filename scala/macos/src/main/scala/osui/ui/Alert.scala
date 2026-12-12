@@ -32,10 +32,10 @@ import java.util.concurrent.atomic.AtomicLong
  * round-trips), and it carries no accessibility label or role of its own.
  */
 final class Alert private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiAlert:
+) extends UiAlert with DisposableSupport:
 
   /** Listeners registered against this alert, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, AlertEvent => Unit]()

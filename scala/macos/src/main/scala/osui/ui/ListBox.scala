@@ -28,10 +28,10 @@ import java.util.concurrent.atomic.AtomicLong
  * out to every registered listener.
  */
 final class ListBox private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiListBox:
+) extends UiListBox with DisposableSupport:
 
   /** Listeners registered against this list box, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

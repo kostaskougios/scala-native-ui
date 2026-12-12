@@ -64,6 +64,13 @@
   return self;
 }
 
+// Releases what the target owns: the remembered family. The disposal module
+// releases the target when the font chooser is disposed.
+- (void)dealloc {
+  [_lastFamily release];
+  [super dealloc];
+}
+
 - (void)osuiOpenChooser:(id)sender {
   NSFontManager *fm = [NSFontManager sharedFontManager];
   // Show the chooser's current font in the panel before opening it.

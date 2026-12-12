@@ -445,4 +445,52 @@ void osui_fire_drop(jlong handle, NSString *data);
 @property(nonatomic, copy) NSString *lastValue;
 @end
 
+// ---------------------------------------------------------------------------
+// Declared here so the disposal module (osui_dispose.m) can reach them without
+// a circular include. Definitions live in the widget translation units.
+// ---------------------------------------------------------------------------
+
+// The window subclass: the main window. The focusable flag is set from Scala.
+@interface OsuiWindow : NSWindow
+@property (nonatomic, assign) BOOL focusable;
+@end
+
+// The timer's target: owns the GCD dispatch source. Kept alive by the
+// never-release convention; the disposal module releases it.
+@interface OsuiTimerTarget : NSObject
+@property(nonatomic, assign) dispatch_source_t source;
+@property(nonatomic, assign) jlong intervalMs;
+@property(nonatomic, assign) BOOL running;
+@end
+
+// The radio group: owns the shared parent view, the group's action selector
+// and the member buttons. Not a view itself. The disposal module releases it
+// (and every member target first, each of which retains the group), so its
+// dealloc must release what it owns.
+@interface OsuiRadioGroup : NSObject
+@property(nonatomic, retain) NSView *parent;
+@property(nonatomic, assign) SEL action;
+@property(nonatomic, retain) NSMutableArray *members;
+- (instancetype)initWithParent:(NSView *)view action:(SEL)sel;
+- (void)addMember:(NSButton *)button;
+- (void)syncMemberStates;
+@end
+
+// The action target of one radio button: it retains the group, so the group's
+// retain count only reaches zero once every member target is gone. Created
+// with alloc/init and, until disposal, never released; the disposal module
+// releases it when the group goes.
+@interface OsuiRadioTarget : NSObject
+{
+  jlong handle;
+}
+- (instancetype)initWithHandle:(jlong)h state:(NSInteger)s;
+- (void)osui_handleFire:(id)sender;
+// The state the control held before the last reported change. Kept in step
+// with the control by OsuiRadioGroup's syncMemberStates, because AppKit
+// clears the other members silently.
+@property(nonatomic) NSInteger lastState;
+@property(nonatomic, retain) OsuiRadioGroup *group;
+@end
+
 #endif /* OSUI_INTERNAL_H */

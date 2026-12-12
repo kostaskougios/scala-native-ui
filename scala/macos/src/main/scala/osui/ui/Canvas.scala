@@ -30,10 +30,10 @@ import java.nio.ByteOrder
  * always empty and writing it is ignored.
  */
 final class Canvas private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiCanvas:
+) extends UiCanvas with DisposableSupport:
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)

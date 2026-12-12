@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * it has no true mixed state, so [[supportsMixedState]] is false.
  */
 final class SwitchButton private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiSwitchButton:
+) extends UiSwitchButton with DisposableSupport:
 
   /** Listeners registered against this switch, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ToggleEvent => Unit]()

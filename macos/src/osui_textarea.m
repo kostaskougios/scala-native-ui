@@ -60,6 +60,15 @@
   return self;
 }
 
+// Releases what the target owns: the remembered value and the enclosing scroll
+// view. The disposal module releases the target when the text area is
+// disposed; the scroll view — what the parent actually holds — goes with it.
+-(void)dealloc {
+  [_scrollView release];
+  [_lastValue release];
+  [super dealloc];
+}
+
 // AppKit calls this while the user types or pastes into the observed area.
 -(void)textDidChange:(NSNotification *)note {
   NSTextView *view = (NSTextView *)note.object;

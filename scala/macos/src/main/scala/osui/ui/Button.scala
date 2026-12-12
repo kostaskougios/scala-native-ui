@@ -27,10 +27,10 @@ import java.util.concurrent.atomic.AtomicLong
  * native callback out to every registered listener.
  */
 final class Button private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiComponent with ActionComponent:
+) extends UiComponent with ActionComponent with DisposableSupport:
 
   /** Listeners registered against this button, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ActionEvent => Unit]()

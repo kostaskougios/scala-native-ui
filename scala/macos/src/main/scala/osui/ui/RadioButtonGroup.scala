@@ -23,13 +23,20 @@ import java.util.concurrent.atomic.AtomicLong
  * (which the toolkit may still report) does not fire a repeat event.
  */
 final class RadioButtonGroup private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiRadioButtonGroup:
+) extends UiRadioButtonGroup with DisposableSupport:
 
   /** The group's members, in creation order. */
   private val members = scala.collection.mutable.ArrayBuffer.empty[RadioButton]
+
+  // Disposal cascades: the group's members go first, then the group itself —
+  // the group's native release drops every member's action target, and each
+  // target retains the group, so the members must be gone before it is.
+  override def dispose(): Unit =
+    members.synchronized(members.foreach(_.dispose()))
+    super.dispose()
 
   /** Selection listeners keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

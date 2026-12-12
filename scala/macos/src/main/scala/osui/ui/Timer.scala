@@ -30,11 +30,11 @@ import java.util.concurrent.atomic.AtomicLong
  * stopped, so callers stop the timers they start.
  */
 final class Timer private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long,
     val intervalMs: Int
-) extends UiTimer:
+) extends UiTimer with DisposableSupport:
 
   /** Listeners registered against this timer, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, TickEvent => Unit]()

@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * registered listener.
  */
 final class CheckMenuItem private[osui] (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiCheckMenuItem:
+) extends UiCheckMenuItem with DisposableSupport:
 
   /** Activation listeners, keyed by subscription handle. */
   private val actionListeners = new ConcurrentHashMap[Long, ActionEvent => Unit]()

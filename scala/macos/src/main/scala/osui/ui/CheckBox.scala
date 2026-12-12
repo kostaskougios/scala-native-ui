@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * listener.
  */
 final class CheckBox private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiCheckBox:
+) extends UiCheckBox with DisposableSupport:
 
   /** Listeners registered against this box, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ToggleEvent => Unit]()

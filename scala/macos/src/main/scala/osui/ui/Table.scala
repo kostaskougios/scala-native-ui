@@ -33,10 +33,10 @@ import java.util.concurrent.atomic.AtomicLong
  * out to every registered listener.
  */
 final class Table private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiTable:
+) extends UiTable with DisposableSupport:
 
   /** Listeners registered against this table, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

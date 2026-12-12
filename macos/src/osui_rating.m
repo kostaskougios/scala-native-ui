@@ -72,6 +72,13 @@
   return self;
 }
 
+// Releases what the target owns: the star buttons. The disposal module
+// releases the target when the rating control is disposed.
+- (void)dealloc {
+  [_stars release];
+  [super dealloc];
+}
+
 // AppKit calls this when the user clicks a star. The star's tag is its 0-based
 // index, so the rating is the tag + 1. A re-rating of the same value reports
 // nothing: the remembered rating only moves when the rating actually changes.

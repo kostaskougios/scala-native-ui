@@ -28,10 +28,10 @@ import java.util.concurrent.atomic.AtomicLong
  * every registered listener of its kind.
  */
 final class SearchField private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiSearchField:
+) extends UiSearchField with DisposableSupport:
 
   /** Text-change listeners, keyed by subscription handle. */
   private val textListeners = new ConcurrentHashMap[Long, ValueChangeEvent => Unit]()

@@ -34,10 +34,10 @@ import java.util.concurrent.atomic.AtomicLong
  * [[Window]]'s, so `Rectangle(x, y, w, h)` round-trips through [[bounds]].
  */
 final class Dialog private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiDialog:
+) extends UiDialog with DisposableSupport:
 
   /** Listeners registered against this dialog, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, DialogEvent => Unit]()

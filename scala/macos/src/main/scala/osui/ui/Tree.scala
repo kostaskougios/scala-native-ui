@@ -36,10 +36,10 @@ import java.util.concurrent.atomic.AtomicLong
  * every registered listener.
  */
 final class Tree private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiTree:
+) extends UiTree with DisposableSupport:
 
   /** Listeners registered against this tree, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

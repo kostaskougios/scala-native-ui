@@ -32,10 +32,10 @@ import java.util.concurrent.atomic.AtomicLong
  * class fans that single native callback out to every registered listener.
  */
 final class ImageView private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiImageView:
+) extends UiImageView with DisposableSupport:
 
   /** Listeners registered against this image view, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ActionEvent => Unit]()

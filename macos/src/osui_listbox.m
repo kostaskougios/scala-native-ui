@@ -58,6 +58,15 @@
   return self;
 }
 
+// Releases what the target owns: the item list and the enclosing scroll view.
+// The disposal module releases the target when the list box is disposed; the
+// scroll view — what the parent actually holds — goes with it.
+- (void)dealloc {
+  [_items release];
+  [_scrollView release];
+  [super dealloc];
+}
+
 // --- data source: the table paints one row per item -----------------------
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView {
   (void)tableView;

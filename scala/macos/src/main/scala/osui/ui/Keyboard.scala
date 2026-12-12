@@ -35,10 +35,10 @@ import java.util.concurrent.atomic.AtomicLong
  * it.
  */
 final class Keyboard private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiComponent with KeyComponent:
+) extends UiComponent with KeyComponent with DisposableSupport:
 
   /** Key-down listeners keyed by subscription handle. */
   private val downListeners = new ConcurrentHashMap[Long, KeyEvent => Unit]()

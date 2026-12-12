@@ -26,10 +26,10 @@ import java.util.concurrent.atomic.AtomicLong
  * listener.
  */
 final class RadioButton private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiRadioButton:
+) extends UiRadioButton with DisposableSupport:
 
   /** Listeners registered against this button, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ToggleEvent => Unit]()

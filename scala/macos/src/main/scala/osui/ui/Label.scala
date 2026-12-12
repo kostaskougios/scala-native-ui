@@ -16,10 +16,10 @@ import osui.macos.JniBridge
  * event handlers (see `osui.examples.LabelExample`).
  */
 final class Label private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiLabel:
+) extends UiLabel with DisposableSupport:
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)

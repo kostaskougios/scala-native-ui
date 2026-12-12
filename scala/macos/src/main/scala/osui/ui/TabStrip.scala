@@ -33,10 +33,10 @@ import java.util.concurrent.atomic.AtomicLong
  * is silent: only a user-driven pick reports an event.
  */
 final class TabStrip private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiTabStrip:
+) extends UiTabStrip with DisposableSupport:
 
   /** Listeners registered against this tab strip, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

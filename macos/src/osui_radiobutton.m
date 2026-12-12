@@ -20,49 +20,12 @@
 // unlimited, independent exclusivity without the native layer having to
 // clear anything itself.
 //
-// Lifetime: the group is created with alloc/init and deliberately never
-// released (this module is compiled without ARC, matching OsuiButtonTarget
-// and OsuiCheckTarget), so it outlives its members.
+// Lifetime: the group and its member targets are created with alloc/init and
+// deliberately never released (this module is compiled without ARC, matching
+// OsuiButtonTarget and OsuiCheckTarget), so they outlive their members —
+// until the disposal module releases them. Both classes are declared in
+// osui_internal.h so the disposal module can reach them.
 // ---------------------------------------------------------------------------
-
-@class OsuiRadioGroup;
-
-// The action target of one radio button. AppKit calls the group's action
-// selector on it when the user clicks the button; the shared handler
-// (osui_handleFire:) is also reached through the dynamically added IMP.
-//
-// Lifetime: created with alloc/init and deliberately never released (this
-// module is compiled without ARC, matching OsuiButtonTarget and
-// OsuiCheckTarget), so it outlives the button it observes.
-@interface OsuiRadioTarget : NSObject
-{
-  jlong handle;
-}
-
-- (instancetype)initWithHandle:(jlong)h state:(NSInteger)s;
-- (void)osui_handleFire:(id)sender;
-
-// The state the control held before the last reported change. Kept in step
-// with the control by OsuiRadioGroup's syncMemberStates, because AppKit
-// clears the other members silently.
-@property(nonatomic) NSInteger lastState;
-@property(nonatomic, retain) OsuiRadioGroup *group;
-@end
-
-@interface OsuiRadioGroup : NSObject
-
-/// The superview every member button shares — half of AppKit's grouping key.
-@property(nonatomic, retain) NSView *parent;
-/// The action selector unique to this group — the other half of the key.
-@property(nonatomic, assign) SEL action;
-/// The member buttons, in creation order.
-@property(nonatomic, retain) NSMutableArray *members;
-
-- (instancetype)initWithParent:(NSView *)view action:(SEL)sel;
-- (void)addMember:(NSButton *)button;
-- (void)syncMemberStates;
-
-@end
 
 // The IMP installed for each group's dynamically registered action selector.
 // Forwards to the target's shared handler; the method type "v@:@" is
@@ -89,6 +52,14 @@ static void osui_radio_fire_noop(id self, SEL _cmd, id sender) {
     self.lastState = s;
   }
   return self;
+}
+
+// Releases the group this target retains. The disposal module releases the
+// target when its group is disposed; the group's retain count only reaches
+// zero once every member target is gone.
+- (void)dealloc {
+  [_group release];
+  [super dealloc];
 }
 
 // Reached when the user clicks the button: the group's action selector is
@@ -133,6 +104,16 @@ static void osui_radio_fire_noop(id self, SEL _cmd, id sender) {
   if (button && [self.members indexOfObject:button] == NSNotFound) {
     [self.members addObject:button];
   }
+}
+
+// Releases what the group owns: the parent view it retained and the members
+// array — which releases every member the Scala side did not already release
+// through its own dispose. The disposal module releases the group once every
+// member target (each of which retains the group) is gone.
+- (void)dealloc {
+  [_parent release];
+  [_members release];
+  [super dealloc];
 }
 
 // AppKit clears the group's other members silently when one is selected, so

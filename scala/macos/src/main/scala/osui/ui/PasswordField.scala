@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * registered listener.
  */
 final class PasswordField private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiPasswordField:
+) extends UiPasswordField with DisposableSupport:
 
   /** Listeners registered against this field, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, ValueChangeEvent => Unit]()

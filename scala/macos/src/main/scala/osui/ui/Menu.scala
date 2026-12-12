@@ -23,16 +23,21 @@ import scala.collection.mutable.ArrayBuffer
  * order they were added.
  */
 final class Menu private[osui] (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiMenu:
+) extends UiMenu with DisposableSupport:
 
   /**
    * The menu's dropdown entries: the Scala wrapper plus its native handle,
    * which the item traits do not carry. Kept in the order they were added.
    */
   private val entries = ArrayBuffer.empty[(UiMenuItem, Long)]
+
+  // Disposal cascades: the menu's items go first, then the menu itself.
+  override def dispose(): Unit =
+    entries.synchronized(entries.foreach(_._1.dispose()))
+    super.dispose()
 
   override def id: Long = componentId
 

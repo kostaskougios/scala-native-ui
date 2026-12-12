@@ -77,6 +77,17 @@
   return self;
 }
 
+// Releases what the target owns: the column titles, the row grid and the
+// enclosing scroll view. The disposal module releases the target when the
+// table is disposed; the scroll view — what the parent actually holds — goes
+// with it.
+- (void)dealloc {
+  [_columns release];
+  [_rows release];
+  [_scrollView release];
+  [super dealloc];
+}
+
 // --- data source: the table paints one row per grid row ---------------------
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView {
   (void)tableView;

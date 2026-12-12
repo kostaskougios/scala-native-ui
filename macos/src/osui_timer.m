@@ -52,18 +52,6 @@
 // fire path never takes it: it only reads the callback table (g_lock).
 static pthread_mutex_t g_timerLock = PTHREAD_MUTEX_INITIALIZER;
 
-@interface OsuiTimerTarget : NSObject
-
-/// The GCD dispatch-source timer; suspended until `start` resumes it. Kept
-/// alive by the module's never-release convention.
-@property(nonatomic, assign) dispatch_source_t source;
-/// The tick interval in milliseconds; fixed at creation.
-@property(nonatomic, assign) jlong intervalMs;
-/// 1 while the timer ticks (between `start` and `stop`).
-@property(nonatomic, assign) BOOL running;
-
-@end
-
 @implementation OsuiTimerTarget
 @end
 

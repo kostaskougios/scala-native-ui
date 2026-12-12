@@ -36,10 +36,10 @@ import java.util.concurrent.atomic.AtomicLong
  * last listener of either kind is removed; a fresh registration reinstalls it.
  */
 final class Focus private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiComponent with FocusComponent:
+) extends UiComponent with FocusComponent with DisposableSupport:
 
   /** Focus-gained listeners keyed by subscription handle. */
   private val gainedListeners = new ConcurrentHashMap[Long, FocusEvent => Unit]()

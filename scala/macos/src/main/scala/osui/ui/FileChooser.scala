@@ -27,10 +27,10 @@ import java.util.concurrent.atomic.AtomicLong
  * [[text]] reports the path, and writing it replaces the path.
  */
 final class FileChooser private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiFileChooser:
+) extends UiFileChooser with DisposableSupport:
 
   /** Listeners registered against this chooser, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, FileChosenEvent => Unit]()

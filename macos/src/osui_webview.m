@@ -48,6 +48,14 @@
 @end
 
 @implementation OsuiWebView
+
+// Releases the page HTML this view owns. The disposal module releases the
+// view when the web view is disposed; the HTML goes with it.
+- (void)dealloc {
+  [_html release];
+  [super dealloc];
+}
+
 @end
 
 // ---------------------------------------------------------------------------

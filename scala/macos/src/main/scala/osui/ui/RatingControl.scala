@@ -29,11 +29,11 @@ import java.util.concurrent.atomic.AtomicLong
  * than read back from the native layer.
  */
 final class RatingControl private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long,
     val maxRating: Int
-) extends UiRatingControl:
+) extends UiRatingControl with DisposableSupport:
 
   /** Listeners registered against this control, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, RatingChangeEvent => Unit]()

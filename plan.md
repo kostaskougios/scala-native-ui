@@ -97,7 +97,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Application bootstrap (start/stop run loop)
 - [x] Event loop integration with Scala code (`runAppInteractive`)
 - [x] Quit / termination handling (window-close + explicit request)
-- [ ] Resource / native-handle disposal
+- [x] Resource / native-handle disposal
 
 ## Notes / gotchas
 

@@ -67,6 +67,13 @@ static NSString *osui_file_title(NSString *path) {
   return self;
 }
 
+// Releases what the target owns: the remembered path. The disposal module
+// releases the target when the file chooser is disposed.
+- (void)dealloc {
+  [_path release];
+  [super dealloc];
+}
+
 - (void)osuiOpenChooser:(id)sender {
   NSOpenPanel *panel = [NSOpenPanel openPanel];   // autoreleased; we do not own it
   [panel setCanChooseFiles:!self.foldersOnly];

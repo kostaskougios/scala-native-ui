@@ -29,10 +29,10 @@ import java.util.concurrent.atomic.AtomicLong
  * number is ignored).
  */
 final class SpinBox private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiSpinBox:
+) extends UiSpinBox with DisposableSupport:
 
   /** Listeners registered against this spin box, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, NumericChangeEvent => Unit]()

@@ -27,10 +27,10 @@ import java.util.concurrent.atomic.AtomicLong
  * native callback out to every registered listener.
  */
 final class ComboBox private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiComboBox:
+) extends UiComboBox with DisposableSupport:
 
   /** Listeners registered against this combo box, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

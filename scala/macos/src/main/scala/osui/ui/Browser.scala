@@ -34,10 +34,10 @@ import java.util.concurrent.atomic.AtomicLong
  * callback out to every registered listener.
  */
 final class Browser private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiBrowser:
+) extends UiBrowser with DisposableSupport:
 
   /** Listeners registered against this browser, keyed by subscription handle. */
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()

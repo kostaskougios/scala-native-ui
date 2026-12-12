@@ -41,6 +41,13 @@
 
 @implementation OsuiImageView
 
+// Releases the image data this view owns. The disposal module releases the
+// view when the image view is disposed; the data goes with it.
+- (void)dealloc {
+  [_data release];
+  [super dealloc];
+}
+
 // A click on the icon sends the control's action, the way a button's does. A
 // plain NSImageView ignores the mouse, so without this override nothing would
 // ever fire.

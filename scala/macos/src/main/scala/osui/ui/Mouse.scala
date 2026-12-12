@@ -45,10 +45,10 @@ import java.util.concurrent.atomic.AtomicLong
  * any kind is removed; a fresh registration reinstalls it.
  */
 final class Mouse private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiComponent with MouseComponent:
+) extends UiComponent with MouseComponent with DisposableSupport:
 
   /** Press listeners keyed by subscription handle. */
   private val pressListeners = new ConcurrentHashMap[Long, MouseEvent => Unit]()

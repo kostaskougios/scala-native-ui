@@ -45,6 +45,17 @@ static const CGFloat kOsuiSectionHeaderHeight = 24;
 
 @implementation OsuiSectionView
 
+// Releases the disclosure header this view owns. The header carries three
+// outstanding retains — the alloc the creation code never dropped, the
+// property below and the view hierarchy — and the hierarchy drops its own
+// when [super dealloc] runs, so both of the view's own are released here.
+// The disposal module releases the view when the section is disposed.
+- (void)dealloc {
+  [_header release];
+  [_header release];
+  [super dealloc];
+}
+
 // A child created with the section as its parent (osui_attach_view) lands
 // here: a child added while the section is collapsed starts hidden, like one
 // adopted by nSectionAddChild, so the section's state and its children never

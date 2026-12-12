@@ -22,13 +22,18 @@ import scala.collection.mutable.ArrayBuffer
  * them all. A menu's items are layered on in a later step.
  */
 final class MenuBar private (
-    private[osui] val nativeHandle: Long,
+    private[osui] var nativeHandle: Long,
     private[osui] val bridge: JniBridge,
     val componentId: Long
-) extends UiMenuBar:
+) extends UiMenuBar with DisposableSupport:
 
   /** The bar's top-level menus, in the order they were added. */
   private val menusList = ArrayBuffer.empty[Menu]
+
+  // Disposal cascades: the bar's menus go first, then the bar itself.
+  override def dispose(): Unit =
+    menusList.synchronized(menusList.foreach(_.dispose()))
+    super.dispose()
 
   override def id: Long = componentId
 
