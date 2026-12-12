@@ -5,6 +5,7 @@ import osui.common.Rectangle
 import osui.common.Subscription
 import osui.common.UiComponent
 import osui.common.UiContextMenu
+import osui.common.UiScreen
 import osui.common.UiWindow
 import osui.macos.JniBridge
 import osui.macos.WindowCloseCallback
@@ -81,6 +82,12 @@ final class Window private (
     Rectangle(buf(0), buf(1), buf(2), buf(3))
   override def setBounds(r: Rectangle): Unit =
     bridge.nWindowSetBounds(nativeHandle, r.x, r.y, r.width, r.height)
+
+  // The screen the window is on: the native layer resolves the window's
+  // screen to its index in the toolkit's enumeration, and the screen's
+  // properties are read by that index (None when there is no screen).
+  override def screen: Option[UiScreen] =
+    Screens.at(bridge.nWindowScreenIndex(nativeHandle))
 
   // --- visibility -------------------------------------------------------
   /** Whether the window is currently on screen. */

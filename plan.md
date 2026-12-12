@@ -35,7 +35,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Tab strip / tabbed document interface
 - [x] Split pane (horizontal / vertical)
 - [x] Scrollable viewport / scroll view
-- [ ] Multiple monitor / DPI awareness
+- [x] Multiple monitor / DPI awareness
 
 ## 2. Core widgets (present in AppKit, Win32, GTK)
 
@@ -122,6 +122,19 @@ thread, which surfaces as a stray `Exception in thread "Thread-N"` rather than
 a test failure. Keep each descriptor comment next to the `GetMethodID` call in
 lockstep with the trait it mirrors (e.g. `KeyCallback` is
 `(JLjava/lang/String;II)V`: handle, key, keycode, modifiers).
+
+### Screens: no setScreen: on NSWindow
+AppKit has no `setScreen:` on `NSWindow` (probe-verified — an unrecognized
+selector), so a window is moved onto a screen by setting its frame within
+that screen's frame; `[window screen]` tracks the frame (probe-verified), and
+a fresh never-shown window resolves to the main screen. Screens are read as
+an index into `[NSScreen screens]` (no handle: AppKit owns the NSScreen
+objects, and this module never releases them), guarded so an out-of-range
+index reads as an empty name, a zero frame, a scale of 1.0 and not-main; the
+window's screen is resolved to an index in the same enumeration. A window's
+`bounds` is its **content** area, not its frame — a titled window's frame
+grows past the content by the title bar and borders, so placement maths must
+inset the content from the target screen's frame.
 
 ### Mouse gesture handlers must not chain to super
 The four pointer handlers (`mouseDown:` / `mouseUp:` / `mouseMoved:` /

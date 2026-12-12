@@ -1429,6 +1429,30 @@ class JniBridge:
   @native def nViewportSetVisible(handle: Long, visible: Boolean): Unit
   @native def nViewportIsVisible(handle: Long): Boolean
 
+  // ---- screens (environment: the connected display surfaces) ----
+  // A screen is an environment fact, not a widget: AppKit owns the NSScreen
+  // objects and there is no handle to hold — every read is an index into
+  // [NSScreen screens], guarded (an out-of-range index reads as an empty
+  // name, a zero frame, a scale of 1.0 and not-main). The Scala side
+  // snapshots the values it reads. The window query resolves a window's
+  // screen to its index in the same enumeration, so the two share one
+  // ordering. Placement is the caller's: AppKit has no setScreen: on NSWindow
+  // (probe-verified — an unrecognized selector), so a window is moved onto a
+  // screen by setting its frame within that screen's frame; [window screen]
+  // tracks the frame.
+  /** The number of connected screens. */
+  @native def nScreensCount(): Int
+  /** The name of the screen at `index`, or the empty string. */
+  @native def nScreensGetName(index: Int): String
+  /** Writes {x, y, width, height} of the screen at `index` into `out`. */
+  @native def nScreensGetBounds(index: Int, out: Array[Int]): Unit
+  /** The screen's backing scale factor (pixels per point), or 1.0. */
+  @native def nScreensGetScaleFactor(index: Int): Double
+  /** Whether the screen at `index` hosts the menu bar. */
+  @native def nScreensIsMain(index: Int): Boolean
+  /** The index of the screen `window` is on, or -1 when it has none. */
+  @native def nWindowScreenIndex(window: Long): Int
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when

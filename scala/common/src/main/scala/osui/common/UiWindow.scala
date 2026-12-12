@@ -30,6 +30,12 @@ trait UiWindow extends UiContainer:
   /** Move and resize the window. */
   def setBounds(r: Rectangle): Unit
 
+  /**
+   * The screen the window is on, if any. A window the toolkit cannot place on
+   * a display — or one that has been disposed — reports None.
+   */
+  def screen: Option[UiScreen]
+
   /** Minimise the window (into the Dock on macOS, the taskbar elsewhere). */
   def minimize(): Unit
 
