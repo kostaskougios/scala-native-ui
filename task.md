@@ -38,8 +38,6 @@ name and example class name. And then pick the next task.
 Don't ask which task and you don't have to pick them in order if it is better to pick something out of order. Don't ask what
 the user thinks is best approach, just use what you would recommend.
 
-Prioritize 6. App lifecycle / Resource / native-handle disposal . There is some work done on that already.
-
 Code standards, apply these and fix existing code if necessary:
 - Use identation based syntax. Fix any code that still uses brackets but only if you bump into it.
 - Don't use
