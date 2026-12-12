@@ -31,7 +31,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Menu items / separators / checkboxes / radio groups
 - [x] Pop-up / context menu on right-click
 - [x] Toolbar
-- [ ] Status bar
+- [x] Status bar
 - [x] Tab strip / tabbed document interface
 - [x] Split pane (horizontal / vertical)
 - [ ] Scrollable viewport / scroll view

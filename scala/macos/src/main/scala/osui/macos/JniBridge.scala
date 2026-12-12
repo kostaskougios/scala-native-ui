@@ -1391,6 +1391,24 @@ class JniBridge:
   @native def nToolbarItemGetTitle(handle: Long): String
   @native def nToolbarItemSetTitle(handle: Long, title: String): Unit
 
+  // ---- status bar (composite: a bottom strip in the window) ----
+  // AppKit has no dedicated per-window status bar, so the bridge builds one
+  // from a container view pinned to the bottom of the window's content view
+  // holding a label that carries the message (the same composite trick the
+  // rating control uses). The handle is the container; the message label is
+  // the container's only subview and is found by looking that subview up, so
+  // no target or registry entry is needed. The status bar carries no state of
+  // its own and fires no events — the message is a silent, programmatic write.
+  /** Creates the strip attached to `window`, spanning its width at the bottom. */
+  @native def nStatusBarCreate(window: Long): Long
+  /** The message the bar shows, read off the label's string value. */
+  @native def nStatusBarGetMessage(handle: Long): String
+  /** Replaces the message (a silent, programmatic write). */
+  @native def nStatusBarSetMessage(handle: Long, message: String): Unit
+  /** The strip's own visibility (hiding it hides the whole strip). */
+  @native def nStatusBarSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nStatusBarIsVisible(handle: Long): Boolean
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when

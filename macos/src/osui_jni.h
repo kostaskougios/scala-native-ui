@@ -1703,6 +1703,30 @@ JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nToolbarItemGetTitle(JNIEnv 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nToolbarItemSetTitle(JNIEnv *env,
     jobject thiz, jlong handle, jstring title);
 
+/* ---- status bar (composite: a bottom strip in the window) ---- */
+/* AppKit has no dedicated per-window status bar, so the bridge builds one from
+ * a container view pinned to the bottom of the window's content view holding a
+ * label that carries the message (the same composite trick the rating control
+ * uses). The handle is the container; the message label is the container's only
+ * subview and is found by looking that subview up, so no target or registry
+ * entry is needed and the disposal module's generic view branch releases it.
+ * The status bar carries no state of its own and fires no events. */
+/* Creates the strip and attaches it to `window`, spanning the content view's
+ * width and pinned to its bottom; returns the container's handle. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStatusBarCreate(JNIEnv *env, jobject thiz,
+    jlong window);
+/* The message the bar shows, read off the label's string value. */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nStatusBarGetMessage(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Replaces the message (a silent, programmatic write). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStatusBarSetMessage(JNIEnv *env, jobject thiz,
+    jlong handle, jstring message);
+/* The strip's own visibility (hiding it hides the whole strip). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStatusBarSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nStatusBarIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 /* ---- timer / periodic callback ---- */
 /* A timer is headless — no view, no geometry, no parent: it is a periodic
  * callback, not a widget. The handle is the timer's target object. A fresh
