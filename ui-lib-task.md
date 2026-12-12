@@ -17,7 +17,7 @@ These modules should exist:
   - examples : a project with examples for each UI component, each example will probably need to create a window, render the component
       and showcase event handling for this component.
 
-The file plan.md should contain a list of all UI elements that must be implemented along with other necessary elements like
+The file ui-lib-plan.md should contain a list of all UI elements that must be implemented along with other necessary elements like
 windoe creation. Create it if necessary. This list should be complete and contain all UI elements that are common in the 3 OS's. 
 
 Your task is to implement 1 UI element from the list. Implementation should include:
@@ -32,7 +32,7 @@ Also maintain the .gitignore file as required.
 Command line tools available include sbt, scala, swing. DO NOT INSTALL ANYTHING. Ask for a tool if it is missing and terminate.
 Do not navigate to any directory above the current directory. Again ask if you need to do that and terminate.
 
-As soon as you complete 1 task from plan.md, put a check near it so that next time you pick the next. Then git commit
+As soon as you complete 1 task from ui-lib-plan.md, put a check near it so that next time you pick the next. Then git commit
 with your name followed by ":" and then a very brief 1-2 lines describing the change brielfly pointing to the test case class
 name and example class name. And then pick the next task.
 Don't ask which task and you don't have to pick them in order if it is better to pick something out of order. Don't ask what
