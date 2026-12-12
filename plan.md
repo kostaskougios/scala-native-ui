@@ -30,7 +30,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Menu bar (application menu, per-window menu)
 - [x] Menu items / separators / checkboxes / radio groups
 - [x] Pop-up / context menu on right-click
-- [ ] Toolbar
+- [x] Toolbar
 - [ ] Status bar
 - [x] Tab strip / tabbed document interface
 - [x] Split pane (horizontal / vertical)

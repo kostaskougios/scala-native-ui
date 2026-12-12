@@ -162,6 +162,11 @@ extern NSMutableDictionary *g_tabTargets;
 // state of its own).
 extern NSMutableDictionary *g_splitTargets;
 
+// Toolbar handle -> its delegate target (which owns the item list: NSToolbar
+// reads its items through the delegate, and the toolbar's own `delegate`
+// property is weak, so the target must keep itself alive by its own retain).
+extern NSMutableDictionary *g_toolbarTargets;
+
 // Dialog handle -> its target (which owns the dialog's window and remembers
 // whether a modal session is live), so a dismissal can be reported and the
 // window shown / hidden.

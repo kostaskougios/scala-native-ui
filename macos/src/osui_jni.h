@@ -1669,6 +1669,40 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneSetBounds(JNIEnv *env
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSplitPaneGetBounds(JNIEnv *env, jobject thiz,
     jlong handle, jintArray out);
 
+/* ---- toolbar (NSToolbar) ---- */
+/* A toolbar is window-attached, not view-parented: the handle is the NSToolbar,
+ * attached with window.toolbar (the window retains it). NSToolbar is
+ * delegate-driven — its items are read-only and come from the delegate's
+ * toolbarDefaultItemIdentifiers: / toolbarAllowedItemIdentifiers: /
+ * toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar: hooks, so a
+ * delegate target owns the item list. The toolbar's own `delegate` property is
+ * weak, so that target keeps itself alive by its own retain; the disposal
+ * module detaches and releases it. Item clicks route through the generic click
+ * dispatcher (nSetActionCallback / osui_fire_click) like a button and a menu
+ * item — no new callback machinery is introduced here. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nToolbarCreate(JNIEnv *env, jobject thiz,
+    jlong window);
+/* Appends a bordered, clickable item titled `title` and returns its handle. */
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nToolbarAddItem(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
+/* Removes an item the toolbar holds; an item it does not hold is left alone. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nToolbarRemoveItem(JNIEnv *env, jobject thiz,
+    jlong handle, jlong item);
+/* The number of items the toolbar currently holds. */
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nToolbarGetItemCount(JNIEnv *env, jobject thiz,
+    jlong handle);
+/* The toolbar's own visibility (an item's `visible` is read-only, so it is
+ * not exposed). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nToolbarSetVisible(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean visible);
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nToolbarIsVisible(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* An item's title — the label the toolbar shows for it. */
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nToolbarItemGetTitle(JNIEnv *env,
+    jobject thiz, jlong handle);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nToolbarItemSetTitle(JNIEnv *env,
+    jobject thiz, jlong handle, jstring title);
+
 /* ---- timer / periodic callback ---- */
 /* A timer is headless — no view, no geometry, no parent: it is a periodic
  * callback, not a widget. The handle is the timer's target object. A fresh

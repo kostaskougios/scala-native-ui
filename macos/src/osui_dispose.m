@@ -223,6 +223,27 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nDispose(JNIEnv *env, jobject t
         return;
       }
 
+      // Toolbar: it is not a view, so the view branch below would not match it.
+      // Detach it from the window that holds it (the window's `toolbar` property
+      // is strong, and it is the only retain keeping the toolbar alive once the
+      // creation retain is dropped), release each item the toolbar holds, then
+      // release the toolbar and its delegate target. The delegate target owns the
+      // item list; releasing it releases the list, which releases the items it
+      // still holds.
+      if ([obj isKindOfClass:[NSToolbar class]]) {
+        NSToolbar *tb = (NSToolbar *)obj;
+        for (NSWindow *win in g_windows) {
+          if ([win toolbar] == tb) { [win setToolbar:nil]; break; }
+        }
+        for (NSToolbarItem *item in [tb items]) {
+          [item release];
+        }
+        [tb release];
+        id target = osui_release_target(g_toolbarTargets, handle);
+        if (target) [target release];
+        return;
+      }
+
       // Views.
       if ([obj isKindOfClass:[NSView class]]) {
         NSView *view = (NSView *)obj;

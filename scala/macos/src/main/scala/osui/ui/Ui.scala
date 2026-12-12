@@ -109,6 +109,14 @@ object Ui:
     nativeBridge.nSimulateClick(item.nativeHandle)
 
   /**
+   * Activate a toolbar item as if the user clicked it, routing the click
+   * through the same callback the real click reaches. Intended for tests and
+   * examples.
+   */
+  def simulateToolbarItemClick(item: ToolbarItem): Unit =
+    nativeBridge.nSimulateClick(item.nativeHandle)
+
+  /**
    * Toggle a check menu item as if the user clicked it, so the toggle path can
    * be exercised without a mouse and a live event loop. Intended for tests and
    * examples.

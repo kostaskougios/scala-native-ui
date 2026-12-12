@@ -1369,6 +1369,28 @@ class JniBridge:
   /** Returns {x, y, width, height} written into the supplied array. */
   @native def nSplitPaneGetBounds(handle: Long, out: Array[Int]): Unit
 
+  // ---- toolbar (NSToolbar) ----
+  // A toolbar is window-attached, not view-parented: the handle is the
+  // NSToolbar, attached with window.toolbar (the window retains it). NSToolbar
+  // is delegate-driven — its items are read-only and come from the delegate's
+  // hooks, so a delegate target owns the item list; the toolbar's own
+  // `delegate` property is weak, so that target keeps itself alive by its own
+  // retain. Item clicks route through the generic click dispatcher (the same
+  // one a button and a menu item use) — no new callback machinery.
+  @native def nToolbarCreate(window: Long): Long
+  /** Appends a bordered, clickable item titled `title` and returns its handle. */
+  @native def nToolbarAddItem(handle: Long, title: String): Long
+  /** Removes an item the toolbar holds; one it does not hold is left alone. */
+  @native def nToolbarRemoveItem(handle: Long, item: Long): Unit
+  /** The number of items the toolbar currently holds. */
+  @native def nToolbarGetItemCount(handle: Long): Int
+  /** The toolbar's own visibility (an item's `visible` is read-only). */
+  @native def nToolbarSetVisible(handle: Long, visible: Boolean): Unit
+  @native def nToolbarIsVisible(handle: Long): Boolean
+  /** An item's title — the label the toolbar shows for it. */
+  @native def nToolbarItemGetTitle(handle: Long): String
+  @native def nToolbarItemSetTitle(handle: Long, title: String): Unit
+
   // ---- keyboard events ----
   // A keyboard component is a focusable view that reports key presses and
   // releases: an NSControl subclass whose keyDown:/keyUp: overrides fire when
