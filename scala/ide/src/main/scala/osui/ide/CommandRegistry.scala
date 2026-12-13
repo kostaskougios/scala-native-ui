@@ -108,6 +108,13 @@ object KeyBinding:
  * reload can neither lose the defaults nor keep a stale override. Bindings a
  * plugin registers through [[bind]] sit between the two: a keys-table override
  * beats them, but a reload that does not mention them keeps them.
+ *
+ * Threading: the registry is touched from more than one thread — the UI thread
+ * dispatches keys and drives menu items, while the settings plugin's reload
+ * timer re-applies the keys table from its own thread. Every method is
+ * `synchronized`, so the two can never interleave a half-updated table; the
+ * monitor is reentrant, so a command handler that calls back into the registry
+ * (dispatching another command, say) is safe on the same thread.
  */
 final class CommandRegistry:
   /** Command id → handler. Insertion-ordered so reports are stable. */
@@ -129,13 +136,14 @@ final class CommandRegistry:
   private val bySpec = mutable.HashMap.empty[String, String]
 
   /** Register the handler run when `id` is invoked. */
-  def register(id: String, handler: () => Unit): Unit = handlers.update(id, handler)
+  def register(id: String, handler: () => Unit): Unit = synchronized:
+    handlers.update(id, handler)
 
   /** Whether a command is registered under `id`. */
-  def hasCommand(id: String): Boolean = handlers.contains(id)
+  def hasCommand(id: String): Boolean = synchronized(handlers.contains(id))
 
   /** The registered command ids, in registration order. */
-  def commandIds: Seq[String] = handlers.keys.toSeq
+  def commandIds: Seq[String] = synchronized(handlers.keys.toSeq)
 
   /**
    * Attach `item` to command `id`: the binding in force (if any) is pushed
@@ -143,7 +151,7 @@ final class CommandRegistry:
    * carrying a standard action needs no handler of its own — AppKit routes the
    * shortcut through the responder chain.
    */
-  def attachMenuItem(id: String, item: MenuItem): Unit =
+  def attachMenuItem(id: String, item: MenuItem): Unit = synchronized:
     items.update(id, item)
     bindings.get(id).foreach(kb => item.setKeyEquivalent(kb.chars, kb.modifiers))
 
@@ -152,7 +160,7 @@ final class CommandRegistry:
    * core before any menu is bound; [[applyBindings]] re-applies them on every
    * later reload.
    */
-  def setDefaults(defaultBindings: Map[String, String]): Unit =
+  def setDefaults(defaultBindings: Map[String, String]): Unit = synchronized:
     defaults = defaultBindings
     applyBindings(Map.empty)
 
@@ -161,7 +169,7 @@ final class CommandRegistry:
    * item when it has one. Returns `false` — with nothing changed — when the
    * spec is malformed.
    */
-  def bind(id: String, spec: String): Boolean =
+  def bind(id: String, spec: String): Boolean = synchronized:
     KeyBinding.parse(spec) match
       case Some(kb) =>
         programmatic.update(id, kb)
@@ -178,7 +186,7 @@ final class CommandRegistry:
    * unless `overrides` mentions them. A key in `overrides` that is not a
    * command is ignored; a malformed spec is skipped.
    */
-  def applyBindings(overrides: Map[String, String]): Unit =
+  def applyBindings(overrides: Map[String, String]): Unit = synchronized:
     bindings.clear()
     defaults.foreach((id, spec) =>
       KeyBinding.parse(spec).foreach(kb => bindings.update(id, kb))
@@ -197,19 +205,22 @@ final class CommandRegistry:
   def clearBindings(): Unit = applyBindings(Map.empty)
 
   /** The binding in force for `id`, if any. */
-  def bindingOf(id: String): Option[KeyBinding] = bindings.get(id)
+  def bindingOf(id: String): Option[KeyBinding] = synchronized(bindings.get(id))
 
   /** Every binding in force, by command id. */
-  def allBindings: Map[String, KeyBinding] = bindings.toMap
+  def allBindings: Map[String, KeyBinding] = synchronized(bindings.toMap)
 
   /**
    * Run the command registered under `id`; `false` when no handler is
-   * registered (a menu-item-only command, or an unknown id).
+   * registered (a menu-item-only command, or an unknown id). The handler runs
+   * outside the lock: it may block (a modal confirmation, say) or call back
+   * into the registry, and neither may hold up the reload timer.
    */
   def run(id: String): Boolean =
-    handlers.get(id) match
-      case Some(handler) =>
-        handler()
+    val handler = synchronized(handlers.get(id))
+    handler match
+      case Some(h) =>
+        h()
         true
       case None => false
 
@@ -217,15 +228,21 @@ final class CommandRegistry:
    * Dispatch a key event: run the command bound to the event's characters and
    * modifiers, and report whether one ran. This is the editor path — the menu
    * path never reaches here, because AppKit consumes a menu item's key
-   * equivalent before the key event is delivered.
+   * equivalent before the key event is delivered. As in [[run]], the handler
+   * runs outside the lock.
    */
   def keyDispatch(e: KeyEvent): Boolean =
-    KeyBinding
-      .fromKeyEvent(e)
-      .flatMap(kb => bySpec.get(kb.spec))
-      .flatMap(id => if handlers.contains(id) then Some(id) else None)
-      .exists(run)
+    val handler = synchronized:
+      KeyBinding
+        .fromKeyEvent(e)
+        .flatMap(kb => bySpec.get(kb.spec))
+        .flatMap(id => handlers.get(id))
+    handler match
+      case Some(h) =>
+        h()
+        true
+      case None => false
 
-  private def rebuildSpecIndex(): Unit =
+  private def rebuildSpecIndex(): Unit = synchronized:
     bySpec.clear()
     bindings.foreach((id, kb) => bySpec.update(kb.spec, id))
