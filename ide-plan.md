@@ -117,10 +117,10 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.2 File tree plugin (`scala/ide-files`)
 
-- [ ] Tree view (`UiTree`) of the open project's directory hierarchy
-- [ ] Double-click / action opens a file in the editor (text files)
-- [ ] Refresh on project change; sensible sort (dirs first)
-- [ ] Lives in a panel that the window manager can move between windows
+- [x] Tree view (`UiTree`) of the open project's directory hierarchy
+- [x] Double-click / action opens a file in the editor (text files)
+- [x] Refresh on project change; sensible sort (dirs first)
+- [x] Lives in a panel that the window manager can move between windows
 
 ### 3.3 CSV editor plugin (`scala/ide-csv`)
 

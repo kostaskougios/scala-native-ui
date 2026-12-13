@@ -1,0 +1,201 @@
+package osui.ide
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import osui.ide.files.FileTreePlugin
+import osui.ui.Tree
+import osui.ui.Ui
+
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import scala.util.control.NonFatal
+
+/**
+ * The file tree plugin against a real boot: the panel docks at boot and in a
+ * new window, the tree fills from the open project (directories first), a
+ * file activation opens it in the editor and a directory activation toggles
+ * its expansion, the tree refreshes on project change and empties on project
+ * close, the content is rebuilt when the last window closes and reopens, and
+ * it keeps working when the panel moves between windows.
+ *
+ * AppKit is not thread-safe, so every native call is pinned onto one
+ * dedicated UI thread, as the host's own spec does. The plugin is discovered
+ * through the service file on this module's test classpath.
+ */
+class FileTreePluginSpec extends AnyFlatSpec with Matchers:
+
+  // One persistent UI thread for the whole suite.
+  private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:
+    def newThread(r: Runnable): Thread =
+      val t = new Thread(r, "aide-files-test-ui")
+      t.setDaemon(true)
+      t
+  )
+
+  /** Run `body` on the UI thread, propagating any exception to the caller. */
+  private def onUi[T](body: => T): T =
+    val result = new AtomicReference[Any](null)
+    val error = new AtomicReference[Throwable](null)
+    val latch = new CountDownLatch(1)
+    val task = new Runnable:
+      def run(): Unit =
+        try result.set(body)
+        catch
+          case t if NonFatal(t) => error.set(t)
+        finally latch.countDown()
+    ui.submit(task)
+    if !latch.await(30, TimeUnit.SECONDS) then
+      throw new AssertionError("Timed out waiting for UI thread task")
+    val e = error.get()
+    if e != null then throw new RuntimeException(e)
+    result.get().asInstanceOf[T]
+
+  /** Boots the shared NSApplication exactly once per JVM. */
+  private def startApp(): Unit = onUi(Ui.start())
+
+  /** A small project: a directory with two files and a nested file. */
+  private def makeProject(): Path =
+    val dir = Files.createTempDirectory("aide-files-proj")
+    Files.createDirectories(dir.resolve("notes"))
+    Files.writeString(dir.resolve("alpha.txt"), "alpha content", StandardCharsets.UTF_8)
+    Files.writeString(dir.resolve("zebra.md"), "# zebra", StandardCharsets.UTF_8)
+    Files.writeString(dir.resolve("notes").resolve("inner.txt"), "inner content",
+      StandardCharsets.UTF_8)
+    dir
+
+  /** The plugin's tree widget — the panel's content, once it has been built. */
+  private def projectTree(app: IdeApp): Tree =
+    val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+    panel.content.get.asInstanceOf[Tree]
+
+  "FileTreePlugin" should "dock the project panel at boot" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId)
+      panel shouldBe defined
+      panel.get.title shouldBe "Project"
+      // Undocked, content-less, until a window opens.
+      panel.get.window shouldBe empty
+      panel.get.content shouldBe empty
+
+  it should "dock the panel in a new window with a tree" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      panel.window shouldBe Some(win)
+      panel.content.get shouldBe a [Tree]
+
+  it should "fill the tree from the open project, directories first" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      tree.nodes.map(_.label) shouldBe Seq(
+        dir.getFileName.toString, "notes", "alpha.txt", "zebra.md", "inner.txt"
+      )
+      tree.nodes.map(_.parent) shouldBe Seq(-1, 0, 0, 0, 1)
+      // The root starts expanded, so its top level shows at once.
+      tree.isExpanded(0) shouldBe true
+
+  it should "open a file in the editor when its node is activated" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      // Node 2 is alpha.txt: root, notes, alpha.txt, …
+      Ui.simulateTreeActivate(tree, 2)
+      win.editor.path shouldBe Some(dir.resolve("alpha.txt"))
+      win.editor.text shouldBe "alpha content"
+
+  it should "toggle a directory's expansion when its node is activated" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      app.setProject(makeProject())
+
+      val tree = projectTree(app)
+      tree.isExpanded(1) shouldBe false // "notes" starts collapsed
+      Ui.simulateTreeActivate(tree, 1)
+      tree.isExpanded(1) shouldBe true
+      Ui.simulateTreeActivate(tree, 1)
+      tree.isExpanded(1) shouldBe false
+
+  it should "refresh the tree when the project changes" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      app.setProject(makeProject())
+      projectTree(app).nodes should have length 5
+
+      val other = Files.createTempDirectory("aide-files-other")
+      Files.writeString(other.resolve("solo.txt"), "", StandardCharsets.UTF_8)
+      app.setProject(other)
+
+      val tree = projectTree(app)
+      tree.nodes.map(_.label) shouldBe Seq(other.getFileName.toString, "solo.txt")
+
+  it should "empty the tree when the project closes" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      app.setProject(makeProject())
+      app.closeProject()
+      projectTree(app).nodes shouldBe empty
+
+  it should "rebuild the content when the last window closes and reopens" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      w1.close()
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      panel.window shouldBe empty
+      panel.content shouldBe empty
+
+      // The project is still open: the next window's factory refills the tree.
+      val w2 = app.openWindow()
+      panel.window shouldBe Some(w2)
+      val tree = projectTree(app)
+      tree.nodes should have length 5
+      tree.nodes.head.label shouldBe dir.getFileName.toString
+
+  it should "keep the tree working when the panel moves between windows" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      val w2 = app.openWindow()
+      app.setProject(makeProject())
+
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      panel.window shouldBe Some(w1)
+      app.movePanel(panel, w2)
+      panel.window shouldBe Some(w2)
+
+      // The same content, still wired: activating opens into the active
+      // window — w2, the one opened last.
+      val tree = projectTree(app)
+      Ui.simulateTreeActivate(tree, 2)
+      w2.editor.path shouldBe Some(app.project.get.resolve("alpha.txt"))
