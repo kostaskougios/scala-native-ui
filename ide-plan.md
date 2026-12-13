@@ -124,9 +124,9 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.3 CSV editor plugin (`scala/ide-csv`)
 
-- [ ] Register the `.csv` extension with the editor framework
-- [ ] Syntax highlighting: header row vs data rows, delimiter/column tinting
-- [ ] Highlighting survives edits (re-applied on text change)
+- [x] Register the `.csv` extension with the editor framework
+- [x] Syntax highlighting: header row vs data rows, delimiter/column tinting
+- [x] Highlighting survives edits (re-applied on text change)
 
 ### 3.4 XML editor plugin (`scala/ide-xml`)
 
