@@ -633,6 +633,17 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetSelectionChangedCallbac
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
 
+/* Associate `callback` (an osui/macos/ActivationCallback) with a tree's native
+ * handle: the tree reports item activations (a double-click on a node) through
+ * it. NULL removes a previous registration. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetActivatedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback);
+
+/* Activate a node as if the user double-clicked it, routing the activation
+ * through the real mouse path (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeActivate(JNIEnv *env, jobject thiz,
+    jlong handle, jint index);
+
 /* ---- outline / expandable list (columnar NSBrowser) ---- */
 /* The handle is the NSBrowser; geometry and visibility live on the enclosing
  * scroll view, which the native layer owns. The browser is the tree's flat

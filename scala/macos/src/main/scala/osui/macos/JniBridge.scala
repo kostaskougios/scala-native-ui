@@ -591,11 +591,26 @@ class JniBridge:
   @native def nTreeSetSelectionChangedCallback(handle: Long, callback: SelectionCallback): Unit
 
   /**
+    * Associate an activation callback with a tree's native handle: the tree
+    * reports item activations (a double-click on a node) through it. Its shape
+    * mirrors the selection contract — one index, no selection semantics.
+    * Passing `null` removes a previous registration.
+    */
+  @native def nTreeSetActivatedCallback(handle: Long, callback: ActivationCallback): Unit
+
+  /**
     * Select a node in a tree as if the user picked it from the tree, routing
     * the change through the same callback the real selection reaches. For
     * tests.
     */
   @native def nSimulateTreeSelect(handle: Long, index: Int): Unit
+
+  /**
+    * Activate a node in a tree as if the user double-clicked it, routing the
+    * activation through the same callback the real double-click reaches. For
+    * tests.
+    */
+  @native def nSimulateTreeActivate(handle: Long, index: Int): Unit
 
   // ---- outline / expandable list (columnar NSBrowser) ----
   // The browser is the tree's flat node model rendered a different way: the
@@ -1817,6 +1832,14 @@ trait ToggleCallback:
  */
 trait SelectionCallback:
   def onSelectionChanged(selectedIndex: Int): Unit
+
+/**
+ * Scala-side contract invoked when the user activates a tree's node (a
+ * double-click on it). AppKit reports only the activated node, so its index is
+ * passed directly — the same index the selection contract reports.
+ */
+trait ActivationCallback:
+  def onItemActivated(index: Int): Unit
 
 /**
  * Scala-side contract invoked when the user changes a slider's value. Both

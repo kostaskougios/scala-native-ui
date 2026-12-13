@@ -171,6 +171,19 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
   }
 }
 
+// --- delegate: the user double-clicked a node --------------------------------
+// AppKit reports the double-clicked item itself, so the flat index is read
+// straight off it. Activation is independent of selection: the click that
+// carries the double-click also selects the node (AppKit does that as part of
+// the press), and that selection is reported through the ordinary selection
+// path — a listener sees both events, exactly as it would for a real
+// double-click.
+- (void)outlineView:(NSOutlineView *)tree doubleAction:(id)item {
+  (void)tree;
+  if (![item isKindOfClass:[NSNumber class]]) return;
+  osui_fire_activation(self->handle, (jint)[(NSNumber *)item integerValue]);
+}
+
 @end
 
 // The flat index of the node currently selected in `tree`, or -1 when nothing
@@ -608,6 +621,58 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetSelectionChangedCallbac
 }
 
 // ---------------------------------------------------------------------------
+// Tree: Scala activation callback registration
+// ---------------------------------------------------------------------------
+// A tree reports item activations (a double-click on a node) through its own
+// registration table and ActivationCallback contract — activation is a distinct
+// event from selection, so it does not share the selection table even though
+// the shape (handle, callback) is the same. At most one registration per native
+// handle; a NULL callback removes it.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetActivatedCallback(JNIEnv *env,
+    jobject thiz, jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_activationCount; i++) {
+    if (g_activations[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_activations[slot].callback) (*env)->DeleteGlobalRef(env, g_activations[slot].callback);
+      if (g_activations[slot].cls)      (*env)->DeleteGlobalRef(env, g_activations[slot].cls);
+      if (slot != g_activationCount - 1) g_activations[slot] = g_activations[g_activationCount - 1];
+      memset(&g_activations[g_activationCount - 1], 0, sizeof(OsuiActivationReg));
+      g_activationCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_activationCount == g_activationCap) {
+        int newCap = g_activationCap ? g_activationCap * 2 : 16;
+        OsuiActivationReg *grown = (OsuiActivationReg *)realloc(g_activations,
+            (size_t)newCap * sizeof(OsuiActivationReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_activations   = grown;
+        g_activationCap = newCap;
+      }
+      slot = g_activationCount++;
+      memset(&g_activations[slot], 0, sizeof(OsuiActivationReg));
+    }
+    if (g_activations[slot].callback) (*env)->DeleteGlobalRef(env, g_activations[slot].callback);
+    if (g_activations[slot].cls)      (*env)->DeleteGlobalRef(env, g_activations[slot].cls);
+    g_activations[slot].handle   = handle;
+    g_activations[slot].callback = (*env)->NewGlobalRef(env, callback);
+    g_activations[slot].cls = (jclass)(*env)->NewGlobalRef(env,
+        (*env)->GetObjectClass(env, callback));
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
 // Test helper: select a node as if the user picked it from the tree.
 //
 // This drives AppKit's real selection path (`selectRowIndexes:`), which fires
@@ -638,6 +703,39 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeSelect(JNIEnv *env
           [tree selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
                byExtendingSelection:NO];
         }
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Test helper: activate a node as if the user double-clicked it.
+//
+// A real double-click reaches the delegate through AppKit's internal
+// click-count detection, which cannot be synthesized reliably from outside: a
+// synthetic mouse-down is not processed by a window that is not key (and a
+// background test JVM cannot make its windows key — macOS refuses the
+// activation). So this invokes the delegate's activation method directly with
+// the node's item — the very call AppKit makes — which exercises the delegate,
+// the fire dispatch and the registration; only AppKit's own click detection is
+// bypassed. A node that is not currently a visible row (hidden inside a
+// collapsed branch, or out of range) has no row to click and is ignored.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeActivate(JNIEnv *env, jobject thiz,
+    jlong handle, jint index) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSOutlineView *tree = (NSOutlineView *)(intptr_t)handle;
+  if (!tree) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      OsuiTreeTarget *target = osui_tree_target(handle);
+      if (!target || index < 0 || index >= (NSInteger)target.models.count) return;
+      NSInteger row = [tree rowForItem:target.models[(NSUInteger)index]];
+      if (row < 0) return;   // hidden inside a collapsed branch: ignored
+      id<NSOutlineViewDelegate> del = [tree delegate];
+      if ([del respondsToSelector:@selector(outlineView:doubleAction:)]) {
+        [del outlineView:tree doubleAction:target.models[(NSUInteger)index]];
       }
     }
   });

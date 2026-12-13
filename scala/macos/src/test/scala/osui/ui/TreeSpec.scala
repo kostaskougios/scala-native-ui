@@ -19,7 +19,8 @@ import scala.util.control.NonFatal
  * text contract (selected node's label / first-match write), enabled/
  * visibility, bounds, and the selection-change event (fired for a user pick,
  * silent for a programmatic write, isolated from every other selection widget
- * in the window).
+ * in the window), and the item-activation event (fired for a double-click on
+ * a node, ignored for a node hidden inside a collapsed branch).
  *
  * The distinctive tree behaviour — a node nested inside a collapsed branch is
  * not a visible row and cannot be picked until its branch is expanded — is
@@ -379,3 +380,96 @@ class TreeSpec extends AnyFlatSpec with Matchers:
       Ui.simulateTreeSelect(tree, 0)
       label.text shouldBe "chose Root A"
       tree.selectedIndex shouldBe 0
+
+  // --- item activation (double-click) -----------------------------------------
+
+  it should "fire an activation event when the user double-clicks a node" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree Activate Test", 340, 280)
+      val tree = Tree.create(Nodes, win)
+
+      var fired = 0
+      var seenId = -1L
+      var seenIndex = -2
+      tree.onItemActivated: e =>
+        fired += 1
+        seenId = e.componentId
+        seenIndex = e.index
+
+      Ui.simulateTreeActivate(tree, 0)
+
+      fired shouldBe 1
+      seenId shouldBe tree.id
+      seenIndex shouldBe 0
+
+  it should "fire an activation event for each double-clicked node" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree ActivateSeq Test", 340, 280)
+      val tree = Tree.create(Nodes, win)
+
+      val seen = new AtomicInteger(-2)
+      val fired = new AtomicInteger(0)
+      tree.onItemActivated: e =>
+        fired.incrementAndGet()
+        seen.set(e.index)
+
+      Ui.simulateTreeActivate(tree, 0)
+      fired.get() shouldBe 1
+      seen.get() shouldBe 0
+
+      Ui.simulateTreeActivate(tree, 3)
+      fired.get() shouldBe 2
+      seen.get() shouldBe 3
+
+  it should "not fire an activation event for a node hidden in a collapsed branch" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree ActivateHidden Test", 340, 280)
+      val tree = Tree.create(Nodes, win)
+
+      val fired = new AtomicInteger(0)
+      tree.onItemActivated(_ => fired.incrementAndGet())
+
+      // Child A1 (index 1) is not a visible row until Root A is expanded, so
+      // there is nothing to double-click and the activation is ignored.
+      Ui.simulateTreeActivate(tree, 1)
+      fired.get() shouldBe 0
+
+      tree.setExpanded(0, true)
+      Ui.simulateTreeActivate(tree, 1)
+      fired.get() shouldBe 1
+
+  it should "not fire an activation event for a different tree" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree ActivateIsolation Test", 340, 340)
+      val a = Tree.create(Nodes, win, Rectangle(20, 180, 240, 120))
+      val b = Tree.create(Nodes, win, Rectangle(20, 40, 240, 120))
+
+      val hits = new AtomicInteger(0)
+      a.onItemActivated(_ => hits.incrementAndGet())
+
+      Ui.simulateTreeActivate(b, 0)
+      hits.get() shouldBe 0
+
+      Ui.simulateTreeActivate(a, 0)
+      hits.get() shouldBe 1
+
+  it should "stop notifying an activation listener that has been removed" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree ActivateRemove Test", 340, 280)
+      val tree = Tree.create(Nodes, win)
+
+      val dropped = new AtomicInteger(0)
+      val kept = new AtomicInteger(0)
+      val droppedSub = tree.onItemActivated(_ => dropped.incrementAndGet())
+      tree.onItemActivated(_ => kept.incrementAndGet())
+
+      tree.offItemActivated(droppedSub)
+      Ui.simulateTreeActivate(tree, 0)
+
+      dropped.get() shouldBe 0
+      kept.get() shouldBe 1

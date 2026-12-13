@@ -2,12 +2,14 @@ package osui.ui
 
 import osui.common.Rectangle
 import osui.common.SelectionChangeEvent
+import osui.common.ItemActivatedEvent
 import osui.common.Subscription
 import osui.common.TreeNode
 import osui.common.UiContainer
 import osui.common.UiContextMenu
 import osui.common.UiTree
 import osui.common.WidgetIds
+import osui.macos.ActivationCallback
 import osui.macos.JniBridge
 import osui.macos.SelectionCallback
 
@@ -45,6 +47,12 @@ final class Tree private (
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()
   private val installMarker = new AtomicBoolean(false)
   private val subCounter = new AtomicLong(0L)
+
+  /** Activation listeners, keyed by subscription handle — a separate table
+    * because activation is its own event, not a selection change. */
+  private val activationListeners =
+    new ConcurrentHashMap[Long, ItemActivatedEvent => Unit]()
+  private val activationInstallMarker = new AtomicBoolean(false)
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
@@ -120,6 +128,23 @@ final class Tree private (
       listeners.remove(sub.handle)
       if listeners.isEmpty then bridge.nTreeSetSelectionChangedCallback(nativeHandle, null)
 
+  /**
+    * Register an activation listener (a double-click on a node); installs the
+    * native callback once. The event carries the activated node's index — the
+    * same index the selection events report.
+    */
+  override def onItemActivated(listener: ItemActivatedEvent => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    activationListeners.put(sub.handle, listener)
+    ensureNativeActivationListenerInstalled()
+    sub
+
+  /** Remove an activation listener and detach from native when none remain. */
+  override def offItemActivated(sub: Subscription): Unit =
+    if sub != null then
+      activationListeners.remove(sub.handle)
+      if activationListeners.isEmpty then bridge.nTreeSetActivatedCallback(nativeHandle, null)
+
   /** How many listeners are currently attached. Primarily for tests. */
   def listenerCount: Int = listeners.size
 
@@ -133,6 +158,17 @@ final class Tree private (
         val evt = SelectionChangeEvent(componentId, selectedIndex)
         listeners.forEach((_, l) => l(evt))
     bridge.nTreeSetSelectionChangedCallback(nativeHandle, callback)
+
+  private def ensureNativeActivationListenerInstalled(): Unit =
+    if activationInstallMarker.get() then return
+    activationInstallMarker.set(true)
+    val callback = new ActivationCallback:
+      // The native layer reports only the activated index; the routing key is
+      // this widget, so events cannot cross between trees.
+      override def onItemActivated(index: Int): Unit =
+        val evt = ItemActivatedEvent(componentId, index)
+        activationListeners.forEach((_, l) => l(evt))
+    bridge.nTreeSetActivatedCallback(nativeHandle, callback)
 
 object Tree:
   /**

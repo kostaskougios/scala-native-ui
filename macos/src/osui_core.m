@@ -60,6 +60,10 @@ OsuiSelectionReg *g_selections = NULL;   // selection callbacks, per combo box
 int g_selectionCount = 0;
 int g_selectionCap   = 0;
 
+OsuiActivationReg *g_activations = NULL;   // activation callbacks, per tree
+int g_activationCount = 0;
+int g_activationCap   = 0;
+
 OsuiValueReg *g_values = NULL;   // value-change callbacks, per slider
 int g_valueCount = 0;
 int g_valueCap   = 0;
@@ -507,6 +511,51 @@ void osui_fire_selection(jlong handle, jint index) {
 
   if (selectionMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, selectionMethod, (jint)index);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// ---------------------------------------------------------------------------
+// Activation dispatch
+// ---------------------------------------------------------------------------
+
+// Dispatch an item activation (a double-click on a tree node) to the Scala
+// callback registered for `handle`. Same shape as the selection dispatch: the
+// registered callback's `onItemActivated(I)V` method is resolved once and
+// cached, and exceptions from the Scala side are described and cleared so a
+// listener failure never takes the UI down with it.
+void osui_fire_activation(jlong handle, jint index) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_activationCount; i++) {
+    if (g_activations[i].handle == handle) { cb = g_activations[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  static jmethodID activationMethod = NULL;   // ActivationCallback.onItemActivated(I)V
+  if (activationMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/ActivationCallback");
+    if (decl) activationMethod = (*je)->GetMethodID(je, decl, "onItemActivated", "(I)V");
+  }
+
+  if (activationMethod != NULL) {
+    (*je)->CallVoidMethod(je, cb, activationMethod, (jint)index);
     if ((*je)->ExceptionCheck(je)) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);

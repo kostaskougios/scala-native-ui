@@ -173,6 +173,15 @@ object Ui:
     nativeBridge.nSimulateTreeSelect(tree.nativeHandle, index)
 
   /**
+    * Activate a node in a tree as if the user double-clicked it, so the
+    * activation path can be exercised without a mouse and a live event loop.
+    * The double-click also selects the node, so a selection event may fire
+    * alongside. Intended for tests and examples.
+    */
+  def simulateTreeActivate(tree: Tree, index: Int): Unit =
+    nativeBridge.nSimulateTreeActivate(tree.nativeHandle, index)
+
+  /**
     * Select a node in a browser as if the user picked it from the browser, so
     * the selection-change path can be exercised without a mouse and a live
     * event loop. Intended for tests and examples.

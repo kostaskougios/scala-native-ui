@@ -100,6 +100,7 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [x] Timer / periodic callback
+- [x] Tree view — item activation (double-click reports the activated node)
 - [x] Accessibility hooks (labels, roles)
 
 ## 6. App lifecycle

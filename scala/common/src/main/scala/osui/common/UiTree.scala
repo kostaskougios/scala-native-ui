@@ -9,7 +9,8 @@ package osui.common
  * index of its [[TreeNode.parent]] (`-1` for a root), and the native widget
  * renders it as a hierarchy with disclosure triangles. The user expands and
  * collapses branches and picks a node, and the pick fires
- * [[onSelectionChanged]]. A node nested inside a collapsed branch is not a
+ * [[onSelectionChanged]]; a double-click on a node fires [[onItemActivated]].
+ * A node nested inside a collapsed branch is not a
  * visible row, so it cannot be picked until its branch is expanded.
  *
  * As with every stateful widget here, a programmatic write
@@ -47,3 +48,14 @@ trait UiTree extends UiComponent:
 
   /** Remove a previously registered listener. */
   def offSelectionChanged(sub: Subscription): Unit
+
+  /**
+    * Register a listener fired when the user activates a node — a double-click
+    * on it, carrying the node's index. Activation is its own gesture: a
+    * double-click also selects the node, so a selection event fires alongside.
+    * Returns a de-registration token.
+    */
+  def onItemActivated(listener: ItemActivatedEvent => Unit): Subscription
+
+  /** Remove a previously registered activation listener. */
+  def offItemActivated(sub: Subscription): Unit

@@ -214,6 +214,16 @@ typedef struct {
   jlong   handle;     // native widget handle
   jclass  cls;        // JNI global ref of the callback's runtime class
   jobject callback;   // JNI global ref
+} OsuiActivationReg;
+
+extern OsuiActivationReg *g_activations;   // activation callbacks, per tree
+extern int g_activationCount;
+extern int g_activationCap;
+
+typedef struct {
+  jlong   handle;     // native widget handle
+  jclass  cls;        // JNI global ref of the callback's runtime class
+  jobject callback;   // JNI global ref
 } OsuiValueReg;
 
 extern OsuiValueReg *g_values;   // value-change callbacks, per slider
@@ -426,6 +436,7 @@ void osui_fire_close(jlong handle);
 void osui_fire_text_change(jlong handle, NSString *oldValue, NSString *newValue);
 void osui_fire_toggle(jlong handle, jint oldState, jint newState);
 void osui_fire_selection(jlong handle, jint index);
+void osui_fire_activation(jlong handle, jint index);
 void osui_fire_value_change(jlong handle, jdouble oldValue, jdouble newValue);
 void osui_fire_date_change(jlong handle, jlong oldValue, jlong newValue);
 void osui_fire_color_change(jlong handle,
