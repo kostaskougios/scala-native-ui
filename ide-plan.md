@@ -130,12 +130,12 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.4 XML editor plugin (`scala/ide-xml`)
 
-- [ ] Register the `.xml` extension with the editor framework
-- [ ] Syntax highlighting: tags, attribute names, attribute values, comments,
+- [x] Register the `.xml` extension with the editor framework
+- [x] Syntax highlighting: tags, attribute names, attribute values, comments,
   text content
-- [ ] Autocomplete: detect elements & attributes **from the file being
+- [x] Autocomplete: detect elements & attributes **from the file being
   edited** (parse the document, offer open elements / in-scope attributes)
-- [ ] Add a "Format" submenu to the Edit menu (re-indent / pretty-print the
+- [x] Add a "Format" submenu to the Edit menu (re-indent / pretty-print the
   active XML editor)
 
 ### 3.5 Git plugin (`scala/ide-git`)

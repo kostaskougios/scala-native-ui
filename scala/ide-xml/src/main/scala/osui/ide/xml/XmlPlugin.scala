@@ -1,0 +1,90 @@
+package osui.ide.xml
+
+import osui.ide.EditorConfig
+import osui.ide.FileEditor
+import osui.ide.IdeHost
+import osui.ide.IdePlugin
+
+/**
+ * The XML plugin: the `.xml` extension registered with the editor framework —
+ * the [[XmlHighlighter]]'s rules and the [[XmlCompleter]]'s document-derived
+ * source, popped up by the `<` trigger — and a "Format" submenu under the
+ * Edit menu, whose lines run the pretty-print and re-indent actions against
+ * the active editor.
+ *
+ * A format that cannot be applied — a document that is not well-formed — is
+ * reported to the output panel and leaves the document alone: formatting is a
+ * request the document can refuse, never a failure that stops the IDE.
+ */
+final class XmlPlugin extends IdePlugin:
+
+  override def id: String = XmlPlugin.PluginId
+  override def name: String = XmlPlugin.PluginName
+
+  override def onLoad(host: IdeHost): Unit =
+    host.registerFileEditor(XmlPlugin.Extension, XmlPlugin.config)
+    host.registerEditorAction(
+      XmlPlugin.PrettyCommand, "",
+      editor => applyFormat(editor, XmlFormatter.pretty, host)
+    )
+    host.registerEditorAction(
+      XmlPlugin.ReindentCommand, "",
+      editor => applyFormat(editor, XmlFormatter.reindent, host)
+    )
+    addFormatMenu(host)
+
+  /** The "Format" submenu under Edit, its lines running the format commands. */
+  private def addFormatMenu(host: IdeHost): Unit =
+    host.menu("Edit").foreach: edit =>
+      val format = edit.addSubmenu(XmlPlugin.FormatMenuTitle)
+      val pretty = format.addItem(XmlPlugin.PrettyTitle)
+      pretty.onAction(_ => host.commands.run(XmlPlugin.PrettyCommand))
+      val reindent = format.addItem(XmlPlugin.ReindentTitle)
+      reindent.onAction(_ => host.commands.run(XmlPlugin.ReindentCommand))
+
+  /** Reformat the editor's document, or report why it cannot be. */
+  private def applyFormat(
+      editor: FileEditor,
+      format: String => Either[String, String],
+      host: IdeHost
+  ): Unit =
+    format(editor.text) match
+      case Right(formatted) =>
+        if formatted != editor.text then editor.text = formatted
+        else host.reportInfo("the document is already formatted")
+      case Left(error) =>
+        host.reportError(s"could not format the document: $error")
+
+object XmlPlugin:
+  /** The plugin's id, as the service file names it. */
+  val PluginId: String = "aide.xml"
+
+  /** The plugin's display name. */
+  val PluginName: String = "XML"
+
+  /** The extension the plugin registers, leading dot and all. */
+  val Extension: String = ".xml"
+
+  /** The editor configuration the plugin registers for the extension. */
+  val config: EditorConfig =
+    EditorConfig(
+      "XML",
+      highlighter = Some(XmlHighlighter),
+      completer = Some(XmlCompleter),
+      completionTriggers = Set("<")
+    )
+
+  /** The command the "Pretty-print" line runs. */
+  val PrettyCommand: String = "xml.format"
+
+  /** The command the "Re-indent" line runs. */
+  val ReindentCommand: String = "xml.reindent"
+
+  /** The submenu's title, under the Edit menu. */
+  val FormatMenuTitle: String = "Format"
+
+  /** The pretty-print line's title. */
+  val PrettyTitle: String = "Pretty-print"
+
+  /** The re-indent line's title. */
+  val ReindentTitle: String = "Re-indent"
