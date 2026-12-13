@@ -106,14 +106,14 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.1 Settings plugin (`scala/ide-settings`)
 
-- [ ] Minimal YAML reader/writer (hand-written, no external deps; nested maps,
+- [x] Minimal YAML reader/writer (hand-written, no external deps; nested maps,
   scalars, comments) — enough for settings + key bindings
-- [ ] `~/.aide/settings.yaml` store: load, save, register with the core host
-- [ ] Auto-reload: poll the file's mtime with `UiTimer`; on change, re-read
+- [x] `~/.aide/settings.yaml` store: load, save, register with the core host
+- [x] Auto-reload: poll the file's mtime with `UiTimer`; on change, re-read
   and notify subscribers (user-editable file must not need a restart)
-- [ ] `keys.yaml`: load configurable key bindings into the core's command
+- [x] `keys.yaml`: load configurable key bindings into the core's command
   registry; auto-reload like settings.yaml
-- [ ] Missing/corrupt files: fall back to defaults, never crash
+- [x] Missing/corrupt files: fall back to defaults, never crash
 
 ### 3.2 File tree plugin (`scala/ide-files`)
 

@@ -73,7 +73,9 @@ lazy val ideSettings = (project in file("scala/ide-settings"))
   .settings(
     name := "aide-plugin-settings",
     scalacOptions ++= commonScalacOptions,
-    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 lazy val ideFiles = (project in file("scala/ide-files"))
@@ -81,7 +83,9 @@ lazy val ideFiles = (project in file("scala/ide-files"))
   .settings(
     name := "aide-plugin-files",
     scalacOptions ++= commonScalacOptions,
-    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 lazy val ideCsv = (project in file("scala/ide-csv"))
@@ -89,7 +93,9 @@ lazy val ideCsv = (project in file("scala/ide-csv"))
   .settings(
     name := "aide-plugin-csv",
     scalacOptions ++= commonScalacOptions,
-    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 lazy val ideXml = (project in file("scala/ide-xml"))
@@ -97,7 +103,9 @@ lazy val ideXml = (project in file("scala/ide-xml"))
   .settings(
     name := "aide-plugin-xml",
     scalacOptions ++= commonScalacOptions,
-    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 lazy val ideGit = (project in file("scala/ide-git"))
@@ -105,7 +113,9 @@ lazy val ideGit = (project in file("scala/ide-git"))
   .settings(
     name := "aide-plugin-git",
     scalacOptions ++= commonScalacOptions,
-    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
   )
 
 // The AIDE launcher: the only module that knows about every plugin.
