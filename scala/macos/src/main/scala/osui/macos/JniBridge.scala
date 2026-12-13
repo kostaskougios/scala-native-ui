@@ -1030,6 +1030,9 @@ class JniBridge:
   /** A top-level menu's title. */
   @native def nMenuGetTitle(handle: Long): String
   @native def nMenuSetTitle(handle: Long, title: String): Unit
+  /** Sets the title of a top-level menu's submenu — the label the bar renders
+    * for the application menu. */
+  @native def nMenuSetSubmenuTitle(handle: Long, title: String): Unit
 
   // ---- menu items ----
   // The dropdown of a top-level menu is the submenu of its NSMenuItem; each add

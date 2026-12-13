@@ -44,6 +44,14 @@ final class Menu private[osui] (
   override def title: String = bridge.nMenuGetTitle(nativeHandle)
   override def title_=(s: String): Unit = bridge.nMenuSetTitle(nativeHandle, s)
 
+  /**
+    * Set the submenu (the dropdown)'s title — the label the bar renders for the
+    * application menu. On macOS the first top-level menu is the application
+    * menu, and the bar renders it from its submenu's title, falling back to the
+    * process name when it is empty.
+    */
+  def setSubmenuTitle(s: String): Unit = bridge.nMenuSetSubmenuTitle(nativeHandle, s)
+
   override def items: Seq[UiMenuItem] =
     entries.synchronized(entries.map(_._1).toSeq)
 

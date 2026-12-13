@@ -158,3 +158,20 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetTitle(JNIEnv *env, jobj
     [item setTitle:nsTitle];
   });
 }
+// Set the title of a top-level menu's submenu — the application menu's
+// dropdown. On macOS the bar renders the first top-level menu (the
+// application menu) from its submenu's title, falling back to the process
+// name when it is empty, so this is what makes the application menu read as
+// the app's name rather than the process name. The item's own title (the
+// Scala layer's read-back) is left untouched.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetSubmenuTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title) {
+  (void)thiz;
+  NSMenuItem *item = (NSMenuItem *)(intptr_t)handle;
+  if (!item) return;
+  NSString *nsTitle = osui_nsstring(env, title, "");
+  osui_on_main(^{
+    NSMenu *sub = [item submenu];
+    if (sub) [sub setTitle:nsTitle];
+  });
+}

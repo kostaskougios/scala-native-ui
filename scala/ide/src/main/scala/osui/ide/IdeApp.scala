@@ -5,6 +5,7 @@ import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiMenu
 import osui.common.UiMenuBar
+import osui.ui.Alert
 import osui.ui.ContextMenu
 import osui.ui.Menu
 import osui.ui.MenuBar
@@ -102,6 +103,18 @@ final class IdeApp private[ide] () extends IdeHost:
   override def menu(title: String): Option[UiMenu] = synchronized(coreMenus.get(title))
 
   private def buildMenus(): Unit =
+    // The application menu — the first menu in the bar. On macOS it is the
+    // menu that carries the app's name; the bar renders it from the submenu's
+    // title, falling back to the process name when that is empty. The item's
+    // own title is the label the Scala layer reports; setting the submenu
+    // title is what makes the bar read "AIDE" rather than "java".
+    val app = bar.addMenu("AIDE")
+    coreMenus += "AIDE" -> app
+    app.setSubmenuTitle("AIDE")
+    commandItem(app, "About AIDE", "app.about")
+    app.addSeparator()
+    commandItem(app, "Quit AIDE", "app.quit")
+
     val file = bar.addMenu("File")
     coreMenus += "File" -> file
     commandItem(file, "New", "file.new")
@@ -113,7 +126,6 @@ final class IdeApp private[ide] () extends IdeHost:
     commandItem(file, "Save As…", "file.saveAs")
     file.addSeparator()
     commandItem(file, "Close Window", "window.close")
-    commandItem(file, "Quit", "app.quit")
 
     val edit = bar.addMenu("Edit")
     coreMenus += "Edit" -> edit
@@ -180,6 +192,7 @@ final class IdeApp private[ide] () extends IdeHost:
     )
     registry.register("window.close", () => activeWindow.foreach(_.close()))
     registry.register("app.quit", () => Ui.requestStop())
+    registry.register("app.about", () => showAbout())
     registry.register("editor.complete", () => activeEditor.foreach(_.triggerCompletion()))
 
   override def registerEditorAction(
@@ -396,6 +409,17 @@ final class IdeApp private[ide] () extends IdeHost:
   override def reportInfo(message: String): Unit = appendOutput(message)
 
   override def reportError(message: String): Unit = appendOutput(s"error: $message")
+
+  /**
+    * Show the About alert — the application menu's one content item.
+    */
+  private def showAbout(): Unit =
+    val alert = Alert.create(
+      "AIDE",
+      Seq("OK"),
+      "A plugin-based native UI IDE, built on the os-ui macOS native module."
+    )
+    alert.exec()
 
   private def appendOutput(message: String): Unit =
     val line = s"$message\n"

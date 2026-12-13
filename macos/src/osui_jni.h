@@ -1191,6 +1191,10 @@ JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMenuGetTitle(JNIEnv *env, j
     jlong handle);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetTitle(JNIEnv *env, jobject thiz,
     jlong handle, jstring title);
+/* Sets the title of a top-level menu's submenu — the label the bar renders
+ * for the application menu. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuSetSubmenuTitle(JNIEnv *env, jobject thiz,
+    jlong handle, jstring title);
 
 /* ---- menu items ---- */
 /* The dropdown of a top-level menu is the submenu of its NSMenuItem: each add

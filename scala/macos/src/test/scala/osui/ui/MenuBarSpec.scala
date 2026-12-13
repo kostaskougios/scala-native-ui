@@ -125,6 +125,19 @@ class MenuBarSpec extends AnyFlatSpec with Matchers:
       bar.menus.toList shouldBe empty
       nativeMenuCount(bar) shouldBe 0
 
+  it should "set a menu's submenu title" in:
+    startApp()
+    onUi:
+      val bar = MenuBar.create()
+      val app = bar.addMenu("AIDE")
+
+      // The application menu's dropdown is its submenu; the bar renders the
+      // application menu from the submenu's title, not the item's own title.
+      app.setSubmenuTitle("AIDE")
+      // The item's own title is left untouched — it is the label the Scala
+      // layer reports for the menu.
+      app.title shouldBe "AIDE"
+
   it should "keep a bar usable after another bar replaces it" in:
     startApp()
     onUi:

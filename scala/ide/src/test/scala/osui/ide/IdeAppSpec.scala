@@ -64,8 +64,11 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
     onUi:
       val app = IdeApp.boot()
 
-      // The menu bar carries the two core menus; a plugin could hang more off.
-      app.menuBar.menus.map(_.title) should contain allOf ("File", "Edit")
+      // The menu bar carries the application menu first, then File and Edit;
+      // a plugin could hang more off.
+      app.menuBar.menus.map(_.title) should contain allOf ("AIDE", "File", "Edit")
+      app.menuBar.menus.map(_.title).head shouldBe "AIDE"
+      app.menu("AIDE") shouldBe defined
       app.menu("File") shouldBe defined
       app.menu("Edit") shouldBe defined
       app.menu("Nope") shouldBe empty
@@ -73,6 +76,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // The core commands and their default bindings are in place.
       app.commands.hasCommand("file.open") shouldBe true
       app.commands.hasCommand("app.quit") shouldBe true
+      app.commands.hasCommand("app.about") shouldBe true
       app.commands.bindingOf("file.open") shouldBe defined
       app.commands.bindingOf("editor.complete") shouldBe defined
 
