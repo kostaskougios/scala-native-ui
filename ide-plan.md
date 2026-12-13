@@ -160,7 +160,7 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ## 5. Fixes
 
-- [ ] AIDE should open the last open project (use a file in ~/.aide/ to remember that) or if a command line directory is passed, it should open that
+- [x] AIDE should open the last open project (use a file in ~/.aide/ to remember that) or if a command line directory is passed, it should open that
 - [ ] AIDE should have a representative icon
 - [ ] The first menu says "java", rename to "File"
 - [ ] Right clicking on the file panel should allow the user to create a new file or directory
