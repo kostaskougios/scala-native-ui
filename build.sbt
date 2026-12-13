@@ -127,7 +127,12 @@ lazy val aide = (project in file("scala/aide"))
     Compile / mainClass := Some("osui.ide.Aide"),
     fork := true,
     // AppKit's event loop must run on the process main thread.
-    javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread"
+    javaOptions ++= nativeJvmOptions.value :+ "-XstartOnFirstThread",
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    // The forked scalatest JVM deliberately runs without
+    // -XstartOnFirstThread (the specs pin their own UI thread), so its
+    // options are set outright rather than inherited from the run above.
+    Test / javaOptions := nativeJvmOptions.value
   )
 
 lazy val root = (project in file("."))

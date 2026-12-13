@@ -149,11 +149,11 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ## 4. Integration & polish
 
-- [ ] `sbt aide/run` starts AIDE with all plugins loaded
-- [ ] End-to-end smoke: open a project, browse the file tree, open a .csv and
+- [x] `sbt aide/run` starts AIDE with all plugins loaded
+- [x] End-to-end smoke: open a project, browse the file tree, open a .csv and
   a .xml file (highlighting + XML autocomplete), edit the XML "Format"
   submenu, git menu appears for a repo, settings/keys reload on edit
-- [ ] Multi-window check: open a second window, move the file-manager panel
+- [x] Multi-window check: open a second window, move the file-manager panel
   and the errors panel into it, move them back
-- [ ] Tick every box above; update `ui-lib-plan.md` for the closed UI gaps
-- [ ] Commit per convention (`qwen4:35b-a3b-nvfp4: …`) after each phase
+- [x] Tick every box above; update `ui-lib-plan.md` for the closed UI gaps
+- [x] Commit per convention (`qwen4:35b-a3b-nvfp4: …`) after each phase
