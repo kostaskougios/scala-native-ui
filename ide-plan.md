@@ -140,12 +140,12 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.5 Git plugin (`scala/ide-git`)
 
-- [ ] Detect whether the project directory is a configured git repo
-- [ ] Add its own menu to the menu bar **only when** the project is a git
+- [x] Detect whether the project directory is a configured git repo
+- [x] Add its own menu to the menu bar **only when** the project is a git
   repo (removed when the project changes / closes)
-- [ ] Operations shell out to the `git` command: status, add, commit, log,
+- [x] Operations shell out to the `git` command: status, add, commit, log,
   push, pull; results surfaced to the user (output panel / alerts)
-- [ ] Errors (not a repo, git missing, command failure) reported, never fatal
+- [x] Errors (not a repo, git missing, command failure) reported, never fatal
 
 ## 4. Integration & polish
 
