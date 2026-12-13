@@ -590,15 +590,19 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTableSelect(JNIEnv *en
  * which is also how the initial data arrives right after creation. */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h);
-/* `labels` and `parents` are parallel java.lang arrays — one label and one
- * parent index per node; replaces the whole tree and clears the selection. */
+/* `labels`, `parents` and `icons` are parallel java.lang arrays — one label,
+ * one parent index and one system-symbol icon per node ("" for no icon);
+ * replaces the whole tree and clears the selection. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobject thiz,
-    jlong handle, jobjectArray labels, jintArray parents);
+    jlong handle, jobjectArray labels, jintArray parents, jobjectArray icons);
 /* Returns the current node labels as a java.lang.String[]. */
 JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTreeGetLabels(JNIEnv *env,
     jobject thiz, jlong handle);
 /* Returns the current parent indices as a int[]. */
 JNIEXPORT jintArray JNICALL Java_osui_macos_JniBridge_nTreeGetParents(JNIEnv *env,
+    jobject thiz, jlong handle);
+/* Returns the current system-symbol icon names as a java.lang.String[]. */
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTreeGetIcons(JNIEnv *env,
     jobject thiz, jlong handle);
 /* Whether the node at `index` is expanded (its children are visible). */
 JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTreeIsExpanded(JNIEnv *env,

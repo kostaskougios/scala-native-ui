@@ -17,9 +17,10 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 // The tree is the table's foundation given a hierarchy: an NSOutlineView in
 // the same bezel-bordered scroll view, served by the same target-as-data-
 // source-and-delegate shape. The data the outline view asks for — the node
-// labels — renders through the value-binding data source
-// (`objectValueForTableColumn:byItem:`), which the table already proved every
-// column created with `initWithIdentifier:` supports.
+// icons and labels — renders through a view-based cell
+// (`outlineView:viewForTableColumn:row:`), not the value-binding data source,
+// so the cell is not editable and a double-click reaches the activation path
+// instead of starting a rename.
 //
 // The data model is a FLAT list of nodes, each with a label and the flat index
 // of its parent (`-1` marks a root). The outline view's hierarchy is derived
@@ -45,11 +46,61 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 // (a child hidden inside a collapsed ancestor) has no display row and cannot
 // be selected; an out-of-range or hidden index is ignored.
 //
-// Lifetime: the target is created with alloc/init and deliberately never
-// released (this module is compiled without ARC), so it outlives the tree it
-// serves. The tree holds its data source and delegate as weak `assign`
-// references, so the never-released target is what keeps them alive.
+// Lifetime: the target is created with alloc/init and held by the module's
+// tree-target dictionary for the tree's whole life (this module is compiled
+// without ARC; the dispose module releases it). The tree holds its data source,
+// delegate and action `target` as weak `assign` references, so the
+// dictionary-retained target is what keeps them alive and the doubleAction
+// valid.
 // ---------------------------------------------------------------------------
+
+// The cell the outline view draws per row: an NSImageView (the node's icon)
+// and an NSTextField (the label). The cell is view-based rather than the
+// value-binding data source on purpose — a value-bound NSTextFieldCell is
+// editable by default, so a double-click started a rename (and reverted when
+// the user typed nothing) instead of opening the node. A view-based cell is
+// not editable, so the double-click reaches the activation path instead.
+@interface OsuiTreeCell : NSView
+@property(nonatomic, retain) NSImageView *imageView;
+@property(nonatomic, retain) NSTextField *labelField;
+@end
+
+@implementation OsuiTreeCell
+
+- (instancetype)init {
+  self = [super init];
+  if (self) {
+    _imageView = [[NSImageView alloc] init];
+    [_imageView setImageScaling:NSImageScaleProportionallyUpOrDown];
+    [_imageView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    [self addSubview:_imageView];
+
+    _labelField = [[NSTextField alloc] init];
+    [_labelField setEditable:NO];
+    [_labelField setSelectable:NO];
+    [_labelField setDrawsBackground:NO];
+    [_labelField setBordered:NO];
+    [_labelField setBezeled:NO];
+    [_labelField setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    [self addSubview:_labelField];
+  }
+  return self;
+}
+
+- (void)layout {
+  [super layout];
+  CGFloat h = self.bounds.size.height;
+  CGFloat w = self.bounds.size.width;
+  [_imageView setFrame:NSMakeRect(4.0, (h - 18.0) / 2.0, 18.0, 18.0)];
+  [_labelField setFrame:NSMakeRect(28.0, 0.0, MAX(w - 30.0, 10.0), h)];
+}
+
+- (void)dealloc {
+  [_imageView release];
+  [_labelField release];
+  [super dealloc];
+}
+@end
 
 @interface OsuiTreeTarget : NSObject <NSOutlineViewDataSource, NSOutlineViewDelegate>
 {
@@ -58,10 +109,19 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 
 - (instancetype)initWithHandle:(jlong)h;
 
-/// The node labels, in flat order; the value-binding data source renders one.
+/// The doubleAction handler AppKit sends to the target on a double-click. It
+/// reads the clicked row's item and fires the activation.
+- (void)osuiTreeDoubleClicked:(id)sender;
+/// Fire the activation for `item` (a stable NSNumber whose integer value is the
+/// node's flat index). Shared by the double-click handler and the test helper.
+- (void)osuiActivateItem:(id)item;
+
+/// The node labels, in flat order; the view-based cell renders one.
 @property(nonatomic, retain) NSArray<NSString *> *labels;
 /// The parent of each node, parallel to `labels`; `-1` marks a root.
 @property(nonatomic, retain) NSArray<NSNumber *> *parents;
+/// The system symbol name of each node's icon, parallel to `labels`; "" for none.
+@property(nonatomic, retain) NSArray<NSString *> *icons;
 /// The stable outline-view items, one per node, keyed by the node's flat index.
 @property(nonatomic, retain) NSArray<NSNumber *> *models;
 /// The subset of `models` whose parent is `-1` — the root level.
@@ -81,6 +141,7 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
     self->handle = h;
     _labels = [@[] retain];
     _parents = [@[] retain];
+    _icons = [@[] retain];
     _models = [@[] retain];
     _roots = [@[] retain];
     _suppressEvent = NO;
@@ -95,6 +156,7 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 - (void)dealloc {
   [_labels release];
   [_parents release];
+  [_icons release];
   [_models release];
   [_roots release];
   [_scrollView release];
@@ -143,16 +205,35 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
   return NO;
 }
 
-// The cell renders the node's label; an unknown item renders blank.
-- (id)outlineView:(NSOutlineView *)tree
-    objectValueForTableColumn:(NSTableColumn *)tableColumn
-                       byItem:(id)item {
-  (void)tree;
+// The cell renders the node's icon and label. The row's flat index is read
+// off the item the data source handed out; an unknown item renders blank.
+- (NSView *)outlineView:(NSOutlineView *)tree viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
   (void)tableColumn;
-  if (item == nil) return @"";
+  id item = [tree itemAtRow:row];
+  if (![item isKindOfClass:[NSNumber class]]) return nil;
   NSInteger i = [(NSNumber *)item integerValue];
-  if (i < 0 || i >= (NSInteger)self.labels.count) return @"";
-  return self.labels[(NSUInteger)i];
+  if (i < 0 || i >= (NSInteger)self.labels.count) return nil;
+
+  OsuiTreeCell *cell = [tree makeViewWithIdentifier:@"osui-tree-cell" owner:nil];
+  if (!cell) {
+    cell = [[[OsuiTreeCell alloc] init] autorelease];
+    [cell setIdentifier:@"osui-tree-cell"];
+    [cell setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  }
+
+  // The icon: a system symbol name, or no icon.
+  NSString *icon = i < (NSInteger)self.icons.count ? self.icons[(NSUInteger)i] : nil;
+  if (icon && icon.length > 0) {
+    NSImage *image = [NSImage imageWithSystemSymbolName:icon accessibilityDescription:nil];
+    [cell.imageView setImage:image];
+    [cell.imageView setHidden:NO];
+  } else {
+    [cell.imageView setImage:nil];
+    [cell.imageView setHidden:YES];
+  }
+
+  cell.labelField.stringValue = self.labels[(NSUInteger)i];
+  return cell;
 }
 
 // --- delegate: the user picked a node ----------------------------------------
@@ -171,15 +252,26 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
   }
 }
 
-// --- delegate: the user double-clicked a node --------------------------------
-// AppKit reports the double-clicked item itself, so the flat index is read
-// straight off it. Activation is independent of selection: the click that
-// carries the double-click also selects the node (AppKit does that as part of
-// the press), and that selection is reported through the ordinary selection
-// path — a listener sees both events, exactly as it would for a real
-// double-click.
-- (void)outlineView:(NSOutlineView *)tree doubleAction:(id)item {
-  (void)tree;
+// --- target: the user double-clicked a node --------------------------------
+// AppKit reports a double-click by sending the outline view's `doubleAction`
+// selector to its `target` — there is no delegate callback for it. The handler
+// reads the clicked row's item and fires the activation. Activation is
+// independent of selection: the click that carries the double-click also
+// selects the node (AppKit does that as part of the press), and that selection
+// is reported through the ordinary selection path — a listener sees both
+// events, exactly as it would for a real double-click.
+- (void)osuiTreeDoubleClicked:(id)sender {
+  NSOutlineView *tree = (NSOutlineView *)sender;
+  if (![tree isKindOfClass:[NSOutlineView class]]) return;
+  NSInteger row = [tree clickedRow];
+  if (row < 0) return;
+  [self osuiActivateItem:[tree itemAtRow:row]];
+}
+
+// Fire the activation for `item`: the stable NSNumber's integer value is the
+// node's flat index. Shared by the double-click handler and the test helper so
+// both drive the very same dispatch.
+- (void)osuiActivateItem:(id)item {
   if (![item isKindOfClass:[NSNumber class]]) return;
   osui_fire_activation(self->handle, (jint)[(NSNumber *)item integerValue]);
 }
@@ -244,11 +336,15 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobje
           [[OsuiTreeTarget alloc] initWithHandle:(jlong)(intptr_t)tree];
       [tree setDataSource:target];
       [tree setDelegate:target];
+      // The double-click activation: AppKit sends the `doubleAction` selector
+      // to the `target` (there is no delegate callback for double-clicks).
+      [tree setTarget:target];
+      [tree setDoubleAction:@selector(osuiTreeDoubleClicked:)];
 
       // A single column renders the node labels. The header view is removed —
       // a tree is a single column of nodes with disclosure triangles, like the
       // list box, not a titled grid like the table.
-      NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"osui-tree"];
+      NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"osui-tree-cell"];
       [tree addTableColumn:col];
       [tree setHeaderView:nil];
 
@@ -279,7 +375,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobje
 // selected; reloadData keeps an in-range selection by itself, so the function
 // deselects explicitly (silently) after the reload.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobject thiz,
-    jlong handle, jobjectArray labels, jintArray parents) {
+    jlong handle, jobjectArray labels, jintArray parents, jobjectArray icons) {
   (void)thiz;
   osui_store_vm(env);
   NSOutlineView *tree = (NSOutlineView *)(intptr_t)handle;
@@ -287,6 +383,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobj
 
   jsize count = labels ? (*env)->GetArrayLength(env, labels) : 0;
   jsize parentCount = parents ? (*env)->GetArrayLength(env, parents) : 0;
+  jsize iconCount = icons ? (*env)->GetArrayLength(env, icons) : 0;
   jint *parentBuf = NULL;
   if (parents && parentCount > 0) {
     parentBuf = (*env)->GetIntArrayElements(env, parents, NULL);
@@ -294,6 +391,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobj
 
   NSMutableArray *tmpLabels = [NSMutableArray array];
   NSMutableArray<NSNumber *> *tmpParents = [NSMutableArray array];
+  NSMutableArray<NSString *> *tmpIcons = [NSMutableArray array];
   NSMutableArray<NSNumber *> *tmpModels = [NSMutableArray array];
   NSMutableArray<NSNumber *> *tmpRoots = [NSMutableArray array];
   for (jsize i = 0; i < count; i++) {
@@ -306,11 +404,16 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobj
     [tmpParents addObject:parent];
     [tmpModels addObject:model];
     if (p < 0) [tmpRoots addObject:model];
+    jstring iconElement = (icons && i < iconCount)
+        ? (jstring)(*env)->GetObjectArrayElement(env, icons, i) : nil;
+    [tmpIcons addObject:osui_nsstring(env, iconElement, "")];
+    if (iconElement) (*env)->DeleteLocalRef(env, iconElement);
   }
   if (parentBuf) (*env)->ReleaseIntArrayElements(env, parents, parentBuf, JNI_ABORT);
 
   NSArray<NSString *> *nsLabels = [[NSArray alloc] initWithArray:tmpLabels];   // retained; we own it
   NSArray<NSNumber *> *nsParents = [[NSArray alloc] initWithArray:tmpParents];
+  NSArray<NSString *> *nsIcons = [[NSArray alloc] initWithArray:tmpIcons];
   NSArray<NSNumber *> *nsModels = [[NSArray alloc] initWithArray:tmpModels];
   NSArray<NSNumber *> *nsRoots = [[NSArray alloc] initWithArray:tmpRoots];
 
@@ -320,6 +423,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobj
       if (!target) return;
       target.labels = nsLabels;
       target.parents = nsParents;
+      target.icons = nsIcons;
       target.models = nsModels;
       target.roots = nsRoots;
       [tree reloadData];
@@ -334,6 +438,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetNodes(JNIEnv *env, jobj
 
   [nsLabels release];   // balance the allocs above
   [nsParents release];
+  [nsIcons release];
   [nsModels release];
   [nsRoots release];
 }
@@ -391,6 +496,36 @@ JNIEXPORT jintArray JNICALL Java_osui_macos_JniBridge_nTreeGetParents(JNIEnv *en
       (*env)->SetIntArrayRegion(env, result, 0, count, buf);
       free(buf);
     }
+  }
+  return result;
+}
+
+// Returns the current icon system-symbol names as a java.lang.String[],
+// parallel to the labels. The values are read on the main thread one at a time
+// and converted here.
+JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTreeGetIcons(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)thiz;
+  __block NSArray<NSString *> *icons = nil;
+  osui_on_main(^{
+    OsuiTreeTarget *target = osui_tree_target(handle);
+    if (target) icons = target.icons;
+  });
+
+  jsize count = icons ? (jsize)[icons count] : 0;
+  jclass stringClass = (*env)->FindClass(env, "java/lang/String");
+  jobjectArray result = (*env)->NewObjectArray(env, count, stringClass, NULL);
+  for (jsize i = 0; i < count; i++) {
+    __block NSString *element = nil;
+    if (icons) {
+      osui_on_main(^{ element = [icons objectAtIndex:i]; });
+    }
+    const char *utf8 = element ? [element UTF8String] : "";
+    jstring jstr = (*env)->NewStringUTF(env, utf8);
+    if (result) {
+      (*env)->SetObjectArrayElement(env, result, i, jstr);
+    }
+    if (jstr) (*env)->DeleteLocalRef(env, jstr);
   }
   return result;
 }
@@ -711,15 +846,17 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeSelect(JNIEnv *env
 // ---------------------------------------------------------------------------
 // Test helper: activate a node as if the user double-clicked it.
 //
-// A real double-click reaches the delegate through AppKit's internal
-// click-count detection, which cannot be synthesized reliably from outside: a
-// synthetic mouse-down is not processed by a window that is not key (and a
-// background test JVM cannot make its windows key — macOS refuses the
-// activation). So this invokes the delegate's activation method directly with
-// the node's item — the very call AppKit makes — which exercises the delegate,
-// the fire dispatch and the registration; only AppKit's own click detection is
-// bypassed. A node that is not currently a visible row (hidden inside a
-// collapsed branch, or out of range) has no row to click and is ignored.
+// A real double-click is reported by AppKit sending the outline view's
+// `doubleAction` selector to its `target`, which cannot be synthesized reliably
+// from outside: a synthetic mouse-down is not processed by a window that is not
+// key (and a background test JVM cannot make its windows key — macOS refuses
+// the activation). So this invokes the target's activation handler directly
+// with the node's item — the very call the doubleAction handler makes once it
+// has resolved the clicked row — which exercises the handler's fire dispatch
+// and the registration; only AppKit's own click detection (and the clicked-row
+// lookup) is bypassed. A node that is not currently a visible row (hidden
+// inside a collapsed branch, or out of range) has no row to click and is
+// ignored.
 // ---------------------------------------------------------------------------
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeActivate(JNIEnv *env, jobject thiz,
     jlong handle, jint index) {
@@ -733,10 +870,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTreeActivate(JNIEnv *e
       if (!target || index < 0 || index >= (NSInteger)target.models.count) return;
       NSInteger row = [tree rowForItem:target.models[(NSUInteger)index]];
       if (row < 0) return;   // hidden inside a collapsed branch: ignored
-      id<NSOutlineViewDelegate> del = [tree delegate];
-      if ([del respondsToSelector:@selector(outlineView:doubleAction:)]) {
-        [del outlineView:tree doubleAction:target.models[(NSUInteger)index]];
-      }
+      [target osuiActivateItem:target.models[(NSUInteger)index]];
     }
   });
 }

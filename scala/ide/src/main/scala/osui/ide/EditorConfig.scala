@@ -52,10 +52,13 @@ trait AutocompleteProvider:
  * @param completer the autocomplete source, when the type has any
  * @param completionTriggers the single characters that pop the candidate list
  *   up when typed (besides the explicit completion key binding)
+ * @param icon a system symbol name (e.g. "curlybraces") for files of this
+ *   type — the file tree renders it next to the label; empty means no icon
  */
 final case class EditorConfig(
     fileTypeName: String,
     highlighter: Option[SyntaxHighlighter] = None,
     completer: Option[AutocompleteProvider] = None,
-    completionTriggers: Set[String] = Set(".")
+    completionTriggers: Set[String] = Set("."),
+    icon: String = ""
 )

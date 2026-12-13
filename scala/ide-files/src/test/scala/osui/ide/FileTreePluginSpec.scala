@@ -23,6 +23,12 @@ import scala.util.control.NonFatal
  * close, the content is rebuilt when the last window closes and reopens, and
  * it keeps working when the panel moves between windows.
  *
+ * The nodes carry their icons — a folder for a directory, the icon the
+ * editor framework registered for a file's type, a generic document when the
+ * type has none — and the plugin watches the root folder: a change under the
+ * IDE refreshes the tree, both when the check is driven directly and when a
+ * real timer tick fires it from the timer's own thread.
+ *
  * AppKit is not thread-safe, so every native call is pinned onto one
  * dedicated UI thread, as the host's own spec does. The plugin is discovered
  * through the service file on this module's test classpath.
@@ -72,6 +78,13 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
   private def projectTree(app: IdeApp): Tree =
     val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
     panel.content.get.asInstanceOf[Tree]
+
+  /** Wait until `cond` holds, up to `timeoutMs`; fail the test when it never
+    * does. The real-tick watch test uses it to wait for the timer's poll. */
+  private def waitFor(what: String, timeoutMs: Long = 8000)(cond: => Boolean): Unit =
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while !cond && System.currentTimeMillis() < deadline do Thread.sleep(50)
+    withClue(what) { cond shouldBe true }
 
   "FileTreePlugin" should "dock the project panel at boot" in:
     startApp()
@@ -252,3 +265,77 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
       val tree = projectTree(app)
       Ui.simulateTreeActivate(tree, 2)
       w2.editor.path shouldBe Some(app.project.get.resolve("alpha.txt"))
+
+  it should "give every node its icon" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      // A file type with a registered icon. No other plugin is on this
+      // module's test classpath, so the registry holds exactly this one: a
+      // registered type's icon wins, and every other file falls back.
+      app.registerFileEditor("note", EditorConfig("Note", icon = "curlybraces"))
+      app.openWindow()
+      val dir = makeProject()
+      Files.writeString(dir.resolve("readme.note"), "# note", StandardCharsets.UTF_8)
+      app.setProject(dir)
+
+      val icons = projectTree(app).nodes.map(n => n.label -> n.icon).toMap
+      icons(dir.getFileName.toString) shouldBe "folder"     // the root is a directory
+      icons("notes") shouldBe "folder"                       // a directory
+      icons("readme.note") shouldBe "curlybraces"            // the registered type
+      icons("alpha.txt") shouldBe "doc"                      // a generic document
+      icons("zebra.md") shouldBe "doc"                       // a generic document
+
+  it should "refresh the tree when the root folder changes and check() is driven" in:
+    startApp()
+    // A poll interval too long to fire during the test: the real timer stays
+    // silent, so `check()` — driven here directly — is the only refresh path,
+    // which keeps the test deterministic.
+    System.setProperty("aide.files.poll", "3600000")
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+      val tree = projectTree(app)
+      tree.nodes.map(_.label) should have length 5
+
+      // A file appears in the root folder — the folder's mtime moves.
+      Files.writeString(dir.resolve("late.txt"), "", StandardCharsets.UTF_8)
+      // The tree has not refreshed on its own (the timer is silent) …
+      tree.nodes.map(_.label) should not contain "late.txt"
+      // … until the watch checks.
+      val plugin = app.plugins
+        .find(_.id == FileTreePlugin.PluginId)
+        .get
+        .asInstanceOf[FileTreePlugin]
+      plugin.check()
+      tree.nodes.map(_.label) should contain("late.txt")
+
+      // Stop the watch so its timer does not outlive the test.
+      app.closeProject()
+
+  it should "refresh the tree when the root folder changes, on a real tick" in:
+    startApp()
+    // A short poll so the real timer fires quickly during the test — the
+    // decisive probe that the watch's native refresh marshals correctly from
+    // the timer's own GCD thread, with no event loop running.
+    System.setProperty("aide.files.poll", "100")
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+      val tree = projectTree(app)
+      tree.nodes.map(_.label) should have length 5
+
+      // A file appears in the root folder; the watch's next poll — firing on
+      // the timer's GCD thread — must pick it up and drive the native
+      // setNodes from there.
+      Files.writeString(dir.resolve("late.txt"), "", StandardCharsets.UTF_8)
+      waitFor("the watch's tick refreshed the tree") {
+        tree.nodes.map(_.label).contains("late.txt")
+      }
+
+      // Stop the watch so its timer does not outlive the test.
+      app.closeProject()

@@ -569,11 +569,18 @@ class JniBridge:
   // the selection), which is also how the initial data arrives right after
   // creation.
   @native def nTreeCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
-  /** Parallel `labels` / `parents` arrays; replaces the whole tree and clears
-    * the selection. */
-  @native def nTreeSetNodes(handle: Long, labels: Array[String], parents: Array[Int]): Unit
+  /** Parallel `labels` / `parents` / `icons` arrays; replaces the whole tree
+    * and clears the selection. `icons` is parallel to `labels` (the system
+    * symbol name, or "" for none). */
+  @native def nTreeSetNodes(
+      handle: Long,
+      labels: Array[String],
+      parents: Array[Int],
+      icons: Array[String]
+  ): Unit
   @native def nTreeGetLabels(handle: Long): Array[String]
   @native def nTreeGetParents(handle: Long): Array[Int]
+  @native def nTreeGetIcons(handle: Long): Array[String]
   /** Whether the node at `index` is expanded (its children are visible). */
   @native def nTreeIsExpanded(handle: Long, index: Int): Boolean
   /** Expand / collapse the node at `index`; an out-of-range index is ignored. */

@@ -1,11 +1,14 @@
 package osui.ide.files
 
+import osui.common.TreeNode
 import osui.common.UiComponent
 import osui.common.UiContainer
+import osui.common.UiTimer
 import osui.ide.IdeHost
 import osui.ide.IdePanel
 import osui.ide.IdePlugin
 import osui.ide.IdeWindow
+import osui.ui.Timer
 import osui.ui.Tree
 
 import java.nio.file.Files
@@ -29,6 +32,12 @@ import scala.util.control.NonFatal
  * the panel is placed (filled from the project already open, if any), it
  * survives a move, and it is dropped when the last window closes — the factory
  * builds a fresh one, filled from the project again, when a window opens.
+ *
+ * The plugin also watches the project root folder: a [[UiTimer]] polls its
+ * modification time and the tree refreshes when the folder changes under the
+ * IDE (a file added or removed elsewhere), so the panel stays in step without a
+ * restart. The watch follows the project — it is re-pointed when the project
+ * changes and stopped when the project closes or the plugin unloads.
  */
 final class FileTreePlugin extends IdePlugin:
 
@@ -46,6 +55,15 @@ final class FileTreePlugin extends IdePlugin:
   /** The paths parallel to the tree's nodes: node `i` is `paths(i)`. */
   private var paths: Vector[Path] = Vector.empty
 
+  // --- the root-folder watch ---------------------------------------------------
+
+  /** The poll timer, once the watch has been started. */
+  private var watch: Option[UiTimer] = None
+
+  /** The root folder the watch polls, and the modification time it last saw. */
+  private var watchedRoot: Option[Path] = None
+  private var lastMtime: Option[Long] = None
+
   override def onLoad(host: IdeHost): Unit =
     this.host = Some(host)
     panel.setContextMenuHook: menu =>
@@ -54,9 +72,14 @@ final class FileTreePlugin extends IdePlugin:
       val newDirItem = menu.addItem("New Directory")
       newDirItem.onAction(_ => createDirectory())
     host.registerPanel(panel)
-    host.onProjectChanged(_ => refresh())
+    host.onProjectChanged: root =>
+      refresh()
+      repointWatch(root)
+    // A project already open when the plugin loads is watched too.
+    repointWatch(host.project)
 
   override def onUnload(): Unit =
+    stopWatch()
     host = None
     tree = None
     paths = Vector.empty
@@ -97,13 +120,77 @@ final class FileTreePlugin extends IdePlugin:
     val (nodes, next) = host.flatMap(_.project) match
       case Some(dir) => ProjectTree.build(dir)
       case None => (Nil, Vector.empty)
-    widget.setNodes(nodes)
+    widget.setNodes(withIcons(nodes, next))
     paths = next
     if nodes.nonEmpty then widget.setExpanded(0, true)
+
+  /**
+   * Give each node its icon: a folder for a directory, and for a file the icon
+   * the editor config registered for its type — a generic document when the
+   * type has none. The tree walk is host-free, so this — where the host and
+   * with it the registered configs live — is what supplies the icons.
+   */
+  private def withIcons(nodes: Seq[TreeNode], paths: Vector[Path]): Seq[TreeNode] =
+    nodes.zip(paths).map: (node, path) =>
+      node.copy(icon =
+        if isDirectory(path) then FileTreePlugin.DirectoryIcon
+        else
+          host
+            .flatMap(_.editorConfig(path))
+            .map(_.icon)
+            .filter(_.nonEmpty)
+            .getOrElse(FileTreePlugin.FileIcon)
+      )
 
   private def isDirectory(path: Path): Boolean =
     try Files.isDirectory(path)
     catch case t if NonFatal(t) => false
+
+  // --- root-folder watch ---------------------------------------------------------
+
+  /**
+   * Re-point the watch at `root`: the running timer stops, and a fresh poll
+   * timer starts when a root is given. The watch follows the project — when
+   * the project changes the root moves with it, and when the project closes
+   * (`None`) the watch stops.
+   */
+  private def repointWatch(root: Option[Path]): Unit =
+    stopWatch()
+    root.foreach(startWatch)
+
+  private def startWatch(dir: Path): Unit =
+    watchedRoot = Some(dir)
+    lastMtime = Some(mtime(dir))
+    val created = Timer.create(FileTreePlugin.pollMs)
+    created.onTick(_ => check())
+    created.start()
+    watch = Some(created)
+
+  /** Stop the watch; a no-op when it is not running. */
+  private def stopWatch(): Unit =
+    watch.foreach(_.stop())
+    watch = None
+    watchedRoot = None
+    lastMtime = None
+
+  /**
+   * The poll itself: when the root folder's modification time has moved since
+   * the last check, refresh the tree. Public so a test can drive one check
+   * deterministically instead of waiting for a real tick.
+   */
+  def check(): Unit =
+    for
+      dir <- watchedRoot
+      now = mtime(dir)
+      if lastMtime.contains(now) == false
+    do
+      lastMtime = Some(now)
+      refresh()
+
+  /** The root folder's modification time, or `Long.MinValue` when unreadable. */
+  private def mtime(dir: Path): Long =
+    try Files.getLastModifiedTime(dir).toMillis
+    catch case t if NonFatal(t) => Long.MinValue
 
   // --- create actions ----------------------------------------------------------
 
@@ -164,3 +251,20 @@ object FileTreePlugin:
 
   /** The dockable panel's title. */
   val PanelTitle: String = "Project"
+
+  /** The icon a directory node renders: the system folder symbol. */
+  val DirectoryIcon: String = "folder"
+
+  /** The icon a file node renders when its type registers none: the system
+    * generic-document symbol. */
+  val FileIcon: String = "doc"
+
+  /** How often the root-folder watch polls the modification time, in
+    * milliseconds — a second by default, shortened by `aide.files.poll` (what
+    * the tests use to drive the watch without waiting on the real interval). */
+  def pollMs: Int =
+    sys.props
+      .get("aide.files.poll")
+      .flatMap(_.toIntOption)
+      .filter(_ >= 50)
+      .getOrElse(1000)

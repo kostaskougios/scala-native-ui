@@ -457,6 +457,10 @@ final class IdeApp private[ide] () extends IdeHost:
       case t if NonFatal(t) =>
         reportError(s"plugin '${plugin.id}' failed to load: ${describe(t)}")
 
+  /** The loaded plugins in load order — package-visible so the specs can reach
+    * a plugin instance (the host itself never introspects them). */
+  private[ide] def plugins: Seq[IdePlugin] = synchronized(loadedPlugins.toSeq)
+
   /** Unload the plugins in reverse load order; never throws. */
   def shutdown(): Unit =
     val plugins = synchronized:

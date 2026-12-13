@@ -96,10 +96,14 @@ final class Tree private (
   override def nodes: Seq[TreeNode] =
     val labels = bridge.nTreeGetLabels(nativeHandle).toSeq
     val parents = bridge.nTreeGetParents(nativeHandle).toSeq
-    labels.zip(parents).map((label, parent) => TreeNode(label, parent))
+    val icons = bridge.nTreeGetIcons(nativeHandle).toSeq
+    labels.zip(parents).zip(icons).map: element =>
+      val ((label, parent), icon) = element
+      TreeNode(label, parent, icon)
   override def setNodes(nodes: Seq[TreeNode]): Unit =
     bridge.nTreeSetNodes(
-      nativeHandle, nodes.map(_.label).toArray, nodes.map(_.parent).toArray
+      nativeHandle, nodes.map(_.label).toArray, nodes.map(_.parent).toArray,
+      nodes.map(_.icon).toArray
     )
 
   override def isExpanded(index: Int): Boolean =

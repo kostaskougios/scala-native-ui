@@ -71,7 +71,8 @@ object XmlPlugin:
       "XML",
       highlighter = Some(XmlHighlighter),
       completer = Some(XmlCompleter),
-      completionTriggers = Set("<")
+      completionTriggers = Set("<"),
+      icon = "curlybraces"
     )
 
   /** The command the "Pretty-print" line runs. */

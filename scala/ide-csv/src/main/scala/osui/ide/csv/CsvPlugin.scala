@@ -32,4 +32,4 @@ object CsvPlugin:
 
   /** The editor configuration the plugin registers for the extension. */
   val config: EditorConfig =
-    EditorConfig("CSV", highlighter = Some(CsvHighlighter))
+    EditorConfig("CSV", highlighter = Some(CsvHighlighter), icon = "tablecells")
