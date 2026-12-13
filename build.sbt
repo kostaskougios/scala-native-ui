@@ -123,6 +123,5 @@ lazy val aide = (project in file("scala/aide"))
 lazy val root = (project in file("."))
   .aggregate(common, macos, examples, ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit, aide)
   .settings(
-    name := "os-ui-to-scala-bridge",
     publish / skip := true
   )
