@@ -903,6 +903,11 @@ class JniBridge:
    * instead of files. Everything else is shared with the file chooser.
    */
   @native def nFolderChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /**
+   * The save chooser: the same control, but its panel is a save panel.
+   * Everything else is shared with the file chooser.
+   */
+  @native def nSaveChooserCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
   @native def nFileChooserSetPath(handle: Long, path: String): Unit
   @native def nFileChooserGetPath(handle: Long): String
   @native def nFileChooserSetEnabled(handle: Long, enabled: Boolean): Unit

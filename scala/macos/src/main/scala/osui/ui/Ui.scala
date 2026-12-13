@@ -267,6 +267,15 @@ object Ui:
     nativeBridge.nSimulateFileChooserChange(chooser.nativeHandle, path)
 
   /**
+   * Pick `path` in a save chooser as if the user chose it, so the file-chosen
+   * path can be exercised without a modal session and a live event loop. A save
+   * chooser shares the file chooser's native path; only its panel differs.
+   * Intended for tests and examples that must exercise the pick path.
+   */
+  def simulateSaveChooserChange(chooser: SaveChooser, path: String): Unit =
+    nativeBridge.nSimulateFileChooserChange(chooser.nativeHandle, path)
+
+  /**
    * Dismiss a dialog with `code` as if it had been dismissed, so the dismiss
    * path can be exercised without a modal session and a live event loop.
    * Intended for tests and examples.

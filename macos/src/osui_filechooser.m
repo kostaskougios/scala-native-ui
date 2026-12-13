@@ -40,13 +40,17 @@ static NSString *osui_file_title(NSString *path) {
   jlong handle;
 }
 
-- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders;
+- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders
+                      saveOnly:(BOOL)save;
 
 /// The path of the file that was picked; the empty string before anything has.
 @property(nonatomic, copy) NSString *path;
 
 /// Whether the panel picks directories instead of files.
 @property(nonatomic) BOOL foldersOnly;
+
+/// Whether the panel is a save panel instead of an open panel.
+@property(nonatomic) BOOL saveOnly;
 
 /// The button's action: open the panel, and route its result through
 /// `osuiHandleChosenPath:`.
@@ -58,11 +62,13 @@ static NSString *osui_file_title(NSString *path) {
 
 @implementation OsuiFileChooserTarget
 
-- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders {
+- (instancetype)initWithHandle:(jlong)h path:(NSString *)p foldersOnly:(BOOL)folders
+                      saveOnly:(BOOL)save {
   if (self = [super init]) {
     self->handle = h;
     _path = [p copy];   // `copy` property: retained for the chooser's lifetime
     _foldersOnly = folders;
+    _saveOnly = save;
   }
   return self;
 }
@@ -75,6 +81,21 @@ static NSString *osui_file_title(NSString *path) {
 }
 
 - (void)osuiOpenChooser:(id)sender {
+  if (self.saveOnly) {
+    // The save panel: same modal flow, same result routing — only the panel
+    // differs. An existing path pre-fills the name field.
+    NSSavePanel *panel = [NSSavePanel savePanel];   // autoreleased; we do not own it
+    if (self.path.length > 0) [panel setNameFieldStringValue:self.path];
+    NSInteger result = [panel runModal];
+    if (result == NSModalResponseOK) {
+      NSURL *url = [panel URL];
+      if (url) {
+        NSString *chosen = [url path];
+        if (chosen) [self osuiHandleChosenPath:chosen];
+      }
+    }
+    return;
+  }
   NSOpenPanel *panel = [NSOpenPanel openPanel];   // autoreleased; we do not own it
   [panel setCanChooseFiles:!self.foldersOnly];
   [panel setCanChooseDirectories:self.foldersOnly];
@@ -123,7 +144,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFileChooserCreate(JNIEnv *env
       NSButton *button = [[NSButton alloc] initWithFrame:frame];
       [button setTitle:osui_file_title(path)];
       OsuiFileChooserTarget *target = [[OsuiFileChooserTarget alloc]
-          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:NO];
+          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:NO saveOnly:NO];
       [button setTarget:target];
       [button setAction:@selector(osuiOpenChooser:)];
 
@@ -155,7 +176,39 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nFolderChooserCreate(JNIEnv *e
       NSButton *button = [[NSButton alloc] initWithFrame:frame];
       [button setTitle:osui_file_title(path)];
       OsuiFileChooserTarget *target = [[OsuiFileChooserTarget alloc]
-          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:YES];
+          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:YES saveOnly:NO];
+      [button setTarget:target];
+      [button setAction:@selector(osuiOpenChooser:)];
+
+      if (!g_fileTargets) g_fileTargets = [[NSMutableDictionary alloc] init];
+      g_fileTargets[[NSNumber numberWithLongLong:(jlong)(intptr_t)button]] = target;
+
+      osui_attach_view(parentView, button);
+      chooser = button;
+    }
+  });
+  return (jlong)(intptr_t)chooser;
+}
+
+// The save chooser: the same control, but its panel is a save panel. Like the
+// folder chooser, everything else (path, enabled, visibility, bounds, the
+// file-chosen callback, showChooser) is shared with the file chooser, so only
+// creation differs.
+JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSaveChooserCreate(JNIEnv *env, jobject thiz,
+    jlong parent, jint x, jint y, jint w, jint h) {
+  (void)thiz;
+  osui_store_vm(env);
+  id parentView = (id)(intptr_t)parent;
+  __block NSButton *chooser = nil;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
+      // A fresh chooser holds no file yet, so its button shows the placeholder.
+      NSString *path = @"";
+      NSButton *button = [[NSButton alloc] initWithFrame:frame];
+      [button setTitle:osui_file_title(path)];
+      OsuiFileChooserTarget *target = [[OsuiFileChooserTarget alloc]
+          initWithHandle:(jlong)(intptr_t)button path:path foldersOnly:NO saveOnly:YES];
       [button setTarget:target];
       [button setAction:@selector(osuiOpenChooser:)];
 

@@ -61,7 +61,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Date picker / time picker
 - [x] Colour chooser / colour well
 - [x] Font chooser
-- [x] File chooser (open / save dialogs)
+- [x] File chooser (open dialog)
+- [x] Save chooser (save dialog — `NSSavePanel`)
 - [x] Folder chooser
 - [x] Toggle / switch button
 - [x] Segmented control

@@ -22,3 +22,5 @@ The plugins that you will create for now should be:
 - a csv editor plugin that supports syntax highlighting
 - an xml editor plugin that supports syntax highlighting and autocomplete (detect elements & attributes from the xml file). It should add an "Format" submenu on the "Edit" IDE's menu.
 - a git plugin that will use the 'git' command to do operations. It should add it's own menu if the project's directory is a configured git repo.
+
+Work autonomously and commit and pick the next task when finishing one task.
