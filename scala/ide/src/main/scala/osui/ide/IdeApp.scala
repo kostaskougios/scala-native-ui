@@ -1,0 +1,469 @@
+package osui.ide
+
+import osui.common.Rectangle
+import osui.common.UiComponent
+import osui.common.UiContainer
+import osui.common.UiMenu
+import osui.common.UiMenuBar
+import osui.ui.ContextMenu
+import osui.ui.Menu
+import osui.ui.MenuBar
+import osui.ui.MenuItem
+import osui.ui.TextArea
+import osui.ui.Ui
+import osui.ui.Window
+
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.ServiceLoader
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
+
+/**
+ * The AIDE host — the core's implementation of [[IdeHost]]: the menu bar with
+ * the File and Edit menus, the command registry, the window manager (multiple
+ * windows, panels moved between them), project management, the editor-file
+ * type registry and the output panel plugins report to.
+ *
+ * Boot is [[IdeApp.boot]]: build the menus, install the command defaults,
+ * register the output panel, then discover plugins with `ServiceLoader` and
+ * load each in classpath order. A plugin that throws on load is reported to
+ * the output panel and skipped — the IDE carries on without it. The launcher
+ * (`osui.ide.Aide`) boots the host, opens the first window and runs the event
+ * loop; [[shutdown]] unloads the plugins in reverse load order once the loop
+ * has returned.
+ *
+ * Threading: boot and the menu/chooser callbacks run on the thread the UI was
+ * started on; a plugin may call the host from any thread (its own timers
+ * included) — every piece of mutable state is guarded by the host's monitor,
+ * and the native calls marshal themselves to the main queue.
+ */
+final class IdeApp private[ide] () extends IdeHost:
+
+  // --- menus ---------------------------------------------------------------
+
+  private val bar: MenuBar = MenuBar.create()
+  private val coreMenus = mutable.LinkedHashMap.empty[String, Menu]
+
+  // --- commands --------------------------------------------------------------
+
+  private val registry = new CommandRegistry()
+
+  // --- windows ---------------------------------------------------------------
+
+  private val windowList = mutable.ArrayBuffer.empty[IdeWindow]
+  private var windowCounter = 0L
+
+  // --- project ---------------------------------------------------------------
+
+  private var projectPath: Option[Path] = None
+  private val projectListeners = mutable.ArrayBuffer.empty[Option[Path] => Unit]
+
+  // --- settings ----------------------------------------------------------------
+
+  private var settingsRef: Settings = new MemorySettings()
+
+  // --- editor framework ----------------------------------------------------------
+
+  /** File extension (normalised: lower-case, no dot) → editor configuration. */
+  private val fileEditorConfigs = mutable.HashMap.empty[String, EditorConfig]
+
+  // --- panels ----------------------------------------------------------------------
+
+  private val panelList = mutable.ArrayBuffer.empty[IdePanel]
+
+  // --- output ------------------------------------------------------------------------
+
+  /** Lines reported before the output panel has content, flushed on docking. */
+  private val outputBuffer = mutable.ArrayBuffer.empty[String]
+  private var outputArea: Option[TextArea] = None
+
+  // --- plugins -------------------------------------------------------------------------
+
+  private val loadedPlugins = mutable.ArrayBuffer.empty[IdePlugin]
+
+  // --- boot ---------------------------------------------------------------------------
+
+  // The order matters: the registry holds the defaults before the menus attach
+  // their items (so every item picks its key equivalent up), and the plugins
+  // load last, against a host that already has its menus, commands and output
+  // panel.
+  registerCommands()
+  registry.setDefaults(IdeApp.DefaultBindings)
+  buildMenus()
+  registerPanel(outputPanel)
+  loadPlugins()
+
+  // --- menus (IdeHost) ---------------------------------------------------------------
+
+  override def menuBar: UiMenuBar = bar
+
+  override def menu(title: String): Option[UiMenu] = synchronized(coreMenus.get(title))
+
+  private def buildMenus(): Unit =
+    val file = bar.addMenu("File")
+    coreMenus += "File" -> file
+    commandItem(file, "New", "file.new")
+    commandItem(file, "Open File…", "file.open")
+    commandItem(file, "Open Project…", "project.open")
+    file.addSeparator()
+    commandItem(file, "Close File", "file.close")
+    commandItem(file, "Save", "file.save")
+    commandItem(file, "Save As…", "file.saveAs")
+    file.addSeparator()
+    commandItem(file, "Close Window", "window.close")
+    commandItem(file, "Quit", "app.quit")
+
+    val edit = bar.addMenu("Edit")
+    coreMenus += "Edit" -> edit
+    standardItem(edit, "Undo", "undo", "edit.undo")
+    standardItem(edit, "Redo", "redo", "edit.redo")
+    edit.addSeparator()
+    standardItem(edit, "Cut", "cut", "edit.cut")
+    standardItem(edit, "Copy", "copy", "edit.copy")
+    standardItem(edit, "Paste", "paste", "edit.paste")
+    standardItem(edit, "Select All", "selectAll", "edit.selectAll")
+
+  /**
+   * A File-menu line: activating it runs the command, and the command's binding
+   * (once installed) becomes the item's key equivalent.
+   *
+   * "New" opens a new window rather than a new document: every window carries
+   * its own editor starting from an empty untitled document, so a new window
+   * is also a new document — and it is the only route to the second window
+   * the multi-window support needs (the menu list has no separate "New
+   * Window" line).
+   */
+  private def commandItem(menu: Menu, title: String, commandId: String): MenuItem =
+    val item = menu.addItem(title)
+    item.onAction(_ => registry.run(commandId))
+    registry.attachMenuItem(commandId, item)
+    item
+
+  /**
+   * An Edit-menu line carrying a standard action: AppKit routes the shortcut
+   * through the responder chain to the focused widget, so the item needs no
+   * handler — only its key equivalent, which the registry drives.
+   */
+  private def standardItem(
+      menu: Menu,
+      title: String,
+      action: String,
+      commandId: String
+  ): MenuItem =
+    val item = menu.addItem(title)
+    item.setStandardAction(action)
+    registry.attachMenuItem(commandId, item)
+    item
+
+  // --- commands (IdeHost) ---------------------------------------------------------------
+
+  override def commands: CommandRegistry = registry
+
+  private def registerCommands(): Unit =
+    registry.register("file.new", () => openWindow())
+    registry.register("file.open", () => activeWindow.foreach(_.fileChooser.showChooser()))
+    registry.register(
+      "project.open",
+      () => activeWindow.foreach(_.folderChooser.showChooser())
+    )
+    registry.register("file.close", () =>
+      activeEditor.foreach(ed => if !ed.isDirty || ed.confirmDiscard() then ed.close())
+    )
+    registry.register("file.save", () => activeEditor.foreach(_.save()))
+    registry.register("file.saveAs", () =>
+      activeWindow.foreach: win =>
+        // An existing path pre-fills the save panel's name field.
+        win.saveChooser.path = win.editor.path.map(_.toString).getOrElse("")
+        win.saveChooser.showChooser()
+    )
+    registry.register("window.close", () => activeWindow.foreach(_.close()))
+    registry.register("app.quit", () => Ui.requestStop())
+    registry.register("editor.complete", () => activeEditor.foreach(_.triggerCompletion()))
+
+  override def registerEditorAction(
+      id: String,
+      keySpec: String,
+      handler: FileEditor => Unit
+  ): Unit =
+    registry.register(id, () => activeEditor.foreach(handler))
+    if keySpec != null && keySpec.trim.nonEmpty then registry.bind(id, keySpec)
+
+  // --- windows (IdeHost) ---------------------------------------------------------------
+
+  override def windows: Seq[IdeWindow] = synchronized(windowList.toSeq)
+
+  override def activeWindow: Option[IdeWindow] = windows.lastOption
+
+  override def openWindow(): IdeWindow =
+    val win = synchronized:
+      windowCounter += 1
+      val title = if windowCounter == 1 then "AIDE" else s"AIDE $windowCounter"
+      val w = new IdeWindow(
+        Window.create(title, IdeWindow.WindowWidth, IdeWindow.WindowHeight),
+        this,
+        windowCounter
+      )
+      windowList += w
+      // Dock every panel that has no window yet — the output panel, the file
+      // tree, whatever plugins have registered.
+      panelList.toSeq.foreach: panel =>
+        if panel.window.isEmpty then placePanel(panel, w)
+      rebuildMoveMenus()
+      w
+    win.open()
+    win
+
+  /**
+   * The window closed: its panels move out before it goes away — into another
+   * window when one is left, otherwise dropped (their content dies with the
+   * window and the factory rebuilds it when the next window opens). The
+   * native release is deferred to a helper thread: an NSWindow must not be
+   * released inside its own close callback.
+   */
+  private[ide] def windowClosed(win: IdeWindow): Unit =
+    synchronized:
+      val idx = windowList.indexWhere(_ eq win)
+      if idx >= 0 then windowList.remove(idx)
+      panelList.toSeq.foreach: panel =>
+        if panel.window.contains(win) then
+          // Detach from the dying window's stack first, so the window's
+          // disposal cascade does not release a panel that moved out.
+          panel.content.foreach(c => win.panelStack.remove(c))
+          panel.window = None
+          windowList.toSeq.headOption match
+            case Some(target) => placePanel(panel, target)
+            case None =>
+              // No window left to move it into: the content is detached and
+              // disposed here — the factory rebuilds it when a window opens
+              // again.
+              panel.content.foreach(_.dispose())
+              panel.content = None
+      rebuildMoveMenus()
+    val disposer = new Thread(() => win.dispose()):
+      setName("aide-window-dispose")
+      setDaemon(true)
+    disposer.start()
+
+  // --- project (IdeHost) ---------------------------------------------------------------
+
+  override def project: Option[Path] = synchronized(projectPath)
+
+  override def onProjectChanged(listener: Option[Path] => Unit): Unit =
+    synchronized(projectListeners += listener)
+
+  /** Open `dir` as the project and notify the listeners. */
+  private[ide] def setProject(dir: Path): Unit =
+    synchronized:
+      projectPath = Some(dir)
+      reportInfo(s"project: $dir")
+      projectListeners.toSeq.foreach(_(Some(dir)))
+
+  /** Close the project (the listeners see `None`); the menus do not offer it
+    * yet, but the host and the plugins support it. */
+  private[ide] def closeProject(): Unit =
+    synchronized:
+      projectPath = None
+      reportInfo("project closed")
+      projectListeners.toSeq.foreach(_(None))
+
+  // --- chooser callbacks (wired by IdeWindow) ----------------------------------------------
+
+  private[ide] def fileChosen(win: IdeWindow, path: String): Unit =
+    win.editor.open(Paths.get(path))
+
+  private[ide] def projectChosen(win: IdeWindow, path: String): Unit =
+    setProject(Paths.get(path))
+
+  private[ide] def saveAsChosen(win: IdeWindow, path: String): Unit =
+    win.editor.saveAs(Paths.get(path))
+
+  // --- settings (IdeHost) ------------------------------------------------------------------
+
+  override def settings: Settings = synchronized(settingsRef)
+
+  override def registerSettings(settings: Settings): Unit =
+    synchronized:
+      settingsRef = settings
+      reportInfo("settings backend registered")
+
+  // --- editor framework (IdeHost) -------------------------------------------------------------
+
+  override def registerFileEditor(extension: String, config: EditorConfig): Unit =
+    val ext = normalizeExtension(extension)
+    if ext.nonEmpty then synchronized(fileEditorConfigs.update(ext, config))
+
+  override def editorConfig(path: Path): Option[EditorConfig] =
+    val name = Option(path.getFileName).map(_.toString).getOrElse("")
+    val dot = name.lastIndexOf('.')
+    if dot < 0 || dot == name.length - 1 then None
+    else synchronized(fileEditorConfigs.get(name.substring(dot + 1).toLowerCase))
+
+  override def activeEditor: Option[FileEditor] = activeWindow.map(_.editor)
+
+  override def openFile(path: Path): Unit =
+    activeWindow match
+      case Some(win) => win.editor.open(path)
+      case None =>
+        val win = openWindow()
+        win.editor.loadFile(path)
+
+  private def normalizeExtension(extension: String): String =
+    val e = extension.trim.toLowerCase
+    if e.startsWith(".") then e.substring(1) else e
+
+  // --- panels (IdeHost) ----------------------------------------------------------------------------
+
+  override def panels: Seq[IdePanel] = synchronized(panelList.toSeq)
+
+  override def registerPanel(panel: IdePanel): Unit =
+    synchronized:
+      if !panelList.contains(panel) then
+        panelList += panel
+        activeWindow.foreach: win =>
+          if panel.window.isEmpty then placePanel(panel, win)
+    rebuildMoveMenus()
+
+  /**
+   * Place `panel` in `win`'s stack: the content widget is built by the panel's
+   * factory the first time (a panel outlives the window it was created in),
+   * then adopted as the stack's newest card and selected.
+   */
+  private[ide] def placePanel(panel: IdePanel, win: IdeWindow): Unit =
+    synchronized:
+      val content = panel.content match
+        case Some(c) => c
+        case None =>
+          val c = panel.factory(win.panelStack)
+          panel.content = Some(c)
+          c
+      win.panelStack.add(content)
+      // The stack does not select what it adopts; the new card is the one
+      // shown, so select it explicitly.
+      win.panelStack.selectedIndex = win.panelStack.children.length - 1
+      panel.window = Some(win)
+
+  /** Move `panel` from its current window into `target`. */
+  private[ide] def movePanel(panel: IdePanel, target: IdeWindow): Unit =
+    synchronized:
+      panel.window.foreach: old =>
+        panel.content.foreach(c => old.panelStack.remove(c))
+        panel.window = None
+      placePanel(panel, target)
+    rebuildMoveMenus()
+
+  /**
+   * Rebuild every placed panel's "move" context menu: one line per other
+   * window. Rebuilt whenever the windows or the panels change, so a panel
+   * always offers exactly the windows that are not its current one.
+   */
+  private def rebuildMoveMenus(): Unit =
+    val wins = windows
+    synchronized:
+      panelList.toSeq.foreach: panel =>
+        panel.content.foreach: content =>
+          val here = panel.window
+          val others = wins.filter(w => !here.contains(w))
+          if others.isEmpty then content.contextMenu = None
+          else
+            val menu = ContextMenu.create()
+            others.foreach: win =>
+              val item = menu.addItem(s"Move to ${win.title}")
+              item.onAction(_ => movePanel(panel, win))
+            content.contextMenu = Some(menu)
+
+  // --- output (IdeHost) ------------------------------------------------------------------------------
+
+  private def outputPanel: IdePanel =
+    new IdePanel(IdeApp.OutputPanelId, "Output", createOutputContent)
+
+  /**
+   * The output panel's content: a read-only text area the reported lines
+   * accumulate in. Lines reported before the panel is docked wait in
+   * [[outputBuffer]] and are flushed here.
+   */
+  private def createOutputContent(stack: UiContainer): UiComponent =
+    val area = TextArea.create("", stack, IdeWindow.PanelArea)
+    area.setEditable(false)
+    synchronized:
+      outputArea = Some(area)
+      if outputBuffer.nonEmpty then
+        area.text = outputBuffer.mkString
+        outputBuffer.clear()
+    area
+
+  override def reportInfo(message: String): Unit = appendOutput(message)
+
+  override def reportError(message: String): Unit = appendOutput(s"error: $message")
+
+  private def appendOutput(message: String): Unit =
+    val line = s"$message\n"
+    synchronized:
+      outputBuffer += line
+      outputArea.foreach(area => area.text = area.text + line)
+
+  // --- plugins ------------------------------------------------------------------------------------------
+
+  /**
+   * Discover the plugins with `ServiceLoader` (one implementation per plugin
+   * module, named by `META-INF/services/osui.ide.IdePlugin`) and load each in
+   * classpath order. A plugin that throws — at instantiation or on load — is
+   * reported to the output panel and skipped; discovery itself failing is
+   * reported too, and the IDE runs without plugins rather than not at all.
+   */
+  private def loadPlugins(): Unit =
+    try
+      ServiceLoader.load(classOf[IdePlugin]).iterator().asScala.foreach(loadPlugin)
+    catch
+      case t if NonFatal(t) =>
+        reportError(s"plugin discovery failed: ${describe(t)}")
+
+  private def loadPlugin(plugin: IdePlugin): Unit =
+    try
+      plugin.onLoad(this)
+      synchronized(loadedPlugins += plugin)
+      reportInfo(s"loaded plugin '${plugin.name}' (${plugin.id})")
+    catch
+      case t if NonFatal(t) =>
+        reportError(s"plugin '${plugin.id}' failed to load: ${describe(t)}")
+
+  /** Unload the plugins in reverse load order; never throws. */
+  def shutdown(): Unit =
+    val plugins = synchronized:
+      val p = loadedPlugins.reverse
+      loadedPlugins.clear()
+      p
+    plugins.foreach: plugin =>
+      try plugin.onUnload()
+      catch
+        case t if NonFatal(t) =>
+          reportError(s"plugin '${plugin.id}' failed to unload: ${describe(t)}")
+
+  private def describe(t: Throwable): String =
+    val msg = t.getMessage
+    if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
+
+object IdeApp:
+  /** Boot the host: menus, commands, output panel, then the plugins. */
+  def boot(): IdeApp = new IdeApp()
+
+  /** The core's built-in key bindings, by command id. */
+  private[ide] val DefaultBindings: Map[String, String] = Map(
+    "file.new" -> "cmd+n",
+    "file.open" -> "cmd+o",
+    "file.save" -> "cmd+s",
+    "file.saveAs" -> "cmd+shift+s",
+    "window.close" -> "cmd+w",
+    "app.quit" -> "cmd+q",
+    "edit.undo" -> "cmd+z",
+    "edit.redo" -> "cmd+shift+z",
+    "edit.cut" -> "cmd+x",
+    "edit.copy" -> "cmd+c",
+    "edit.paste" -> "cmd+v",
+    "edit.selectAll" -> "cmd+a",
+    "editor.complete" -> "ctrl+space"
+  )
+
+  /** The output panel's id — the one panel the core always provides. */
+  val OutputPanelId = "aide.output"

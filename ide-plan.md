@@ -65,41 +65,41 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ## 2. AIDE core (`scala/ide`)
 
-- [ ] Plugin SPI: `IdePlugin` (id, name, onLoad/onUnload, menu contribution,
+- [x] Plugin SPI: `IdePlugin` (id, name, onLoad/onUnload, menu contribution,
   editor contribution, project hooks), `IdeHost` facade
-- [ ] Plugin discovery: `ServiceLoader` scan of `META-INF/services`,
+- [x] Plugin discovery: `ServiceLoader` scan of `META-INF/services`,
   ordered load, unload on shutdown, load errors reported but non-fatal
-- [ ] Settings SPI in core: read-only settings view + change subscription,
+- [x] Settings SPI in core: read-only settings view + change subscription,
   in-memory default store (the `ide-settings` plugin replaces it)
-- [ ] Key bindings: command registry (id → runnable), binding resolution from
+- [x] Key bindings: command registry (id → runnable), binding resolution from
   a keys table, dispatch on editor key events
-- [ ] Window manager: create/close multiple windows, track open windows,
+- [x] Window manager: create/close multiple windows, track open windows,
   route close events; each window hosts panels in a stack
-- [ ] Panels: a dockable panel registry — an errors/output panel provided by
+- [x] Panels: a dockable panel registry — an errors/output panel provided by
   the core (plugins report messages to it) and panels contributed by plugins
   (e.g. the file tree); each panel has an id, title and content widget
-- [ ] Panel moving: move a panel (file manager / errors panel) between
+- [x] Panel moving: move a panel (file manager / errors panel) between
   windows via the stacks; windows without a panel show a placeholder
-- [ ] Menu framework: build the menu bar —
-  - [ ] File menu: New, Open File…, Open Project…, Close File, Save, Save
+- [x] Menu framework: build the menu bar —
+  - [x] File menu: New, Open File…, Open Project…, Close File, Save, Save
     As…, Close Window, Quit
-  - [ ] Edit menu: Undo, Redo, Cut, Copy, Paste, Select All
-  - [ ] Plugin menu contribution API: plugins add whole menus or submenus to
+  - [x] Edit menu: Undo, Redo, Cut, Copy, Paste, Select All
+  - [x] Plugin menu contribution API: plugins add whole menus or submenus to
     existing IDE menus (e.g. XML's "Format" submenu under Edit)
-- [ ] Project management: Open Project via folder chooser; the project is a
+- [x] Project management: Open Project via folder chooser; the project is a
   user-chosen directory; remember it; notify plugins of open/close
-- [ ] Editor framework (a powerful text editor):
-  - [ ] Editor widget built on `UiTextArea` (text get/set, dirty flag)
-  - [ ] File type registry: plugins register file extensions → editor
+- [x] Editor framework (a powerful text editor):
+  - [x] Editor widget built on `UiTextArea` (text get/set, dirty flag)
+  - [x] File type registry: plugins register file extensions → editor
     configuration (highlighting rules, autocomplete provider)
-  - [ ] Syntax highlighting engine: rules applied to the text area via the
+  - [x] Syntax highlighting engine: rules applied to the text area via the
     new range-attribute API, re-applied on text change
-  - [ ] Autocomplete: trigger on typing/key binding, candidate popup near the
+  - [x] Autocomplete: trigger on typing/key binding, candidate popup near the
     caret, filter-as-you-type, insert on accept, dismiss on escape
-  - [ ] Pluggable editor actions: plugins register actions (id, key binding,
+  - [x] Pluggable editor actions: plugins register actions (id, key binding,
     context-menu entry) that operate on the active editor
-  - [ ] Open/save files into editors; extension → editor configuration lookup
-- [ ] AIDE launcher (`scala/aide`): `main` boots the host, loads plugins,
+  - [x] Open/save files into editors; extension → editor configuration lookup
+- [x] AIDE launcher (`scala/aide`): `main` boots the host, loads plugins,
   opens the first window; quits cleanly
 
 ## 3. Plugins

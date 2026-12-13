@@ -1,0 +1,123 @@
+package osui.ide
+
+import osui.common.UiMenu
+import osui.common.UiMenuBar
+
+import java.nio.file.Path
+
+/**
+ * The host facade — everything a plugin may ask of or contribute to the IDE.
+ * The core implements it ([[IdeApp]]); a plugin receives it in
+ * [[IdePlugin.onLoad]] and never sees the implementation.
+ *
+ * What a plugin can do:
+ *   - contribute menus: whole top-level menus through [[menuBar]], submenus of
+ *     the core menus through [[menu]] (the XML plugin's "Format" submenu under
+ *     Edit, for instance);
+ *   - open windows and read the window list ([[openWindow]], [[windows]]);
+ *   - react to the open project ([[project]], [[onProjectChanged]]);
+ *   - read settings ([[settings]]) and replace the settings backend
+ *     ([[registerSettings]], which the `ide-settings` plugin does);
+ *   - register commands and their key bindings ([[commands]]);
+ *   - register file types with the editor framework ([[registerFileEditor]])
+ *     and open files ([[openFile]]);
+ *   - dock panels ([[registerPanel]]) — the file tree plugin's panel, for
+ *     instance;
+ *   - report to the output panel ([[reportInfo]], [[reportError]]).
+ */
+trait IdeHost:
+  // --- menus ---------------------------------------------------------------
+
+  /** The application menu bar; plugins add top-level menus to it. */
+  def menuBar: UiMenuBar
+
+  /**
+   * A core menu by title ("File", "Edit"), for a plugin to hang a submenu off
+   * — `host.menu("Edit").map(_.addSubmenu("Format"))`.
+   */
+  def menu(title: String): Option[UiMenu]
+
+  // --- windows -------------------------------------------------------------
+
+  /** The open windows, in creation order. */
+  def windows: Seq[IdeWindow]
+
+  /** The window new work lands in — the last opened, until another takes over. */
+  def activeWindow: Option[IdeWindow]
+
+  /** Create, lay out and open a new window; docks any undocked panels in it. */
+  def openWindow(): IdeWindow
+
+  // --- project -------------------------------------------------------------
+
+  /** The open project's directory, when one is open. */
+  def project: Option[Path]
+
+  /**
+   * Register a listener fired when the project changes — opened, replaced or
+   * (in future) closed — carrying the new directory or `None`. Plugins use it
+   * to refresh (the file tree) or to re-detect (the git menu).
+   */
+  def onProjectChanged(listener: Option[Path] => Unit): Unit
+
+  // --- settings ------------------------------------------------------------
+
+  /** The settings backend in force — the in-memory default until a plugin
+    * replaces it. */
+  def settings: Settings
+
+  /** Replace the settings backend (the `ide-settings` plugin's YAML store). */
+  def registerSettings(settings: Settings): Unit
+
+  // --- commands ------------------------------------------------------------
+
+  /** The command registry: commands, key bindings and their dispatch. */
+  def commands: CommandRegistry
+
+  // --- editor framework ----------------------------------------------------
+
+  /**
+   * Register a file type: `extension` (with or without the leading dot) maps
+   * to `config` — the highlighting rules and autocomplete source the editor
+   * uses for files of that type.
+   */
+  def registerFileEditor(extension: String, config: EditorConfig): Unit
+
+  /** The editor configuration for `path`'s extension, when one is registered. */
+  def editorConfig(path: Path): Option[EditorConfig]
+
+  /** The active window's editor, when a window is open. */
+  def activeEditor: Option[FileEditor]
+
+  /**
+   * Register a pluggable editor action: `id` names the command, `keySpec` its
+   * default key binding (empty for a menu-only action), and `handler` runs
+   * against the active editor when the command is invoked. The action is an
+   * ordinary command in the registry, so a keys table can rebind it like any
+   * other; an action that should show in a menu adds its own item through the
+   * menu APIs, and one that should show on right-click attaches a context
+   * menu to the editor's text area ([[FileEditor.textArea]]).
+   */
+  def registerEditorAction(id: String, keySpec: String, handler: FileEditor => Unit): Unit
+
+  /** Open `path` in the active window's editor (opening one when needed). */
+  def openFile(path: Path): Unit
+
+  // --- panels --------------------------------------------------------------
+
+  /** Every registered panel, docked or not, in registration order. */
+  def panels: Seq[IdePanel]
+
+  /**
+   * Register a panel — docked straight away when a window is open, otherwise
+   * in the next one. The window manager moves panels between windows.
+   */
+  def registerPanel(panel: IdePanel): Unit
+
+  // --- output --------------------------------------------------------------
+
+  /** Report an informational message to the output panel. */
+  def reportInfo(message: String): Unit
+
+  /** Report an error to the output panel — never throws, whatever the cause. */
+  def reportError(message: String): Unit
