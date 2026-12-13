@@ -240,3 +240,26 @@ class DialogSpec extends AnyFlatSpec with Matchers:
       dialog.accessibilityRole = "AXDialog"
       dialog.accessibilityLabel shouldBe "Settings dialog"
       dialog.accessibilityRole shouldBe "AXDialog"
+
+  it should "host a control parented into it" in:
+    startApp()
+    onUi:
+      val dialog = Dialog.create("Commit", 320, 200)
+      val field = TextField.create("message", dialog, Rectangle(20, 120, 280, 28))
+      dialog.add(field)
+      dialog.children shouldBe Seq(field)
+      field.text shouldBe "message"
+      // The control is a real widget of the dialog: editing it round-trips.
+      Ui.simulateTextFieldEdit(field, "a commit message")
+      field.text shouldBe "a commit message"
+      dialog.dispose()
+
+  it should "dispose its controls when it is disposed" in:
+    startApp()
+    onUi:
+      val dialog = Dialog.create("Dispose Controls", 320, 200)
+      val field = TextField.create("", dialog, Rectangle(20, 120, 280, 28))
+      dialog.add(field)
+      dialog.dispose()
+      dialog.isDisposed shouldBe true
+      field.isDisposed shouldBe true

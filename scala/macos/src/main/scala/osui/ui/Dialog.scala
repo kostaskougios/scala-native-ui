@@ -4,6 +4,7 @@ import osui.common.DialogEvent
 import osui.common.Point
 import osui.common.Rectangle
 import osui.common.Subscription
+import osui.common.UiComponent
 import osui.common.UiContextMenu
 import osui.common.UiDialog
 import osui.common.WidgetIds
@@ -44,7 +45,30 @@ final class Dialog private (
   private val installMarker = new AtomicBoolean(false)
   private val subCounter = new AtomicLong(0L)
 
+  /** The controls parented into this dialog, in the order they were added. */
+  private val kids = scala.collection.mutable.ArrayBuffer.empty[UiComponent]
+
+  // Disposal cascades down the tree: the dialog's controls go first, then the
+  // dialog's own native object — releasing the parent first would leave the
+  // children's views pointing at a released superview.
+  override def dispose(): Unit =
+    kids.synchronized(kids.foreach(_.dispose()))
+    super.dispose()
+
   override def id: Long = componentId
+
+  // --- containment ------------------------------------------------------------
+  // A dialog is a container: the controls of the interaction it frames are
+  // parented into its content area (the native layer attaches them to the
+  // window's content view), tracked here so disposal releases them first.
+  override def children: Seq[UiComponent] = kids.synchronized(kids.toSeq)
+
+  override def add(child: UiComponent): Unit = kids.synchronized:
+    if !kids.contains(child) then kids += child
+
+  override def remove(child: UiComponent): Unit = kids.synchronized:
+    val idx = kids.indexOf(child)
+    if idx >= 0 then kids.remove(idx)
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
   override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
   override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)

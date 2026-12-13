@@ -16,8 +16,14 @@ package osui.common
  * dialog's [[UiComponent.text]] is its title, and writing it renames the
  * dialog. Like every other widget here, a programmatic dismissal is the only
  * thing that reports — there is no user gesture that bypasses [[dismiss]].
+ *
+ * A dialog is a [[UiContainer]]: it can hold the controls of the interaction
+ * it frames — a settings dialog's fields, a commit dialog's message input —
+ * parented in exactly as into a [[UiWindow]]. The controls live in the
+ * dialog's content area; the dialog itself is dismissed (or disposed) as a
+ * whole, children first.
  */
-trait UiDialog extends UiComponent:
+trait UiDialog extends UiContainer:
   /** The dialog's title; also reported by [[UiComponent.text]]. */
   def title: String
   def title_=(s: String): Unit

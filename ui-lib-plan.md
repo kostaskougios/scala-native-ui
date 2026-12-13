@@ -78,6 +78,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Scrollable content container
 - [x] Collapsible / disclosure section
 - [x] Reparent — move a widget to another container / window after creation
+- [x] Dialog — host child controls: a dialog is a container (the native layer
+  already attached children to the window's content view; the gap was the
+  Scala type, now `UiDialog extends UiContainer`), so a dialog frames the
+  controls of the interaction it holds — a settings or commit dialog's fields
 
 ## 4. Data / advanced
 
