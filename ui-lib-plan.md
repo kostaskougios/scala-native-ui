@@ -113,6 +113,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Event loop integration with Scala code (`runAppInteractive`)
 - [x] Quit / termination handling (window-close + explicit request)
 - [x] Resource / native-handle disposal
+- [x] Application icon (the app's identity, set once at boot: AppKit keeps it in
+  the dock tile, the window icon and the menu bar)
 
 ## Notes / gotchas
 

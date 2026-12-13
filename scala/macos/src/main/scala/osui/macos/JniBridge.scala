@@ -22,6 +22,12 @@ class JniBridge:
   @native def nRunLoop(): Unit
   /** Stop the AppKit event loop (causes nRunLoop to return). */
   @native def nAppStop(): Unit
+  /**
+    * Set the application icon from the encoded image bytes (e.g. PNG). An empty
+    * array clears the icon. AppKit keeps the image in the dock tile, the window
+    * icon and the menu bar.
+    */
+  @native def nAppSetIcon(bytes: Array[Byte]): Unit
 
   // ---- disposal ----
   /**

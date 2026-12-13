@@ -81,6 +81,36 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
   return (jlong)(intptr_t)app;
 }
 
+// Set the application icon from the encoded image bytes (e.g. PNG). AppKit
+// keeps the image in the dock tile, the window icon and the menu bar, so this
+// is the one place the app's identity is set. An empty array clears the icon.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppSetIcon(JNIEnv *env, jobject thiz,
+    jbyteArray bytes) {
+  (void)thiz;
+  osui_store_vm(env);
+  jsize len = bytes ? (*env)->GetArrayLength(env, bytes) : 0;
+  NSData *data = nil;
+  if (len > 0) {
+    jbyte *buf = (*env)->GetByteArrayElements(env, bytes, NULL);
+    if (buf) {
+      data = [NSData dataWithBytes:(const void *)buf length:(NSUInteger)len];
+      (*env)->ReleaseByteArrayElements(env, bytes, buf, JNI_ABORT);
+    }
+  }
+  osui_on_main(^{
+    @autoreleasepool {
+      NSApplication *app = [NSApplication sharedApplication];
+      if (data && [data length] > 0) {
+        NSImage *image = [[NSImage alloc] initWithData:data];
+        [app setApplicationIconImage:image];
+        [image release];
+      } else {
+        [app setApplicationIconImage:nil];
+      }
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Event pump
 //

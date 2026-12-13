@@ -44,6 +44,14 @@ object Ui:
   def stop(): Unit = nativeBridge.nAppStop()
 
   /**
+    * Set the application icon from the encoded image bytes (e.g. PNG). AppKit
+    * keeps the image in the dock tile, the window icon and the menu bar, so
+    * this is the one place the app's identity is set. An empty array clears
+    * the icon.
+    */
+  def setAppIcon(bytes: Array[Byte]): Unit = nativeBridge.nAppSetIcon(bytes)
+
+  /**
    * Fire a click on the given button on the native UI thread. Intended for
    * tests and examples that exercise the action-event path without a physical
    * mouse click.

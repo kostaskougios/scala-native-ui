@@ -2,6 +2,8 @@ package osui.ide
 
 import osui.ui.Ui
 
+import java.io.ByteArrayOutputStream
+
 /**
  * The AIDE launcher — the one module that knows about every plugin. Booting
  * the host ([[IdeApp.boot]]) builds the menus and commands and discovers the
@@ -19,10 +21,29 @@ import osui.ui.Ui
  * build sets it), because AppKit's event loop runs on the process main thread.
  */
 object Aide:
+  /** The app's identity: the icon the launcher carries. Loaded from the
+    * classpath and set once at boot — AppKit keeps it in the dock tile, the
+    * window icon and the menu bar.
+    */
+  private def setAppIcon(): Unit =
+    try
+      val stream = getClass.getResourceAsStream("/aide-icon.png")
+      if stream != null then
+        val out = new ByteArrayOutputStream()
+        val buf = new Array[Byte](4096)
+        var n = stream.read(buf)
+        while n > 0 do
+          out.write(buf, 0, n)
+          n = stream.read(buf)
+        stream.close()
+        Ui.setAppIcon(out.toByteArray)
+    catch case _: Throwable => ()
+
   def main(args: Array[String]): Unit =
     var app: IdeApp = null
     try
       Ui.runAppInteractive:
+        setAppIcon()
         app = IdeApp.boot()
         app.openWindow()
         Session.start(app, args.toSeq)

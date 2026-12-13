@@ -18,6 +18,10 @@ extern "C" {
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject thiz);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nRunLoop(JNIEnv *env, jobject thiz);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject thiz);
+/* Sets the application icon from the encoded image bytes (e.g. PNG); an empty
+ * array clears it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppSetIcon(JNIEnv *env, jobject thiz,
+    jbyteArray bytes);
 
 /* ---- disposal ---- */
 /* Release every callback registration for `handle` and then release the native
