@@ -2,6 +2,7 @@ package osui.ide
 
 import osui.common.UiComponent
 import osui.common.UiContainer
+import osui.ui.ContextMenu
 
 /**
  * A dockable panel — a named content widget the window manager places in a
@@ -30,5 +31,21 @@ final class IdePanel(
 
   /** The window the panel is docked in, if any. */
   private[ide] var window: Option[IdeWindow] = None
+
+  /**
+    * A hook the plugin sets to decorate the panel's context menu: the
+    * plugin's own items (e.g. New File) are added before the window manager's
+    * "Move to …" lines. The hook is invoked every time the host rebuilds the
+    * menu, so it must not retain the menu.
+    */
+  private[ide] var contextMenuHook: Option[ContextMenu => Unit] = None
+
+  /**
+    * Set the hook that decorates this panel's context menu. The hook is
+    * called with the menu the window manager is building — the plugin adds
+    * its own items to it, and the host adds the move lines afterwards.
+    */
+  def setContextMenuHook(hook: ContextMenu => Unit): Unit =
+    contextMenuHook = Some(hook)
 
   override def toString: String = s"IdePanel($id, $title)"

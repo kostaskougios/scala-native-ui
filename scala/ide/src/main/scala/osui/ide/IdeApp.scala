@@ -367,9 +367,10 @@ final class IdeApp private[ide] () extends IdeHost:
     rebuildMoveMenus()
 
   /**
-   * Rebuild every placed panel's "move" context menu: one line per other
-   * window. Rebuilt whenever the windows or the panels change, so a panel
-   * always offers exactly the windows that are not its current one.
+   * Rebuild every placed panel's context menu: the plugin's own items first
+   * (New File, …), then one "Move to …" line per other window. Rebuilt
+   * whenever the windows or the panels change, so a panel always offers
+   * exactly the windows that are not its current one.
    */
   private def rebuildMoveMenus(): Unit =
     val wins = windows
@@ -378,12 +379,16 @@ final class IdeApp private[ide] () extends IdeHost:
         panel.content.foreach: content =>
           val here = panel.window
           val others = wins.filter(w => !here.contains(w))
-          if others.isEmpty then content.contextMenu = None
+          val hook = panel.contextMenuHook
+          if hook.isEmpty && others.isEmpty then content.contextMenu = None
           else
             val menu = ContextMenu.create()
-            others.foreach: win =>
-              val item = menu.addItem(s"Move to ${win.title}")
-              item.onAction(_ => movePanel(panel, win))
+            hook.foreach(_(menu))
+            if others.nonEmpty then
+              if hook.isDefined then menu.addSeparator()
+              others.foreach: win =>
+                val item = menu.addItem(s"Move to ${win.title}")
+                item.onAction(_ => movePanel(panel, win))
             content.contextMenu = Some(menu)
 
   // --- output (IdeHost) ------------------------------------------------------------------------------

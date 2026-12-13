@@ -18,10 +18,12 @@ import scala.util.control.NonFatal
  * project changes.
  *
  * Activating a node is the open gesture: a file opens in the active window's
- * editor ([[IdeHost.openFile]]), a directory toggles its expansion. The panel
- * content carries no context menu of its own — the window manager owns a
- * placed panel's context menu (the "Move to …" lines that carry a panel
- * between windows), and activation covers the open action.
+ * editor ([[IdeHost.openFile]]), a directory toggles its expansion. Right-clicking
+ * the panel pops a context menu whose first lines are the create actions — New
+ * File and New Directory, created in the selected node's directory (or the
+ * project root when nothing is selected) — followed by the window manager's
+ * "Move to …" lines. The window manager owns the menu; the plugin contributes
+ * its items through a hook on the panel.
  *
  * The content follows the panel between windows: the factory builds it when
  * the panel is placed (filled from the project already open, if any), it
@@ -46,6 +48,11 @@ final class FileTreePlugin extends IdePlugin:
 
   override def onLoad(host: IdeHost): Unit =
     this.host = Some(host)
+    panel.setContextMenuHook: menu =>
+      val newFileItem = menu.addItem("New File")
+      newFileItem.onAction(_ => createFile())
+      val newDirItem = menu.addItem("New Directory")
+      newDirItem.onAction(_ => createDirectory())
     host.registerPanel(panel)
     host.onProjectChanged(_ => refresh())
 
@@ -97,6 +104,53 @@ final class FileTreePlugin extends IdePlugin:
   private def isDirectory(path: Path): Boolean =
     try Files.isDirectory(path)
     catch case t if NonFatal(t) => false
+
+  // --- create actions ----------------------------------------------------------
+
+  /**
+    * The directory a new file or directory lands in: the selected node's
+    * directory (the file's parent when a file is selected, the directory
+    * itself when a directory is), else the project root.
+    */
+  private def targetDirectory(): Option[Path] =
+    tree.flatMap(t => selectedDirectory(t)).orElse(host.flatMap(_.project))
+
+  private def selectedDirectory(widget: Tree): Option[Path] =
+    val index = widget.selectedIndex
+    if index < 0 || index >= paths.length then None
+    else
+      val path = paths(index)
+      if isDirectory(path) then Some(path)
+      else Option(path.getParent)
+
+  /** Create `base` in `dir` with a numeric suffix when it is taken. */
+  private def uniquePath(dir: Path, base: String): Path =
+    var candidate = dir.resolve(base)
+    var n = 2
+    while Files.exists(candidate) do
+      val dot = base.lastIndexOf('.')
+      val name = if dot > 0 && dot < base.length - 1 then
+        base.substring(0, dot) + "-" + n + base.substring(dot)
+      else base + "-" + n
+      candidate = dir.resolve(name)
+      n += 1
+    candidate
+
+  private def createFile(): Unit =
+    targetDirectory().foreach: dir =>
+      try
+        val file = uniquePath(dir, "untitled.txt")
+        Files.createFile(file)
+        refresh()
+      catch case t if NonFatal(t) => host.foreach(_.reportError(s"could not create a file: ${t.getMessage}"))
+
+  private def createDirectory(): Unit =
+    targetDirectory().foreach: dir =>
+      try
+        val target = uniquePath(dir, "new-folder")
+        Files.createDirectory(target)
+        refresh()
+      catch case t if NonFatal(t) => host.foreach(_.reportError(s"could not create a directory: ${t.getMessage}"))
 
 object FileTreePlugin:
   /** The plugin's id, as the service file names it. */

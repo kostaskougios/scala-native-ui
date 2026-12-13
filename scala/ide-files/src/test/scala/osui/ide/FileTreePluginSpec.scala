@@ -123,6 +123,59 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
       win.editor.path shouldBe Some(dir.resolve("alpha.txt"))
       win.editor.text shouldBe "alpha content"
 
+  it should "create a new file in the project root when New File is activated" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      val menu = tree.contextMenu.get
+      val items = menu.items.map(_.title)
+      items should contain allOf ("New File", "New Directory")
+
+      val newFileItem = menu.items.find(_.title == "New File").get
+      Ui.simulateMenuItemClick(newFileItem.asInstanceOf[osui.ui.MenuItem])
+
+      Files.exists(dir.resolve("untitled.txt")) shouldBe true
+      // The tree refreshed: the new file shows up.
+      projectTree(app).nodes.map(_.label) should contain ("untitled.txt")
+
+  it should "create a new directory in the project root when New Directory is activated" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      val menu = tree.contextMenu.get
+      val newDirItem = menu.items.find(_.title == "New Directory").get
+      Ui.simulateMenuItemClick(newDirItem.asInstanceOf[osui.ui.MenuItem])
+
+      Files.isDirectory(dir.resolve("new-folder")) shouldBe true
+      projectTree(app).nodes.map(_.label) should contain ("new-folder")
+
+  it should "create a new file in the selected directory when a directory is selected" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      // Select the "notes" directory (node 1).
+      tree.selectedIndex = 1
+      val menu = tree.contextMenu.get
+      val newFileItem = menu.items.find(_.title == "New File").get
+      Ui.simulateMenuItemClick(newFileItem.asInstanceOf[osui.ui.MenuItem])
+
+      Files.exists(dir.resolve("notes").resolve("untitled.txt")) shouldBe true
+
   it should "toggle a directory's expansion when its node is activated" in:
     startApp()
     onUi:
