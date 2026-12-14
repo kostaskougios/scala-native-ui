@@ -53,6 +53,21 @@ class JniBridge:
    */
   @native def nWindowSetCloseCallback(handle: Long, callback: WindowCloseCallback): Unit
 
+  /**
+   * Register a callback invoked when a panel drag is dropped on the window.
+   * The window's content view is the drop target: it registers for the custom
+   * panel-drag type and reports the dropped payload's text. Passing `null`
+   * removes a previous registration.
+   */
+  @native def nWindowSetDropCallback(handle: Long, callback: WindowDropCallback): Unit
+
+  /**
+   * Drop `data` onto the window as if the user dropped a panel drag on it,
+   * routing the drop through the same callback the real drop reaches. For
+   * tests.
+   */
+  @native def nSimulateWindowDrop(handle: Long, data: String): Unit
+
   /** Writes {x, y, width, height} into the supplied array. */
   @native def nWindowGetBounds(handle: Long, out: Array[Int]): Unit
   /** Move and resize the window in one step. */
@@ -1107,6 +1122,16 @@ class JniBridge:
   // the old and new parents is the caller's concern.
   @native def nViewReparent(view: Long, parent: Long): Unit
 
+  // ---- view autoresizing ----
+  // Set the autoresizing mask that decides how the widget's view follows its
+  // superview's resize — the NSViewAutoresizingMask bits (a bit set makes that
+  // margin or dimension flexible, a bit unset keeps it fixed; see
+  // osui.ui.Autoresize). The mask is applied to the view the parent actually
+  // holds: for a widget whose handle is an inner view (a text area's text
+  // view), the walk climbs past the clip and scroll views to the outermost
+  // view of the chain.
+  @native def nViewSetAutoresizingMask(handle: Long, mask: Int): Unit
+
   // ---- context menu (pop-up menu) ----
   // A context menu is the same shape as a menu-bar menu — an NSMenuItem
   // carrying a submenu — but it is installed in no bar: it pops up where the
@@ -1819,6 +1844,19 @@ class JniBridge:
    */
   @native def nSimulateDrop(handle: Long, data: String): Unit
 
+  /**
+   * The payload a drag started on the component carries — what a drag session
+   * writes onto the drag pasteboard. An empty payload (the default) means
+   * drags are not sessions: mouseDragged: only reports the gesture. Setting a
+   * payload makes a real drag event begin a drag session carrying it; the
+   * session is gated on the event's window number, so the simulate helpers —
+   * which synthesise events with window number 0 — never start one.
+   */
+  @native def nMouseSetDragPayload(handle: Long, payload: String): Unit
+
+  /** The payload a drag started on the component carries; empty when it carries none. */
+  @native def nMouseGetDragPayload(handle: Long): String
+
 /** The Scala-side callback contract the native code invokes on the main thread. */
 trait ActionCallback:
   /** Called on the AppKit main thread with the native handle that fired. */
@@ -1827,6 +1865,13 @@ trait ActionCallback:
 /** Scala-side contract invoked when the user closes a window. */
 trait WindowCloseCallback:
   def onClose(): Unit
+
+/**
+ * Scala-side contract invoked when a panel drag is dropped on a window: the
+ * window handle the drop landed on and the dropped payload's text.
+ */
+trait WindowDropCallback:
+  def onDrop(handle: Long, data: String): Unit
 
 /**
  * Scala-side contract invoked when the text of a text field changes. The

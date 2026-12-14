@@ -176,6 +176,20 @@ final class Mouse private (
       dropListeners.remove(sub.handle)
       detachIfEmpty()
 
+  // --- drag payload --------------------------------------------------------
+  // The payload a drag started on this mouse carries — what a drag session
+  // writes onto the drag pasteboard. An empty payload (the default) means
+  // drags are not sessions: mouseDragged: only reports the gesture. Setting a
+  // payload makes a real drag event begin a drag session carrying it; the
+  // session is gated on the event's window number, so the simulate helpers —
+  // which synthesise events with window number 0 — never start one.
+  /** Set the payload a drag started on this mouse carries; empty clears it. */
+  def setDragPayload(payload: String): Unit =
+    bridge.nMouseSetDragPayload(nativeHandle, payload)
+
+  /** The payload a drag started on this mouse carries; empty when it carries none. */
+  def dragPayload: String = bridge.nMouseGetDragPayload(nativeHandle)
+
   // Detach the native callback once no listener of any kind remains, so a
   // mouse with no listeners reports nothing. A fresh registration reinstalls
   // it (the install marker resets).

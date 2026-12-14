@@ -45,6 +45,13 @@
 // minimal NSDraggingInfo stand-in (probe-verified: a stand-in answering only
 // what the handler reads fires the real path, with conformance warnings but no
 // errors).
+//
+// The component can also initiate a drag: a non-empty drag payload (set with
+// nMouseSetDragPayload) makes mouseDragged: begin an NSDraggingSession
+// carrying the payload on the panel-drag type instead of reporting the
+// gesture. The session is gated on the event's window number, so the
+// simulate helpers — which synthesise events with window number 0 — never
+// start one and keep reporting the gesture as before.
 // ---------------------------------------------------------------------------
 
 // The modifier bits and their NSEventModifierFlags mapping live in the shared
@@ -99,41 +106,89 @@ static jint osui_event_button(NSEventType type) {
 // A minimal NSDraggingInfo stand-in: a drop only needs the members the handler
 // reads — the pasteboard carrying the payload. AppKit's real drag objects
 // answer the rest of the protocol; this one answers what
-// performDragOperation: asks of it. Created with alloc/init and released by
-// the caller (this module is compiled without ARC).
-@interface OsuiSimulatedDrag : NSObject
-- (instancetype)initWithData:(NSString *)data;
-@end
-
+// performDragOperation: asks of it. The pasteboard declares `type` (the string
+// type for a mouse drop, the panel-drag type for a window drop) and carries
+// the payload as its string. Created with alloc/init and released by the
+// caller (this module is compiled without ARC). The @interface is declared in
+// osui_internal.h so the window translation unit can drive it too.
 @implementation OsuiSimulatedDrag {
   NSString *_data;
+  NSString *_type;
 }
 
-- (instancetype)initWithData:(NSString *)data {
+- (instancetype)initWithData:(NSString *)data type:(NSString *)type {
   self = [super init];
   if (self) {
     _data = [data copy];
+    _type = [type copy];
   }
   return self;
 }
 
 - (void)dealloc {
   [_data release];
+  [_type release];
   [super dealloc];
 }
 
 // The one member the drop handler reads: a pasteboard carrying the payload as
-// its string.
+// its string, on the type the handler reads.
 - (NSPasteboard *)draggingPasteboard {
   NSPasteboard *pb = [NSPasteboard pasteboardWithName:NSPasteboardNameDrag];
-  [pb declareTypes:@[NSPasteboardTypeString] owner:nil];
-  [pb setString:(_data ?: @"") forType:NSPasteboardTypeString];
+  NSString *type = _type ?: NSPasteboardTypeString;
+  [pb declareTypes:@[type] owner:nil];
+  [pb setString:(_data ?: @"") forType:type];
   return pb;
 }
 
 @end
 
-@interface OsuiMouseView : NSControl
+// The pasteboard writer a panel drag session carries its payload in: it
+// answers the two writable-types members with the panel-drag type and returns
+// the payload's text for it. The dragging item retains the writer and the
+// session retains the item (probe-verified), so the drag view releases its
+// creation refs once the session has begun. Created with alloc/init and
+// released by the caller (this module is compiled without ARC).
+@interface OsuiDragWriter : NSObject <NSPasteboardWriting>
+- (instancetype)initWithPayload:(NSString *)payload;
+@end
+
+@implementation OsuiDragWriter {
+  NSString *_payload;
+}
+
+- (instancetype)initWithPayload:(NSString *)payload {
+  self = [super init];
+  if (self) {
+    _payload = [payload copy];
+  }
+  return self;
+}
+
+- (void)dealloc {
+  [_payload release];
+  [super dealloc];
+}
+
+- (NSArray<NSPasteboardType> *)writableTypes {
+  return @[osui_panel_drag_type()];
+}
+
+- (NSArray<NSPasteboardType> *)writableTypesForPasteboard:(NSPasteboard *)pb {
+  return @[osui_panel_drag_type()];
+}
+
+- (id)pasteboardPropertyListForType:(NSPasteboardType)type {
+  if ([type isEqualToString:osui_panel_drag_type()]) return _payload;
+  return nil;
+}
+
+@end
+
+@interface OsuiMouseView : NSControl <NSDraggingSource>
+/// The payload a drag started on this view carries; empty means drags are not
+/// sessions (the view only reports the gesture).
+@property (nonatomic, copy) NSString *dragPayload;
 @end
 
 @implementation OsuiMouseView
@@ -172,9 +227,41 @@ static jint osui_event_button(NSEventType type) {
   [self reportGesture:event kind:OSUI_MOUSE_MOVE];
 }
 
-// Report a pointer drag (the pointer moves with a button held).
+// Report a pointer drag (the pointer moves with a button held) — or, when the
+// view carries a drag payload and the event comes from a real window, start a
+// drag session carrying the payload instead. The session is gated on the
+// event's window number: a synthesised event (the simulate helpers, which
+// build events with window number 0) never starts one, so the test paths keep
+// reporting the gesture exactly as before.
 - (void)mouseDragged:(NSEvent *)event {
+  NSString *payload = self.dragPayload;
+  if (payload.length > 0 && [event windowNumber] != 0) {
+    [self beginDragSessionWithEvent:event];
+    return;
+  }
   [self reportGesture:event kind:OSUI_MOUSE_DRAG];
+}
+
+// Start the drag session: a dragging item carrying the payload on the
+// panel-drag type, begun with this event and this view as the source. The
+// session retains the item and the item retains the writer (probe-verified),
+// so the creation refs balance here.
+- (void)beginDragSessionWithEvent:(NSEvent *)event {
+  OsuiDragWriter *writer =
+      [[OsuiDragWriter alloc] initWithPayload:self.dragPayload];
+  NSDraggingItem *item =
+      [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
+  [item setDraggingFrame:[self bounds] contents:nil];
+  [self beginDraggingSessionWithItems:@[item] event:event source:self];
+  [writer release];
+  [item release];
+}
+
+// The one required NSDraggingSource member: the operations a drop from this
+// source may perform.
+- (NSDragOperation)draggingSession:(NSDraggingSession *)session
+    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+  return NSDragOperationCopy;
 }
 
 // Drag-and-drop: accept any drop whose type this component registered for
@@ -198,6 +285,12 @@ static jint osui_event_button(NSEventType type) {
       [[sender draggingPasteboard] stringForType:NSPasteboardTypeString];
   osui_fire_drop(handle, data ?: @"");
   return YES;
+}
+
+// The drag payload is a copied property; release it when the view goes.
+- (void)dealloc {
+  [_dragPayload release];
+  [super dealloc];
 }
 
 @end
@@ -487,7 +580,8 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDrop(JNIEnv *env, jobj
   NSString *nsData = osui_nsstring(env, data, "");
   osui_on_main(^{
     @autoreleasepool {
-      OsuiSimulatedDrag *info = [[OsuiSimulatedDrag alloc] initWithData:nsData];
+      OsuiSimulatedDrag *info =
+          [[OsuiSimulatedDrag alloc] initWithData:nsData type:NSPasteboardTypeString];
       // The stand-in answers only the members the handler reads, so it is
       // passed as a plain id (the cast is compile-time only; the real drag
       // objects AppKit passes answer the whole protocol).
@@ -495,4 +589,36 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDrop(JNIEnv *env, jobj
       [info release];   // balance the alloc above
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Mouse: the drag payload
+// ---------------------------------------------------------------------------
+// The payload a drag started on the view carries — what a panel drag session
+// writes onto the drag pasteboard. Empty (the default) means drags are not
+// sessions: mouseDragged: only reports the gesture. Setting it makes the view
+// begin a drag session when a real drag event arrives (gated on the event's
+// window number, so the simulate helpers never start one).
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetDragPayload(JNIEnv *env, jobject thiz,
+    jlong handle, jstring payload) {
+  (void)thiz;
+  OsuiMouseView *view = (OsuiMouseView *)(intptr_t)handle;
+  if (!view) return;
+  NSString *nsPayload = osui_nsstring(env, payload, "");
+  osui_on_main(^{
+    view.dragPayload = nsPayload;
+  });
+}
+
+// The payload a drag started on the view carries; empty when it carries none.
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMouseGetDragPayload(JNIEnv *env, jobject thiz,
+    jlong handle) {
+  (void)thiz;
+  OsuiMouseView *view = (OsuiMouseView *)(intptr_t)handle;
+  __block NSString *payload = @"";
+  if (view) {
+    osui_on_main(^{ payload = view.dragPayload ?: @""; });
+  }
+  if (!payload) payload = @"";
+  return (*env)->NewStringUTF(env, [payload UTF8String]);
 }

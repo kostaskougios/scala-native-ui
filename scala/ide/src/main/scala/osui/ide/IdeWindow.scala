@@ -1,20 +1,32 @@
 package osui.ide
 
 import osui.common.Rectangle
+import osui.common.SplitOrientation
+import osui.ui.Autoresize
 import osui.ui.FileChooser
 import osui.ui.FolderChooser
 import osui.ui.Label
 import osui.ui.ListBox
+import osui.ui.Mouse
+import osui.ui.Panel
 import osui.ui.SaveChooser
+import osui.ui.SplitPane
 import osui.ui.Stack
 import osui.ui.TextArea
 import osui.ui.Window
 
 /**
- * An AIDE window — a native window with the IDE's two regions: a panel stack
- * on the left, where the dockable panels live, and the [[editor]] filling the
- * rest. Several windows can be open at once, and a panel can be moved from one
- * window's stack to another's (see [[IdeApp.placePanel]]).
+ * An AIDE window — a native window whose content is a single [[SplitPane]]
+ * filling it: the left pane carries the dockable panels (a drag strip on top,
+ * the [[panelStack]] below), the right pane the [[editor]]. Several windows can
+ * be open at once, and a panel can be moved from one window's stack to
+ * another's (see [[IdeApp.placePanel]]) — either through the panels' context
+ * menus or by dragging the strip of a shown panel onto another window.
+ *
+ * The layout re-tiles itself: the split pane's autoresizing mask makes it
+ * follow the window, the stack's makes it follow the divider, and the strip's
+ * keeps it pinned to the left pane's top edge — resizing the window or dragging
+ * the divider needs no explicit re-layout.
  *
  * The window also carries the hidden choosers its menu commands drive — the
  * file chooser (Open File…), the folder chooser (Open Project…) and the save
@@ -29,23 +41,69 @@ final class IdeWindow private[ide] (
     private[ide] val app: IdeApp,
     val id: Long
 ):
-  /** The stack hosting this window's docked panels, filling the left region. */
-  val panelStack: Stack = Stack.create(window, IdeWindow.PanelArea)
+  // --- layout ---------------------------------------------------------------
+
+  /** The split pane dividing the window into the panel area and the editor. */
+  private[ide] val split: SplitPane =
+    val s = SplitPane.create(window, IdeWindow.SplitArea, SplitOrientation.Horizontal)
+    // The split fills the window and follows its resize.
+    Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
+    s
+
+  /** The left pane: the drag strip on top, the panel stack below it. */
+  private[ide] val leftPane: Panel = Panel.create(split, IdeWindow.LeftPaneArea)
+
+  /** The right pane: the editor. */
+  private[ide] val rightPane: Panel = Panel.create(split, IdeWindow.RightPaneArea)
+
+  // Both panes are adopted before anything is built on them: re-tiling while a
+  // single pane is present balloons it to the full width, and the adoption
+  // re-tiles land the divider somewhere the panes do not agree on. Writing the
+  // position the layout asks for once both panes are in pins pane, divider and
+  // pane to the same numbers, so everything built below baselines a settled
+  // split instead of one whose width never settles.
+  split.add(leftPane)
+  split.add(rightPane)
+  split.dividerPosition = IdeWindow.LeftPaneArea.width
+
+  /**
+   * The drag strip: dragging it starts a session carrying the shown panel's
+   * id (the host keeps [[dragStrip]]'s payload in sync), so a drop on another
+   * window knows which panel to move. Pinned to the left pane's top edge.
+   */
+  private[ide] val dragStrip: Mouse = Mouse.create(leftPane, IdeWindow.StripArea)
+  Autoresize.set(dragStrip, Autoresize.MinYMargin | Autoresize.WidthSizable)
+
+  /** The stack hosting this window's docked panels, below the strip. */
+  val panelStack: Stack =
+    val s = Stack.create(leftPane, IdeWindow.PanelArea)
+    // Creating the stack moves the divider a few points off the settled
+    // position (probe-verified); re-writing it after the creation puts the
+    // pane back where it was, so the stack's mask below baselines a pane and
+    // a stack that agree and keep agreeing as the window resizes.
+    split.dividerPosition = IdeWindow.LeftPaneArea.width
+    // The stack fills the left pane and follows the divider.
+    Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
+    s
 
   // A window with no panel of its own shows a placeholder card, so the stack
   // is never empty (an empty stack shows nothing at all). The label is built
-  // inside the stack and then adopted as a card — the stack's own adoption is
-  // what makes it a switchable card rather than a plain subview.
+  // inside the stack and then adopted as a card — the stack's adoption gives it
+  // the fill mask that makes it a switchable card.
   val placeholder: Label = Label.create("No panel", panelStack, IdeWindow.PanelArea)
   panelStack.add(placeholder)
   panelStack.selectedIndex = 0
 
   /**
    * This window's editor: the text area plus the autocomplete popup list box
-   * it positions near the caret.
+   * it positions near the caret. The popup and the choosers below are created
+   * after the split, so the popup stays frontmost when shown.
    */
   val editor: FileEditor =
-    val area = TextArea.create("", window, IdeWindow.EditorArea)
+    val area = TextArea.create("", rightPane, IdeWindow.EditorArea)
+    // The text area's view is a scroll view; the mask makes it follow the
+    // right pane (the native walk climbs past the clip view to it).
+    Autoresize.set(area, Autoresize.WidthSizable | Autoresize.HeightSizable)
     val popup = ListBox.create(Nil, window, IdeWindow.PopupArea)
     popup.setVisible(false)
     FileEditor(this, area, popup)
@@ -68,6 +126,10 @@ final class IdeWindow private[ide] (
 
   // The host routes the close: panels move out before the window goes away.
   window.onClose(() => app.windowClosed(this))
+
+  // A panel drag dropped on this window moves the panel the payload names
+  // into it (the host ignores drops it cannot resolve).
+  window.onDrop(payload => app.panelDropped(this, payload))
 
   // --- window pass-throughs --------------------------------------------------
 
@@ -98,6 +160,9 @@ final class IdeWindow private[ide] (
   /** The panels docked in this window, in placement order. */
   def panels: Seq[IdePanel] = app.panels.filter(_.window.contains(this))
 
+  /** The position of the split pane's divider, from the left edge. */
+  private[ide] def dividerPosition: Int = split.dividerPosition
+
   private[ide] def dispose(): Unit = window.dispose()
 
   override def toString: String = s"IdeWindow($id, '${title}')"
@@ -107,11 +172,26 @@ object IdeWindow:
   private[ide] val WindowWidth = 1000
   private[ide] val WindowHeight = 700
 
-  /** The left region: the panel stack. */
-  private[ide] val PanelArea = Rectangle(0, 0, 280, WindowHeight)
+  /** The drag strip's height at the top of the panel area. */
+  private[ide] val StripHeight = 24
 
-  /** The rest of the window: the editor. */
-  private[ide] val EditorArea = Rectangle(280, 0, WindowWidth - 280, WindowHeight)
+  /** The split pane's frame: it fills the window. */
+  private[ide] val SplitArea = Rectangle(0, 0, WindowWidth, WindowHeight)
+
+  /** The left pane's frame inside the split: the panel area. */
+  private[ide] val LeftPaneArea = Rectangle(0, 0, 280, WindowHeight)
+
+  /** The right pane's frame inside the split: the editor area. */
+  private[ide] val RightPaneArea = Rectangle(280, 0, WindowWidth - 280, WindowHeight)
+
+  /** The drag strip's frame inside the left pane: pinned to its top edge. */
+  private[ide] val StripArea = Rectangle(0, WindowHeight - StripHeight, 280, StripHeight)
+
+  /** The panel stack's frame inside the left pane, below the strip. */
+  private[ide] val PanelArea = Rectangle(0, 0, 280, WindowHeight - StripHeight)
+
+  /** The editor's resting frame inside the right pane. */
+  private[ide] val EditorArea = Rectangle(0, 0, WindowWidth - 280, WindowHeight)
 
   /** The choosers are buttons that never show; a token frame keeps them out
     * of the way until their panel is opened on demand. */

@@ -24,6 +24,10 @@ OsuiCloseReg *g_closes = NULL;   // close callbacks, per window
 int g_closeCount = 0;
 int g_closeCap   = 0;
 
+OsuiWindowDropReg *g_windowDrops = NULL;   // panel-drop callbacks, per window
+int g_windowDropCount = 0;
+int g_windowDropCap   = 0;
+
 OsuiTextReg *g_texts = NULL;   // text-change callbacks, per text field
 int g_textCount = 0;
 int g_textCap   = 0;
@@ -1207,6 +1211,59 @@ void osui_fire_drop(jlong handle, NSString *data) {
   if (dropMethod != NULL) {
     jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
     (*je)->CallVoidMethod(je, cb, dropMethod, (jlong)handle, jData);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+    if (jData) (*je)->DeleteLocalRef(je, jData);
+  }
+
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+// The custom drag type panel drags carry. A string literal is a compile-time
+// constant, so it is never released (the module's no-release convention).
+NSString *osui_panel_drag_type(void) {
+  return @"osui.panel.drag";
+}
+
+// Dispatch a panel drop to the Scala callback registered for `handle` (the
+// window the drop landed on). Mirrors osui_fire_drop: the table lookup runs
+// under the lock, the methodID is taken from the callback's INTERFACE (one
+// cached method serves every window), and the payload rides as a jstring
+// built from the NSString the drop view read off the drag pasteboard.
+void osui_fire_window_drop(jlong handle, NSString *data) {
+  if (g_vm == NULL) return;
+
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_windowDropCount; i++) {
+    if (g_windowDrops[i].handle == handle) { cb = g_windowDrops[i].callback; break; }
+  }
+  pthread_mutex_unlock(&g_lock);
+
+  if (cb == NULL) return;   // no Scala listener attached
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+
+  // The signature is (JLjava/lang/String;)V — the window handle and the
+  // dropped payload's text.
+  static jmethodID windowDropMethod = NULL;   // WindowDropCallback.onDrop(JLjava/lang/String;)V
+  if (windowDropMethod == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/WindowDropCallback");
+    if (decl)
+      windowDropMethod = (*je)->GetMethodID(je, decl, "onDrop",
+          "(JLjava/lang/String;)V");
+  }
+
+  if (windowDropMethod != NULL) {
+    jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
+    (*je)->CallVoidMethod(je, cb, windowDropMethod, (jlong)handle, jData);
     if ((*je)->ExceptionCheck(je)) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);

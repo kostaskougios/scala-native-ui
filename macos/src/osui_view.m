@@ -30,3 +30,33 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nViewReparent(JNIEnv *env, jobj
     osui_attach_view(parentView, v);
   });
 }
+
+// ---------------------------------------------------------------------------
+// View autoresizing mask
+//
+// Set the mask that decides how a view follows its superview's resize (the
+// NSViewAutoresizingMask bits: a bit set makes that margin or dimension
+// flexible, a bit unset keeps it fixed — probe-verified). The mask is applied
+// to the view the parent actually holds: a widget whose handle is an inner
+// view (a text area's text view, a table's outline view) sits inside a clip
+// view inside a scroll view, and it is the scroll view that is attached to the
+// parent — so the walk climbs past the clip and scroll views to the outermost
+// view of the chain. A widget attached directly (a panel, a stack, a mouse)
+// has no clip/scroll parent and gets the mask on its own view.
+// ---------------------------------------------------------------------------
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nViewSetAutoresizingMask(JNIEnv *env, jobject thiz,
+    jlong handle, jint mask) {
+  (void)env;
+  (void)thiz;
+  NSView *v = (NSView *)(intptr_t)handle;
+  if (!v) return;
+  osui_on_main(^{
+    NSView *target = v;
+    while (target.superview &&
+           ([target.superview isKindOfClass:[NSClipView class]] ||
+            [target.superview isKindOfClass:[NSScrollView class]])) {
+      target = target.superview;
+    }
+    target.autoresizingMask = (NSAutoresizingMaskOptions)mask;
+  });
+}

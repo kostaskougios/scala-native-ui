@@ -75,6 +75,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Stack / card layout
 - [x] Flow / grid layout containers
 - [x] Border / constraint layout helpers
+- [x] View — autoresize mask (`Autoresize.set`): the widget's view follows its
+  superview's resize (the AppKit autoresizing bits); the native walk climbs
+  past clip and scroll views to the outermost view, so the caller always names
+  the widget, never the intermediate views
 - [x] Scrollable content container
 - [x] Collapsible / disclosure section
 - [x] Reparent — move a widget to another container / window after creation
@@ -101,6 +105,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Keyboard events (key down/up, shortcuts)
 - [x] Keyboard events on a text area (keys delivered to the text view itself)
 - [x] Mouse events (press, release, move, drag/drop)
+- [x] Drag sessions — a drag started on a widget carries a payload
+  (`Mouse.setDragPayload`); windows are drop targets (`Window.onDrop`)
+  reporting the dropped payload, and `Ui.simulateWindowDrop` exercises the
+  path without a real drag
 - [x] Focus gained / lost
 - [x] Value/text change notifications (text field, check box + text area, radio button + group, password field, slider, spin box, date picker)
 - [x] Timer / periodic callback

@@ -66,6 +66,44 @@
 @end
 
 // ---------------------------------------------------------------------------
+// The window's content view doubles as the panel drop target
+//
+// The window registers the custom panel-drag type on its content view; a drop
+// of that type reads the payload's text off the drag pasteboard and fires the
+// window's drop callback (osui_fire_window_drop). The type is separate from
+// the string type a mouse component registers for, so the two drop paths
+// never interfere.
+// ---------------------------------------------------------------------------
+@interface OsuiDropView : NSView <NSDraggingDestination>
+/// The window the drop belongs to; the fire dispatcher keys on it.
+@property (nonatomic) jlong windowHandle;
+@end
+
+@implementation OsuiDropView
+
+// Accept any drop of a registered type.
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+  return NSDragOperationCopy;
+}
+
+// ... and confirm the drop is allowed to proceed.
+- (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)sender {
+  return YES;
+}
+
+// Report the drop: read the payload's text off the drag pasteboard and fire
+// the window's drop callback. The real path (a user drop) and the simulate
+// path (a stand-in driving this same handler) both land here.
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+  NSString *data =
+      [[sender draggingPasteboard] stringForType:osui_panel_drag_type()];
+  osui_fire_window_drop(self.windowHandle, data ?: @"");
+  return YES;
+}
+
+@end
+
+// ---------------------------------------------------------------------------
 // Application lifecycle
 // ---------------------------------------------------------------------------
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject thiz) {
@@ -204,8 +242,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject t
 // ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
-// The window's contentView is a plain NSView "container" so several widgets can
-// live inside one window instead of replacing each other.
+// The window's contentView is an OsuiDropView — a plain NSView "container"
+// (so several widgets can live inside one window instead of replacing each
+// other) that doubles as the panel drop target: it registers for the custom
+// panel-drag type and fires the window's drop callback when one lands.
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, jobject thiz,
     jstring title, jint x, jint y, jint w, jint h) {
   (void)thiz;
@@ -228,8 +268,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, job
       [win setTitle:nsTitle];
       [win setReleasedWhenClosed:NO];
 
-      NSView *container = [[NSView alloc] initWithFrame:frame];
+      OsuiDropView *container = [[OsuiDropView alloc] initWithFrame:frame];
+      container.windowHandle = (jlong)(intptr_t)win;
       container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+      [container registerForDraggedTypes:@[osui_panel_drag_type()]];
       [win setContentView:container];
 
       OsuiWindowDelegate *del = [[OsuiWindowDelegate alloc]
@@ -341,6 +383,78 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv 
   }
 
   pthread_mutex_unlock(&g_lock);
+}
+
+// ---------------------------------------------------------------------------
+// Window panel-drop callback registration
+// ---------------------------------------------------------------------------
+// The same shape as the close registration: at most one registration per
+// native handle; a NULL callback removes it. The window's content view is the
+// drop target — it fires this callback when a panel drag lands on the window.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *env, jobject thiz,
+    jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+
+  pthread_mutex_lock(&g_lock);
+
+  int slot = -1;
+  for (int i = 0; i < g_windowDropCount; i++) {
+    if (g_windowDrops[i].handle == handle) { slot = i; break; }
+  }
+
+  if (callback == NULL) {
+    if (slot >= 0) {
+      if (g_windowDrops[slot].callback) (*env)->DeleteGlobalRef(env, g_windowDrops[slot].callback);
+      if (slot != g_windowDropCount - 1) g_windowDrops[slot] = g_windowDrops[g_windowDropCount - 1];
+      memset(&g_windowDrops[g_windowDropCount - 1], 0, sizeof(OsuiWindowDropReg));
+      g_windowDropCount--;
+    }
+  } else {
+    if (slot < 0) {
+      if (g_windowDropCount == g_windowDropCap) {
+        int newCap = g_windowDropCap ? g_windowDropCap * 2 : 16;
+        OsuiWindowDropReg *grown = (OsuiWindowDropReg *)realloc(g_windowDrops,
+            (size_t)newCap * sizeof(OsuiWindowDropReg));
+        if (!grown) { pthread_mutex_unlock(&g_lock); return; }
+        g_windowDrops   = grown;
+        g_windowDropCap = newCap;
+      }
+      slot = g_windowDropCount++;
+      memset(&g_windowDrops[slot], 0, sizeof(OsuiWindowDropReg));
+    }
+    if (g_windowDrops[slot].callback) (*env)->DeleteGlobalRef(env, g_windowDrops[slot].callback);
+    g_windowDrops[slot].handle   = handle;
+    g_windowDrops[slot].callback = (*env)->NewGlobalRef(env, callback);
+  }
+
+  pthread_mutex_unlock(&g_lock);
+}
+
+// Drops `data` onto the window as if the user dropped a panel drag on it: a
+// minimal NSDraggingInfo stand-in carrying the payload on the panel-drag type
+// drives the content view's real performDragOperation: (the same pattern the
+// mouse drop helper uses), so the real handler — payload read and dispatch
+// included — is exercised rather than bypassed. For tests.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env, jobject thiz,
+    jlong handle, jstring data) {
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  NSString *nsData = osui_nsstring(env, data, "");
+  osui_on_main(^{
+    @autoreleasepool {
+      NSView *content = [win contentView];
+      if (![content isKindOfClass:[OsuiDropView class]]) return;
+      OsuiSimulatedDrag *info =
+          [[OsuiSimulatedDrag alloc] initWithData:nsData type:osui_panel_drag_type()];
+      // The stand-in answers only the members the handler reads, so it is
+      // passed as a plain id (the cast is compile-time only; the real drag
+      // objects AppKit passes answer the whole protocol).
+      [(OsuiDropView *)content performDragOperation:(id)info];
+      [info release];   // balance the alloc above
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------

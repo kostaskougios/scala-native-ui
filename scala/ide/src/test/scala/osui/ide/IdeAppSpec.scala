@@ -250,3 +250,121 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       val w2 = app.openWindow()
       output.window shouldBe Some(w2)
       output.content shouldBe defined
+
+  it should "detach a panel into a window of its own from its context menu" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+
+      // Every placed panel offers Detach, even with no other window to move
+      // to.
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      val menu = output.content.get.contextMenu.get
+      menu.items.map(_.title) should contain ("Detach")
+
+      // Activating Detach opens a new window and moves the panel into it.
+      val detachItem = menu.items.find(_.title == "Detach").get
+      Ui.simulateMenuItemClick(detachItem.asInstanceOf[osui.ui.MenuItem])
+
+      app.windows should have length 2
+      val w2 = app.windows.last
+      output.window shouldBe Some(w2)
+      w1.panelStack.children should not contain (output.content.get)
+      w2.panelStack.children should contain (output.content.get)
+
+  it should "move a panel when its drag is dropped on another window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      val w2 = app.openWindow()
+
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      output.window shouldBe Some(w1)
+
+      // The drop carries the panel's id — what a drag started on the strip
+      // writes onto the drag pasteboard.
+      Ui.simulateWindowDrop(w2.window, IdeApp.OutputPanelId)
+
+      output.window shouldBe Some(w2)
+      w1.panelStack.children should not contain (output.content.get)
+      w2.panelStack.children should contain (output.content.get)
+
+  it should "ignore a window drop it cannot resolve" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      val w2 = app.openWindow()
+
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+
+      // An unknown payload names no panel: nothing moves.
+      Ui.simulateWindowDrop(w2.window, "no.such.panel")
+      output.window shouldBe Some(w1)
+
+      // An empty payload (what the placeholder's strip carries) names
+      // nothing: nothing moves.
+      Ui.simulateWindowDrop(w2.window, "")
+      output.window shouldBe Some(w1)
+
+      // A drop on the window the panel already lives in is a no-op.
+      Ui.simulateWindowDrop(w1.window, IdeApp.OutputPanelId)
+      output.window shouldBe Some(w1)
+      w1.panelStack.children should contain (output.content.get)
+
+  it should "sync the drag strips with the panel each window shows" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+
+      // The shown panel's id is what a drag started on the strip carries.
+      w1.dragStrip.dragPayload shouldBe IdeApp.OutputPanelId
+
+      // Moving the panel leaves the old window showing its placeholder: its
+      // strip carries no payload and starts no drags.
+      val w2 = app.openWindow()
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      app.movePanel(output, w2)
+
+      w2.dragStrip.dragPayload shouldBe IdeApp.OutputPanelId
+      w1.dragStrip.dragPayload shouldBe ""
+
+  it should "re-tile the layout when the window resizes" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      win.window.setBounds(osui.common.Rectangle(0, 0, 1200, 800))
+
+      // The split fills the window and follows its resize ...
+      win.split.bounds shouldBe osui.common.Rectangle(0, 0, 1200, 800)
+      // ... the stack and the strip follow the left pane ...
+      win.panelStack.bounds.width shouldBe win.leftPane.bounds.width
+      win.dragStrip.bounds.width shouldBe win.leftPane.bounds.width
+      // ... and the strip stays pinned to the pane's top edge.
+      win.dragStrip.bounds.height shouldBe IdeWindow.StripHeight
+      win.dragStrip.bounds.y shouldBe
+        win.leftPane.bounds.height - IdeWindow.StripHeight
+
+  it should "re-tile the panes when the divider moves" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      // Dragging the divider re-tiles: the left pane (and with it the stack
+      // and the strip) takes the new position, the editor pane the rest.
+      win.split.dividerPosition = 350
+
+      win.dividerPosition shouldBe 350
+      win.leftPane.bounds.width shouldBe 350
+      win.panelStack.bounds.width shouldBe 350
+      win.panelStack.bounds.height shouldBe
+        IdeWindow.WindowHeight - IdeWindow.StripHeight
+      win.dragStrip.bounds.width shouldBe 350
+      win.dragStrip.bounds.y shouldBe
+        IdeWindow.WindowHeight - IdeWindow.StripHeight

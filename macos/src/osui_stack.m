@@ -60,64 +60,27 @@ static OsuiStackTarget *osui_stack_target(jlong handle) {
 static void osui_stack_apply(NSStackView *stack, OsuiStackTarget *target) {
   if (!stack) return;
   NSInteger selected = target ? target.selectedIndex : -1;
-  NSArray<NSView *> *cards = [stack arrangedSubviews];
+  NSArray<NSView *> *cards = [stack subviews];
   for (NSInteger i = 0; i < (NSInteger)cards.count; i++) {
     [cards[i] setHidden:(i != selected)];
   }
 }
 
-// The key a card's fill constraints are stored under on the card itself.
-static const void *kOsuiStackCardFill = &kOsuiStackCardFill;
-
-// Constrain `card` so it exactly fills `stack`. NSStackView is an Auto Layout
-// container and ignores a card's frame, so without these constraints a plain
-// NSBox card collapses to its (tiny) intrinsic content size and switching cards
-// has no visible effect. NSLayoutConstraint holds its items with `assign` (not
-// retain), so storing the constraints on the card creates no retain cycle. The
-// constraints are stored on the card so they can be released on removal. Must
-// be called on the main thread.
-static void osui_stack_card_fill(NSStackView *stack, NSView *card) {
-  [card setTranslatesAutoresizingMaskIntoConstraints:NO];
-  NSLayoutConstraint *width = [NSLayoutConstraint
-      constraintWithItem:card attribute:NSLayoutAttributeWidth
-              relatedBy:NSLayoutRelationEqual
-                 toItem:stack attribute:NSLayoutAttributeWidth
-              multiplier:1.0 constant:0];
-  NSLayoutConstraint *height = [NSLayoutConstraint
-      constraintWithItem:card attribute:NSLayoutAttributeHeight
-              relatedBy:NSLayoutRelationEqual
-                 toItem:stack attribute:NSLayoutAttributeHeight
-              multiplier:1.0 constant:0];
-  width.active = YES;
-  height.active = YES;
-  objc_setAssociatedObject(card, kOsuiStackCardFill, @[width, height],
-                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-// Deactivate and forget the fill constraints stored on `card` (added by
-// osui_stack_card_fill). Must be called on the main thread.
-static void osui_stack_card_release(NSView *card) {
-  NSArray<NSLayoutConstraint *> *constraints =
-      objc_getAssociatedObject(card, kOsuiStackCardFill);
-  for (NSLayoutConstraint *constraint in constraints) {
-    constraint.active = NO;
-  }
-  objc_setAssociatedObject(card, kOsuiStackCardFill, nil,
-                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
 // Parent `view` into `stack` as a hidden card. A no-op if the view is already
-// an arranged card of the stack. Must be called on the main thread.
+// a card of the stack. Must be called on the main thread.
 static void osui_stack_add_card(NSStackView *stack, NSView *view) {
   if (!stack || !view) return;
-  if ([stack.arrangedSubviews indexOfObject:view] != NSNotFound) return;
+  if ([[stack subviews] indexOfObject:view] != NSNotFound) return;
   // Detach the view from any previous parent so the stack can adopt it.
   [view removeFromSuperview];
-  [stack addArrangedSubview:view];
-  // The stack view ignores the card's frame, so give it explicit width/height
-  // constraints so it fills the stack (otherwise it collapses to its intrinsic
-  // size and switching cards is invisible).
-  osui_stack_card_fill(stack, view);
+  [stack addSubview:view];
+  // The card fills the stack and follows its resize through an autoresizing
+  // mask. Auto Layout is deliberately avoided: an arranged card needs required
+  // width/height constraints to fill the stack, and those constraints — on top
+  // of the split pane's and the stack's own autoresizing masks — drag the
+  // window frame into the constraint engine, which shrinks the window
+  // (probe-verified). A frame-based card keeps the window out of it.
+  [view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
   // A card starts hidden until the stack selects it.
   [view setHidden:YES];
 }
@@ -127,9 +90,9 @@ static void osui_stack_add_card(NSStackView *stack, NSView *view) {
 //
 // A stack is a container that shows exactly one of its children (a card) at a
 // time. It is an NSStackView placed inside a window (or another container) that
-// adopts child widgets as arranged subviews, of which exactly one is shown. It
-// fires no events of its own — switching a card is a layout action, not a user
-// gesture the stack reports. The handle is the NSStackView.
+// adopts child widgets as subviews, of which exactly one is shown. It fires no
+// events of its own — switching a card is a layout action, not a user gesture
+// the stack reports. The handle is the NSStackView.
 // ---------------------------------------------------------------------------
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStackCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h) {
@@ -159,7 +122,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStackCreate(JNIEnv *env, jobj
 }
 
 // Parent `card` into the stack as a hidden card. Idempotent: a card that is
-// already an arranged card of the stack is left alone.
+// already a card of the stack is left alone.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackAddCard(JNIEnv *env, jobject thiz,
     jlong handle, jlong card) {
   (void)env;
@@ -186,12 +149,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackRemoveCard(JNIEnv *env, j
   if (!stack || !view) return;
   osui_on_main(^{
     @autoreleasepool {
-      NSArray<NSView *> *cards = [stack arrangedSubviews];
+      NSArray<NSView *> *cards = [stack subviews];
       NSInteger idx = [cards indexOfObject:view];
       if (idx == NSNotFound) return;   // not a card of this stack
       OsuiStackTarget *target = osui_stack_target(handle);
-      [stack removeArrangedSubview:view];
-      osui_stack_card_release(view);   // drop the fill constraints
       [view removeFromSuperview];
       if (target) {
         if (target.selectedIndex == idx) {
@@ -228,7 +189,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackSetSelectedIndex(JNIEnv *
     @autoreleasepool {
       OsuiStackTarget *target = osui_stack_target(handle);
       if (!target) return;
-      NSInteger count = (NSInteger)[stack.arrangedSubviews count];
+      NSInteger count = (NSInteger)[stack.subviews count];
       if (index < 0 || index >= count) return;   // out of range: ignore
       target.selectedIndex = index;
       osui_stack_apply(stack, target);

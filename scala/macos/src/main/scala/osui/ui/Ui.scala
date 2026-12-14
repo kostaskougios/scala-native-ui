@@ -481,6 +481,14 @@ object Ui:
     nativeBridge.nSimulateDrop(mouse.nativeHandle, data)
 
   /**
+   * Drop `data` onto a window as if the user dropped a panel drag on it, so
+   * the window-drop path can be exercised without a real drag and a live
+   * event loop. Intended for tests and examples.
+   */
+  def simulateWindowDrop(window: Window, data: String): Unit =
+    nativeBridge.nSimulateWindowDrop(window.nativeHandle, data)
+
+  /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and
    * returns immediately; suitable for tests where no event pumping is needed.
    */

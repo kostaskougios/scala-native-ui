@@ -45,6 +45,19 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowShow(JNIEnv *env, jobjec
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback);
 
+/* ---- window panel-drop callback ---- */
+/* The window's content view is the drop target for panel drags: it registers
+ * for the custom panel-drag type and reports the dropped payload's text from
+ * performDragOperation:. `callback` is an osui/macos/WindowDropCallback; NULL
+ * removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *env, jobject thiz,
+    jlong handle, jobject callback);
+/* Drops `data` onto the window as if the user dropped a panel drag on it,
+ * routing the drop through the same callback the real drop reaches. For
+ * tests. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env, jobject thiz,
+    jlong handle, jstring data);
+
 /* ---- window geometry, z-order and activation ---- */
 /* Writes {x, y, width, height} into the 4-element jintArray `out`. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowGetBounds(JNIEnv *env, jobject thiz,
@@ -1281,6 +1294,16 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMenuItemSetKeyEquivalent(JNIEn
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nViewReparent(JNIEnv *env, jobject thiz,
     jlong view, jlong parent);
 
+/* ---- view autoresizing ---- */
+/* Set the autoresizing mask that decides how the widget's view follows its
+ * superview's resize — the NSViewAutoresizingMask bits (a bit set makes that
+ * margin or dimension flexible, a bit unset keeps it fixed). The mask is
+ * applied to the view the parent actually holds: for a widget whose handle is
+ * an inner view (a text area's text view), the walk climbs past the clip and
+ * scroll views to the outermost view of the chain. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nViewSetAutoresizingMask(JNIEnv *env, jobject thiz,
+    jlong handle, jint mask);
+
 /* ---- context menu (pop-up menu) ---- */
 /* A context menu is the same shape as a menu-bar menu — an NSMenuItem carrying
  * a submenu — but it is installed in no bar: it pops up where the user asks for
@@ -2110,6 +2133,13 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateMouseDrag(JNIEnv *env,
  * through the same callback the real drop reaches. For tests. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDrop(JNIEnv *env, jobject thiz,
     jlong handle, jstring data);
+/* The payload a drag started on the component carries — what a drag session
+ * writes onto the drag pasteboard. An empty payload (the default) means drags
+ * are not sessions: mouseDragged: only reports the gesture. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nMouseSetDragPayload(JNIEnv *env, jobject thiz,
+    jlong handle, jstring payload);
+JNIEXPORT jstring JNICALL Java_osui_macos_JniBridge_nMouseGetDragPayload(JNIEnv *env, jobject thiz,
+    jlong handle);
 
 #ifdef __cplusplus
 }

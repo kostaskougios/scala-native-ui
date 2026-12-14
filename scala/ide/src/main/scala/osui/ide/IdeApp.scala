@@ -356,6 +356,9 @@ final class IdeApp private[ide] () extends IdeHost:
       // shown, so select it explicitly.
       win.panelStack.selectedIndex = win.panelStack.children.length - 1
       panel.window = Some(win)
+    // Every placement can change which card a window shows, so the drag
+    // strips are re-synced with the shown panels afterwards.
+    syncDragHandles()
 
   /** Move `panel` from its current window into `target`. */
   private[ide] def movePanel(panel: IdePanel, target: IdeWindow): Unit =
@@ -367,10 +370,51 @@ final class IdeApp private[ide] () extends IdeHost:
     rebuildMoveMenus()
 
   /**
+   * Detach `panel` into a window of its own: a new window is opened (which
+   * docks every panel that has none), then the panel moves into it. The
+   * ordering works because the panel keeps its old window until the move.
+   */
+  private[ide] def detachPanel(panel: IdePanel): Unit =
+    val win = openWindow()
+    movePanel(panel, win)
+
+  /**
+   * A panel drag was dropped on `win`: the panel the payload names moves into
+   * it — when the payload names a registered panel that is not already there.
+   * Drops the host cannot resolve (unknown or empty payloads) are ignored.
+   */
+  private[ide] def panelDropped(win: IdeWindow, payload: String): Unit =
+    val panel = synchronized(panelList.find(_.id == payload))
+    panel.foreach: p =>
+      if !p.window.contains(win) then movePanel(p, win)
+
+  /**
+   * Sync every window's drag strip with the panel its stack currently shows:
+   * a drag started on the strip carries the shown panel's id, so a drop on
+   * another window knows which panel to move. A window whose shown card is
+   * not a panel's content (the placeholder) carries an empty payload, so its
+   * strip does not start drags.
+   */
+  private[ide] def syncDragHandles(): Unit =
+    synchronized:
+      windows.foreach: win =>
+        val kids = win.panelStack.children
+        val shown = win.panelStack.selectedIndex match
+          case i if i >= 0 && i < kids.length => Some(kids(i))
+          case _ => None
+        val payload =
+          shown
+            .flatMap(c => panelList.find(_.content.contains(c)))
+            .map(_.id)
+            .getOrElse("")
+        win.dragStrip.setDragPayload(payload)
+
+  /**
    * Rebuild every placed panel's context menu: the plugin's own items first
-   * (New File, …), then one "Move to …" line per other window. Rebuilt
-   * whenever the windows or the panels change, so a panel always offers
-   * exactly the windows that are not its current one.
+   * (New File, …), then the window manager's — a "Detach" line that gives the
+   * panel a window of its own, and one "Move to …" line per other window.
+   * Rebuilt whenever the windows or the panels change, so a panel always
+   * offers exactly the windows that are not its current one.
    */
   private def rebuildMoveMenus(): Unit =
     val wins = windows
@@ -380,16 +424,17 @@ final class IdeApp private[ide] () extends IdeHost:
           val here = panel.window
           val others = wins.filter(w => !here.contains(w))
           val hook = panel.contextMenuHook
-          if hook.isEmpty && others.isEmpty then content.contextMenu = None
-          else
-            val menu = ContextMenu.create()
-            hook.foreach(_(menu))
-            if others.nonEmpty then
-              if hook.isDefined then menu.addSeparator()
-              others.foreach: win =>
-                val item = menu.addItem(s"Move to ${win.title}")
-                item.onAction(_ => movePanel(panel, win))
-            content.contextMenu = Some(menu)
+          val menu = ContextMenu.create()
+          hook.foreach(_(menu))
+          // The separator keeps the plugin's items apart from the window
+          // manager's; Detach is always offered — a panel without other
+          // windows to move to can still be given a window of its own.
+          if hook.isDefined then menu.addSeparator()
+          menu.addItem("Detach").onAction(_ => detachPanel(panel))
+          others.foreach: win =>
+            val item = menu.addItem(s"Move to ${win.title}")
+            item.onAction(_ => movePanel(panel, win))
+          content.contextMenu = Some(menu)
 
   // --- output (IdeHost) ------------------------------------------------------------------------------
 

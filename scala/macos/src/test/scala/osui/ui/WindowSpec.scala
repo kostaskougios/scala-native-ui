@@ -263,6 +263,58 @@ class WindowSpec extends AnyFlatSpec with Matchers:
       win.offClose(sub)
       win.closeListenerCount shouldBe 0
 
+  it should "fire a drop event carrying the dropped panel's payload" in:
+    startApp()
+    onUi:
+      val win = Window.create("Window Drop", 320, 200)
+      val fired = new AtomicInteger(0)
+      val seenData = new AtomicReference[String]("")
+      win.onDrop: data =>
+        fired.incrementAndGet()
+        seenData.set(data)
+
+      Ui.simulateWindowDrop(win, "panel-1")
+
+      fired.get() shouldBe 1
+      seenData.get() shouldBe "panel-1"
+
+  it should "notify every panel-drop listener exactly once" in:
+    startApp()
+    onUi:
+      val win = Window.create("Window Drop Multi", 320, 200)
+      val hits = new AtomicInteger(0)
+      win.onDrop(_ => hits.incrementAndGet())
+      win.onDrop(_ => hits.incrementAndGet())
+
+      Ui.simulateWindowDrop(win, "panel-1")
+
+      hits.get() shouldBe 2
+
+  it should "not fire panel-drop listeners for a different window" in:
+    startApp()
+    onUi:
+      val a = Window.create("Drop Iso A", 320, 200)
+      val b = Window.create("Drop Iso B", 320, 200)
+
+      val hits = new AtomicInteger(0)
+      a.onDrop(_ => hits.incrementAndGet())
+
+      Ui.simulateWindowDrop(b, "panel-1")
+      hits.get() shouldBe 0
+
+      Ui.simulateWindowDrop(a, "panel-1")
+      hits.get() shouldBe 1
+
+  it should "report how many panel-drop listeners are registered" in:
+    startApp()
+    onUi:
+      val win = Window.create("Drop Count", 320, 200)
+      win.dropListenerCount shouldBe 0
+      val sub = win.onDrop(_ => ())
+      win.dropListenerCount shouldBe 1
+      win.offDrop(sub)
+      win.dropListenerCount shouldBe 0
+
   it should "track widgets added to the window" in:
     startApp()
     onUi:

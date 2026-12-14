@@ -412,3 +412,27 @@ class MouseSpec extends AnyFlatSpec with Matchers:
       fired.get() shouldBe 1
       seenId.get() shouldBe mouse.id
       seenData.get() shouldBe "dropped-text"
+
+  it should "carry the drag payload while simulated drags keep reporting" in:
+    startApp()
+    onUi:
+      val win = Window.create("Drag Payload Test", 320, 200)
+      val mouse = Mouse.create(win)
+
+      // No payload by default: drags are not sessions.
+      mouse.dragPayload shouldBe ""
+
+      val drags = new AtomicInteger(0)
+      mouse.onMouseDrag(_ => drags.incrementAndGet())
+
+      mouse.setDragPayload("panel-1")
+      mouse.dragPayload shouldBe "panel-1"
+
+      // A simulated drag synthesises an event with window number 0, so the
+      // drag-session gate keeps it reporting the gesture as before.
+      Ui.simulateMouseDrag(mouse, 6, 6, MouseButton.Left, 0)
+      drags.get() shouldBe 1
+
+      // An empty payload clears it again.
+      mouse.setDragPayload("")
+      mouse.dragPayload shouldBe ""

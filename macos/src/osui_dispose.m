@@ -10,10 +10,10 @@
 // Two phases, in order:
 //
 //   1. Unregister every callback registration for the handle (action, close,
-//      text, toggle, selection, value, date, color, font, file, dialog,
-//      alert, rating, tick, key, focus and mouse). JNI global references are
-//      deleted, so a fire can no longer reach a Scala listener that the
-//      caller dropped, and no global ref leaks.
+//      window drop, text, toggle, selection, value, date, color, font, file,
+//      dialog, alert, rating, tick, key, focus and mouse). JNI global
+//      references are deleted, so a fire can no longer reach a Scala listener
+//      that the caller dropped, and no global ref leaks.
 //   2. On the main queue, release the native object — the view, the window,
 //      the alert, the menu, the radio group or the timer target — and its
 //      owned resources (the scroll view a target retains, the dispatch source
@@ -34,10 +34,10 @@
 // Callback unregistration
 //
 // Every registration table holds the same 24-byte struct (handle @0, cls @8,
-// callback @16) except the close table, which holds 16-byte structs (handle
-// @0, callback @8). The macros below walk the table, delete the handle's
-// global refs and compact the table, mirroring the removal logic in the
-// registration functions.
+// callback @16) except the close and window-drop tables, which hold 16-byte
+// structs (handle @0, callback @8). The macros below walk the table, delete
+// the handle's global refs and compact the table, mirroring the removal logic
+// in the registration functions.
 // ---------------------------------------------------------------------------
 #define OSUI_UNREGISTER_CLS(table, count)                                          \
   do {                                                                             \
@@ -75,6 +75,7 @@
 static void osui_unregister_all_callbacks(JNIEnv *env, jlong handle) {
   OSUI_UNREGISTER_CLS(g_cbs, g_cbCount);
   OSUI_UNREGISTER_CLOSE(g_closes, g_closeCount);
+  OSUI_UNREGISTER_CLOSE(g_windowDrops, g_windowDropCount);
   OSUI_UNREGISTER_CLS(g_texts, g_textCount);
   OSUI_UNREGISTER_CLS(g_toggles, g_toggleCount);
   OSUI_UNREGISTER_CLS(g_selections, g_selectionCount);

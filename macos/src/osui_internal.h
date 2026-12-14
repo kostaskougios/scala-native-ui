@@ -63,6 +63,11 @@ typedef struct {
 } OsuiCloseReg;
 
 typedef struct {
+  jlong   handle;     // native window handle
+  jobject callback;   // JNI global ref
+} OsuiWindowDropReg;
+
+typedef struct {
   jlong   handle;     // native widget handle
   jclass  cls;        // JNI global ref of the callback's runtime class
   jobject callback;   // JNI global ref
@@ -189,6 +194,10 @@ extern NSMutableDictionary *g_contextMenuViews;
 extern OsuiCloseReg *g_closes;   // close callbacks, per window
 extern int g_closeCount;
 extern int g_closeCap;
+
+extern OsuiWindowDropReg *g_windowDrops;   // panel-drop callbacks, per window
+extern int g_windowDropCount;
+extern int g_windowDropCap;
 
 typedef struct {
   jlong   handle;     // native widget handle
@@ -455,6 +464,12 @@ void osui_fire_focus(jlong handle, jboolean focused);
 void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
     jint clickCount, jint modifiers, jint kind);
 void osui_fire_drop(jlong handle, NSString *data);
+void osui_fire_window_drop(jlong handle, NSString *data);
+
+// The custom drag type panel drags carry: the window's drop view registers
+// for it and the drag writer writes the panel's id onto it. Shared by the
+// mouse (drag initiation) and window (drop target) translation units.
+NSString *osui_panel_drag_type(void);
 
 // ---------------------------------------------------------------------------
 // Notification observer for one text field
@@ -491,6 +506,16 @@ void osui_fire_drop(jlong handle, NSString *data);
 // The window subclass: the main window. The focusable flag is set from Scala.
 @interface OsuiWindow : NSWindow
 @property (nonatomic, assign) BOOL focusable;
+@end
+
+// The minimal NSDraggingInfo stand-in the simulate helpers drive the drop
+// handlers with: it answers the one member the handler reads — a pasteboard
+// carrying the payload. The pasteboard declares `type` (the string type for a
+// mouse drop, the panel-drag type for a window drop) and carries the payload
+// as its string. Created with alloc/init and released by the caller (this
+// module is compiled without ARC).
+@interface OsuiSimulatedDrag : NSObject
+- (instancetype)initWithData:(NSString *)data type:(NSString *)type;
 @end
 
 // The timer's target: owns the GCD dispatch source. Kept alive by the

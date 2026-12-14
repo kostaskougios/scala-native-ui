@@ -167,4 +167,4 @@ ObjC + JNI), and tested before the IDE builds on it.
 - [x] The file panel should have icons for files. Files should have a generic icon, directories a folder icon. Plugins can register icons for the file
   types they register, i.e. the xml plugin should register an appropriate icon. Also the file panel should be monitoring the root folder for changes.
   Finally when double clicking a file, it should open it at the editor (currently it seems it does something like rename but when changing the name, it reverts back)
-- [ ] Panels should be detachable to windows and draggable to other windows. Also panels should be resizable.
+- [x] Panels should be detachable to windows and draggable to other windows. Also panels should be resizable.

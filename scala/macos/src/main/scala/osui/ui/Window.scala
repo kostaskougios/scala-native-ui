@@ -9,6 +9,7 @@ import osui.common.UiScreen
 import osui.common.UiWindow
 import osui.macos.JniBridge
 import osui.macos.WindowCloseCallback
+import osui.macos.WindowDropCallback
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -153,6 +154,44 @@ final class Window private (
 
   /** How many close listeners are attached. Primarily for tests. */
   def closeListenerCount: Int = closeListeners.size
+
+  // --- panel drop event ----------------------------------------------------
+  // The window's content view is the drop target for panel drags: a drag
+  // session started on a panel strip carries the panel's id on the custom
+  // panel-drag type, and a drop of that type on this window reaches the
+  // listeners below. The native callback is installed once, on the first
+  // registration (the same shape as the close listener).
+  /** Drop listeners keyed by subscription handle. */
+  private val dropListeners = new ConcurrentHashMap[Long, String => Unit]()
+  private val dropListenerInstalled = new AtomicBoolean(false)
+
+  /**
+   * Register a panel-drop listener: the listener is invoked with the dropped
+   * payload's text when a panel drag lands on this window.
+   */
+  def onDrop(listener: String => Unit): Subscription =
+    val sub = Subscription(subCounter.incrementAndGet())
+    dropListeners.put(sub.handle, listener)
+    installDropListenerIfNeeded()
+    sub
+
+  /** Remove a previously registered panel-drop listener. */
+  def offDrop(sub: Subscription): Unit =
+    if sub != null then dropListeners.remove(sub.handle)
+
+  /** How many panel-drop listeners are attached. Primarily for tests. */
+  def dropListenerCount: Int = dropListeners.size
+
+  private def installDropListenerIfNeeded(): Unit =
+    if dropListenerInstalled.get() then return
+    dropListenerInstalled.set(true)
+    val callback = new WindowDropCallback:
+      // The native layer reports the drop on the AppKit main thread; the
+      // handle filter keeps events from crossing between windows.
+      override def onDrop(handle: Long, data: String): Unit =
+        if handle == nativeHandle then
+          dropListeners.forEach((_, l) => l(data))
+    bridge.nWindowSetDropCallback(nativeHandle, callback)
 
   /** Await the window being closed, up to `timeoutMs`. Used by examples. */
   def awaitClose(timeoutMs: Long = 3600000L): Boolean =
