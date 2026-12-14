@@ -84,3 +84,15 @@ trait UiTextArea extends KeyComponent:
       bold: Boolean,
       italic: Boolean
   ): Unit
+
+  /**
+   * Remove the highlighting from the character range `[from, from + length)`,
+   * restoring the area's default drawing: the foreground, background and font
+   * attributes a highlight left in the range are dropped. Out-of-range values
+   * are clamped to the document.
+   *
+   * Presentation only, like [[highlightRange]] — it changes how the text is
+   * drawn, never the text itself, and fires no event. It is how a caller
+   * clears stale highlighting without forcing a colour of its own.
+   */
+  def clearHighlighting(from: Int, length: Int): Unit

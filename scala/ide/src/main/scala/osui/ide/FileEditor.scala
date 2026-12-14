@@ -2,7 +2,6 @@ package osui.ide
 
 import osui.common.KeyEvent
 import osui.common.Rectangle
-import osui.common.Rgb
 import osui.ui.Alert
 import osui.ui.ListBox
 import osui.ui.TextArea
@@ -25,10 +24,14 @@ import scala.util.Try
  * extension ([[IdeApp.registerFileEditor]]).
  *
  * Highlighting is re-derived on every text change: the whole document is first
- * reset to the default attributes (an attribute write replaces every attribute
- * in the range, which is what clears stale highlighting), then the
+ * cleared of highlighting (which restores the default drawing — a forced
+ * foreground colour would fight the surface it sits on), then the
  * highlighter's spans are applied — so highlighting survives edits by
  * construction.
+ *
+ * The window's title follows the open file: the file's name sits in front of
+ * the window's own name while the editor holds one, so the title bar always
+ * says what is being edited.
  *
  * Autocomplete pops up when a trigger character is typed (or the
  * `editor.complete` command runs): the provider's candidates, filtered by the
@@ -119,6 +122,7 @@ final class FileEditor private[ide] (
         config = window.app.editorConfig(file)
         hidePopup()
         rehighlight()
+        window.refreshTitle()
       case Failure(t) =>
         window.app.reportError(s"could not open $file: ${describe(t)}")
 
@@ -150,6 +154,7 @@ final class FileEditor private[ide] (
         dirty = false
         config = window.app.editorConfig(file)
         rehighlight()
+        window.refreshTitle()
         window.app.reportInfo(s"saved $file")
         true
       case Failure(t) =>
@@ -167,6 +172,7 @@ final class FileEditor private[ide] (
     config = None
     hidePopup()
     rehighlight()
+    window.refreshTitle()
 
   /**
    * Confirm discarding unsaved changes: save-and-continue / discard / cancel.
@@ -210,16 +216,16 @@ final class FileEditor private[ide] (
   // --- highlighting -----------------------------------------------------------
 
   /**
-   * Re-derive the highlighting: reset the whole document to the default
-   * attributes — which clears any stale highlighting, an attribute write
-   * replacing every attribute in the range — then apply the highlighter's
-   * spans. Called on every text change and whenever the file type changes.
+   * Re-derive the highlighting: clear the whole document of highlighting —
+   * which restores the default drawing and drops any stale highlight — then
+   * apply the highlighter's spans. Called on every text change and whenever
+   * the file type changes.
    */
   private[ide] def rehighlight(): Unit =
     val text = area.text
     val len = text.length
     if len > 0 then
-      area.highlightRange(0, len, FileEditor.DefaultText, None, bold = false, italic = false)
+      area.clearHighlighting(0, len)
       config.flatMap(_.highlighter).foreach { highlighter =>
         highlighter.highlight(text).foreach { span =>
           val from = math.max(0, span.range.start)
@@ -344,7 +350,3 @@ final class FileEditor private[ide] (
   private def describe(t: Throwable): String =
     val msg = t.getMessage
     if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
-
-object FileEditor:
-  /** The foreground a reset (unhighlighted) document is drawn in. */
-  private[ide] val DefaultText: Rgb = Rgb(0.1, 0.1, 0.1)

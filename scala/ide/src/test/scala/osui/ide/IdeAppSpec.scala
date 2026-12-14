@@ -194,6 +194,29 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       app.activeEditor.flatMap(_.path) shouldBe Some(file)
       app.activeEditor.map(_.text) shouldBe Some("via host")
 
+  it should "name the window after the file the editor holds" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      win.title shouldBe "AIDE"
+
+      val file = Files.createTempFile("aide-title", ".txt")
+      Files.writeString(file, "hello", StandardCharsets.UTF_8)
+
+      // Opening a file puts its name in front of the window's own name...
+      win.editor.loadFile(file)
+      win.title shouldBe s"${file.getFileName} — AIDE"
+
+      // ...saving under another name follows the new one...
+      val other = Files.createTempFile("aide-title-2", ".txt")
+      win.editor.saveAs(other) shouldBe true
+      win.title shouldBe s"${other.getFileName} — AIDE"
+
+      // ...and closing the file returns the window to its own name.
+      win.editor.close()
+      win.title shouldBe "AIDE"
+
   it should "move a panel between windows and back" in:
     startApp()
     onUi:

@@ -299,6 +299,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetCaretRect(JNIEnv *e
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaHighlightRange(JNIEnv *env,
     jobject thiz, jlong handle, jint from, jint length, jdoubleArray fg,
     jdoubleArray bg, jboolean bold, jboolean italic);
+/* Drops the display attributes (highlighting) from [from, from + length),
+ * restoring the area's default drawing. Clamped to the document. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaClearHighlighting(JNIEnv *env,
+    jobject thiz, jlong handle, jint from, jint length);
 
 /* Associate `callback` (an osui/macos/KeyCallback) with a text area's native
  * handle. Shares the keyboard's registration table and dispatch. NULL removes

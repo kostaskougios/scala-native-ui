@@ -497,6 +497,43 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaHighlightRange(JNIEnv 
   });
 }
 
+// Drops the display attributes from the character range [from, from + length),
+// restoring the area's default drawing: an attribute write replaces every
+// attribute in the range, so writing the area's own font alone drops any
+// foreground / background a highlight left. The text itself is untouched and
+// no event fires — clearing is presentation only, the counterpart of the
+// highlighting above. The range is clamped against the document like there.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaClearHighlighting(JNIEnv *env,
+    jobject thiz, jlong handle, jint from, jint length) {
+  (void)env;
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+
+  // Clamp the negative side here, off the main queue; the upper clamp needs
+  // the document length, which only the main thread can read.
+  jint start = (from < 0) ? 0 : from;
+  jint count = (length < 0) ? 0 : length;
+
+  osui_on_main(^{
+    @autoreleasepool {
+      NSTextStorage *storage = [view textStorage];
+      if (!storage) return;
+      NSUInteger len = [storage length];
+      if ((NSUInteger)start > len) return;
+      NSUInteger end = ((NSUInteger)start + (NSUInteger)count > len)
+                           ? len
+                           : (NSUInteger)start + (NSUInteger)count;
+      if (end <= (NSUInteger)start) return;   // empty (or fully clamped) range
+      NSRange range = NSMakeRange((NSUInteger)start, end - (NSUInteger)start);
+
+      NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+      attrs[NSFontAttributeName] = [view font] ?: [NSFont systemFontOfSize:0];
+      [storage setAttributes:attrs range:range];
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Text area: Scala text-change callback registration
 // ---------------------------------------------------------------------------

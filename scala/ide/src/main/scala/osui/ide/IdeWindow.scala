@@ -108,6 +108,22 @@ final class IdeWindow private[ide] (
     popup.setVisible(false)
     FileEditor(this, area, popup)
 
+  /** The window's own name, without an open file's name in front of it — what
+    * [[refreshTitle]] prefixes the file name to. */
+  private val baseTitle: String = window.title
+
+  /**
+   * Re-derive the window's title from the editor's open file: the file's name
+   * in front of the window's own name while the editor holds one, the window's
+   * name alone when it does not — so the title bar always says what is being
+   * edited. The move menus name windows by their title, so they follow too.
+   */
+  private[ide] def refreshTitle(): Unit =
+    window.title = editor.path match
+      case Some(file) => s"${file.getFileName} — $baseTitle"
+      case None       => baseTitle
+    app.rebuildMoveMenus()
+
   // The hidden choosers the menu commands drive; their picks route to the
   // host, which does the actual work (open a file, set the project, save as).
   val fileChooser: FileChooser = FileChooser.create(window, IdeWindow.ChooserArea)

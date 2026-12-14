@@ -160,6 +160,13 @@ final class TextArea private (
       case None    => Array.empty[Double]
     bridge.nTextAreaHighlightRange(nativeHandle, from, length, fg, bg, bold, italic)
 
+  /**
+   * Drop the highlighting from `[from, from + length)`, restoring the area's
+   * default drawing.
+   */
+  override def clearHighlighting(from: Int, length: Int): Unit =
+    bridge.nTextAreaClearHighlighting(nativeHandle, from, length)
+
   // --- key events -----------------------------------------------------------
   // The native view reports the keys pressed and released while it has focus;
   // one native callback carries both directions and is fanned out to the

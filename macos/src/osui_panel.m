@@ -69,8 +69,11 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobj
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       box = [[NSBox alloc] initWithFrame:frame];
-      // A plain panel: a box without a titled border.
+      // A plain panel: a box without a titled border. The title is cleared
+      // like the group box's — a box that keeps the toolkit's default title
+      // would draw that stray label over its top edge.
       [box setBoxType:NSBoxSecondary];
+      [box setTitle:@""];
 
       OsuiBoxTarget *target =
           [[OsuiBoxTarget alloc] initWithHandle:(jlong)(intptr_t)box];

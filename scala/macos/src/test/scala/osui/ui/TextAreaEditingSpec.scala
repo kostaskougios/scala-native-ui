@@ -188,6 +188,22 @@ class TextAreaEditingSpec extends AnyFlatSpec with Matchers:
       area.highlightRange(3, 100, Rgb.Red, None, bold = false, italic = false)
       area.text shouldBe "hello"
 
+  it should "clear the highlighting without changing the text" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Hi Clear Test", 400, 300)
+      val area = TextArea.create("hello world", win)
+
+      var fired = 0
+      area.onTextChanged(_ => fired += 1)
+
+      area.highlightRange(0, 5, Rgb.Red, None, bold = false, italic = false)
+      // Clearing is presentation only and clamps like highlighting does.
+      area.clearHighlighting(0, 100)
+
+      area.text shouldBe "hello world"
+      fired shouldBe 0
+
   "TextArea key events" should "fire a key-down event carrying id, key, keycode and modifiers" in:
     startApp()
     onUi:

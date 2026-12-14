@@ -279,6 +279,16 @@ class JniBridge:
   ): Unit
 
   /**
+   * Drop the display attributes (highlighting) from `[from, from + length)`,
+   * restoring the area's default drawing. Clamped to the document.
+   */
+  @native def nTextAreaClearHighlighting(
+      handle: Long,
+      from: Int,
+      length: Int
+  ): Unit
+
+  /**
    * Associate a key callback with a text area's native handle. Shares the
    * keyboard's registration table and `KeyCallback` contract: an area reports
    * the same `KeyEvent`, so both route through the same dispatch. Passing

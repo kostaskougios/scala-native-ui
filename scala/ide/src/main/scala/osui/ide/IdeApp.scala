@@ -416,7 +416,7 @@ final class IdeApp private[ide] () extends IdeHost:
    * Rebuilt whenever the windows or the panels change, so a panel always
    * offers exactly the windows that are not its current one.
    */
-  private def rebuildMoveMenus(): Unit =
+  private[ide] def rebuildMoveMenus(): Unit =
     val wins = windows
     synchronized:
       panelList.toSeq.foreach: panel =>

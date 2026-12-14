@@ -66,23 +66,43 @@ static void osui_stack_apply(NSStackView *stack, OsuiStackTarget *target) {
   }
 }
 
+// The view the stack holds as a card: the outermost view of the widget's
+// chain. A widget whose handle is an inner view (a text area's text view, a
+// tree's outline view) is created inside a clip view inside a scroll view, and
+// it is the scroll view that is attached to the parent — so the walk climbs
+// past the clip and scroll views (the same walk the autoresize mask uses) to
+// the view the parent actually holds. Adopting the inner view instead would
+// leave the scroll view behind as a stray subview, and the remembered
+// selection index — an index into the stack's subviews — would then name the
+// wrong card. Must be called on the main thread.
+static NSView *osui_stack_card_view(NSView *view) {
+  NSView *top = view;
+  while (top.superview &&
+         ([top.superview isKindOfClass:[NSClipView class]] ||
+          [top.superview isKindOfClass:[NSScrollView class]])) {
+    top = top.superview;
+  }
+  return top;
+}
+
 // Parent `view` into `stack` as a hidden card. A no-op if the view is already
 // a card of the stack. Must be called on the main thread.
 static void osui_stack_add_card(NSStackView *stack, NSView *view) {
   if (!stack || !view) return;
-  if ([[stack subviews] indexOfObject:view] != NSNotFound) return;
-  // Detach the view from any previous parent so the stack can adopt it.
-  [view removeFromSuperview];
-  [stack addSubview:view];
+  NSView *card = osui_stack_card_view(view);
+  if ([[stack subviews] indexOfObject:card] != NSNotFound) return;
+  // Detach the card from any previous parent so the stack can adopt it.
+  if (card.superview) [card removeFromSuperview];
+  [stack addSubview:card];
   // The card fills the stack and follows its resize through an autoresizing
   // mask. Auto Layout is deliberately avoided: an arranged card needs required
   // width/height constraints to fill the stack, and those constraints — on top
   // of the split pane's and the stack's own autoresizing masks — drag the
   // window frame into the constraint engine, which shrinks the window
   // (probe-verified). A frame-based card keeps the window out of it.
-  [view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  [card setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
   // A card starts hidden until the stack selects it.
-  [view setHidden:YES];
+  [card setHidden:YES];
 }
 
 // ---------------------------------------------------------------------------
@@ -150,10 +170,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackRemoveCard(JNIEnv *env, j
   osui_on_main(^{
     @autoreleasepool {
       NSArray<NSView *> *cards = [stack subviews];
-      NSInteger idx = [cards indexOfObject:view];
+      NSInteger idx = [cards indexOfObject:osui_stack_card_view(view)];
       if (idx == NSNotFound) return;   // not a card of this stack
       OsuiStackTarget *target = osui_stack_target(handle);
-      [view removeFromSuperview];
+      [cards[idx] removeFromSuperview];
       if (target) {
         if (target.selectedIndex == idx) {
           target.selectedIndex = -1;          // the shown card is gone

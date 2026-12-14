@@ -168,3 +168,12 @@ ObjC + JNI), and tested before the IDE builds on it.
   types they register, i.e. the xml plugin should register an appropriate icon. Also the file panel should be monitoring the root folder for changes.
   Finally when double clicking a file, it should open it at the editor (currently it seems it does something like rename but when changing the name, it reverts back)
 - [x] Panels should be detachable to windows and draggable to other windows. Also panels should be resizable.
+- [x] The left panel shows the boot log instead of the file manager: the stack
+  adopts a widget's inner view and leaves its scroll view behind as a stray
+  subview, so the remembered selection index names the wrong card
+- [x] Both panes carry a stray "Title" label above them: the panel's NSBox
+  keeps the toolkit's default title instead of starting untitled
+- [x] Nothing says which file the editor holds: the window title never follows
+  the open file
+- [x] Typed text is invisible: the editor's reset paints every character in a
+  fixed near-black foreground, which a dark-mode surface cannot show

@@ -48,6 +48,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Text area / multi-line edit + scrolling
 - [x] Text area — syntax highlighting (foreground / background / font
   attributes applied to a character range)
+- [x] Text area — clearing highlighting: drop the display attributes of a
+  character range again (`clearHighlighting`), restoring the area's default
+  drawing — a highlight must be removable without forcing a colour
 - [x] Text area — caret position, selection range, insert-at-caret, caret
   rect in screen coordinates (for popups)
 - [x] Password field

@@ -154,6 +154,34 @@ class StackSpec extends AnyFlatSpec with Matchers:
       b.isVisible shouldBe true
       c.isVisible shouldBe false
 
+  it should "adopt a widget whose handle is an inner view" in:
+    startApp()
+    onUi:
+      val win = Window.create("Stack Inner Test", 320, 240)
+      val stack = Stack.create(win)
+      // A text area's handle is the text view, sitting inside a clip view
+      // inside the scroll view that is the parent's subview: the card the
+      // stack holds is that scroll view, so the selection has to name it —
+      // adopting the inner view instead would leave the scroll view behind as
+      // a stray subview and the shown card would be the wrong one.
+      val a = TextArea.create("one", stack)
+      val b = TextArea.create("two", stack)
+
+      stack.add(a)
+      stack.add(b)
+      stack.selectedIndex = 1
+      a.isVisible shouldBe false
+      b.isVisible shouldBe true
+
+      stack.selectedIndex = 0
+      a.isVisible shouldBe true
+      b.isVisible shouldBe false
+
+      // Removing the shown card leaves no card shown, as for any card.
+      stack.remove(a)
+      stack.selectedIndex shouldBe -1
+      b.isVisible shouldBe false
+
   it should "ignore an out-of-range index" in:
     startApp()
     onUi:
