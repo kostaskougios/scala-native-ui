@@ -18,7 +18,7 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 // the same bezel-bordered scroll view, served by the same target-as-data-
 // source-and-delegate shape. The data the outline view asks for — the node
 // icons and labels — renders through a view-based cell
-// (`outlineView:viewForTableColumn:row:`), not the value-binding data source,
+// (`outlineView:viewForTableColumn:item:`), not the value-binding data source,
 // so the cell is not editable and a double-click reaches the activation path
 // instead of starting a rename.
 //
@@ -210,11 +210,16 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
   return NO;
 }
 
-// The cell renders the node's icon and label. The row's flat index is read
-// off the item the data source handed out; an unknown item renders blank.
-- (NSView *)outlineView:(NSOutlineView *)tree viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
+// The cell renders the node's icon and label. AppKit hands the delegate the
+// node's stable item (the NSNumber the data source returned), so the flat
+// index is read straight off it; an unknown item renders blank.
+//
+// The selector is the ITEM-based one — `outlineView:viewForTableColumn:item:`
+// — which is what an NSOutlineView sends. The row-based `...row:` spelling
+// belongs to NSTableView and is never sent to an outline view, so a cell
+// written against it is silently skipped and the row draws blank.
+- (NSView *)outlineView:(NSOutlineView *)tree viewForTableColumn:(NSTableColumn *)tableColumn item:(id)item {
   (void)tableColumn;
-  id item = [tree itemAtRow:row];
   if (![item isKindOfClass:[NSNumber class]]) return nil;
   NSInteger i = [(NSNumber *)item integerValue];
   if (i < 0 || i >= (NSInteger)self.labels.count) return nil;

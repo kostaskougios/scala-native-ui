@@ -183,3 +183,10 @@ ObjC + JNI), and tested before the IDE builds on it.
   created without ever giving it a text colour, so it falls back to the
   toolkit's fixed default instead of one that adapts to the surface — dark
   glyphs on a dark background
+- [x] The file manager's rows are still blank after the colour fix (only the
+  disclosure chevron draws): the tree's view-based cell delegate was spelled
+  with `NSTableView`'s row-based selector `outlineView:viewForTableColumn:row:`,
+  but an `NSOutlineView` sends the item-based `outlineView:viewForTableColumn:
+  item:` — AppKit never found the row-based one, fell back to cell-based
+  rendering with no value source, and drew each row empty. The cell is now
+  returned from the item-based selector, so icons and labels render
