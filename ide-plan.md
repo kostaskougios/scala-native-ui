@@ -8,6 +8,12 @@ support — is a **plugin in its own sbt module**.
 
 Legend: `[x]` implemented, `[ ]` not yet implemented.
 
+Status: the module skeleton (§1), the IDE core (§2), the plugins (§3) and the
+integration checks (§4) are complete, and every user-reported fix (§5) is
+shipped. The open, forward-looking work is **§6 — themes**: making the IDE
+follow the OS appearance and switch between named themes stored under
+`~/.aide/themes/`.
+
 ## Architecture at a glance
 
 ```
@@ -190,3 +196,57 @@ ObjC + JNI), and tested before the IDE builds on it.
   item:` — AppKit never found the row-based one, fell back to cell-based
   rendering with no value source, and drew each row empty. The cell is now
   returned from the item-based selector, so icons and labels render
+
+## 6. Themes (planned)
+
+Make the IDE aware of the OS's default appearance and let the user switch
+between named themes stored as config files under `~/.aide/themes/`, so every
+surface — above all the editor — is legible in light and dark alike.
+
+**Why.** The editor is a bare `TextArea` created with no background or
+foreground of its own, so it inherits AppKit's defaults: on a dark surface the
+document background reads black while the default glyph colour is dark, which
+is hard to read. Nothing in the bridge can yet read or set an appearance. A
+theme system gives the editor (and every surface) an explicit, appearance-aware
+palette and makes the IDE follow (or override) the OS.
+
+### 6.1 UI-lib gaps (to be added to `ui-lib-plan.md` when implemented)
+
+- [ ] Appearance detection: read the OS's current appearance
+  (`NSAppearance` / `effectiveAppearance`) and expose it as a common value
+  (`Light` / `Dark`) so the IDE can follow the system.
+- [ ] Appearance application: set a window's (or view's) `NSAppearance` to a
+  named appearance (`Aqua` / `DarkAqua` / follow-system), so a theme can force
+  light or dark regardless of the OS setting.
+- [ ] Surface palette: set a text area's document background and default
+  foreground from a palette (the editor's black-on-dark case), whether forced
+  by a theme or adapted to the surface.
+
+### 6.2 Theme model & storage (`ide` core + `ide-settings`)
+
+- [ ] A theme is a named palette — id, display name, appearance
+  (`system` | `light` | `dark`), editor background, editor foreground (and
+  later accent / selection / gutter colours) — stored as YAML at
+  `~/.aide/themes/<id>.yaml`.
+- [ ] Built-in themes: `system` (follow the OS appearance), `light` and `dark`
+  (force it), so the IDE is usable out of the box.
+- [ ] Theme discovery: list the files under `~/.aide/themes/`; a missing or
+  corrupt file falls back to the built-ins and never crashes (the same contract
+  the settings store follows).
+- [ ] A settings key (e.g. `theme: system`) in `~/.aide/settings.yaml` selects
+  the active theme; the existing auto-reload applies a change without a restart.
+
+### 6.3 Applying the theme (`ide` core)
+
+- [ ] On boot and whenever the active theme changes: set each window's
+  appearance and re-skin the editor (background + foreground) and the other
+  surfaces from the theme's palette.
+- [ ] The editor re-applies its palette on a theme change; per-span highlighting
+  keeps working (a span's foreground overrides the palette for its range).
+- [ ] Windows created after a theme change inherit the active theme.
+
+### 6.4 User control
+
+- [ ] A menu (e.g. a *Themes* submenu under *View*) listing the available
+  themes with the active one marked; picking one writes the settings key and
+  re-skins the live windows.
