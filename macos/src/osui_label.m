@@ -52,6 +52,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nLabelCreate(JNIEnv *env, jobj
       [lbl setBordered:NO];
       [lbl setBezeled:NO];
       [lbl setDrawsBackground:NO];
+      // An `NSTextField` built in code without a colour keeps the toolkit's
+      // fixed default — a dark glyph that vanishes on a dark-mode surface.
+      // `labelColor` adapts: dark in light mode, light in dark mode.
+      [lbl setTextColor:[NSColor labelColor]];
 
       [lbl setAlignment:osui_ns_text_alignment(alignment)];
       // Default to a single-line label; callers widen it via setMaxLines.

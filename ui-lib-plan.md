@@ -44,6 +44,11 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 - [x] **Button** — text, enable/disable, visibility, bounds, click event
 - [x] Label / static text (incl. multi-line, alignment)
+- [x] Dark-mode legibility: every widget that draws text with an `NSTextField`
+  (label, tree/list cells, status bar, text field, calendar, search field,
+  combo box, password field) is given a text colour that adapts to the
+  surface, so glyphs never fall back to the toolkit's fixed default and vanish
+  on a dark background
 - [x] Text field (single-line input) + text-change event
 - [x] Text area / multi-line edit + scrolling
 - [x] Text area — syntax highlighting (foreground / background / font

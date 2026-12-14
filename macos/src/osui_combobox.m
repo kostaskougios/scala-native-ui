@@ -109,6 +109,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nComboBoxCreate(JNIEnv *env, j
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       combo = [[NSComboBox alloc] initWithFrame:frame];
+      // An `NSTextField` subclass built in code without a colour keeps the
+      // toolkit's fixed default — a dark glyph that vanishes on a dark-mode
+      // surface. `textColor` adapts: dark in light mode, light in dark mode.
+      [combo setTextColor:[NSColor textColor]];
       OsuiComboTarget *target = [[OsuiComboTarget alloc]
           initWithHandle:(jlong)(intptr_t)combo];
       [combo setDelegate:target];

@@ -201,6 +201,10 @@ static jlong osui_calendar_midnight_millis(long long millis) {
   [_monthLabel setBordered:NO];
   [_monthLabel setBezeled:NO];
   [_monthLabel setDrawsBackground:NO];
+  // An `NSTextField` built in code without a colour keeps the toolkit's fixed
+  // default — a dark glyph that vanishes on a dark-mode surface. `labelColor`
+  // adapts: dark in light mode, light in dark mode.
+  [_monthLabel setTextColor:[NSColor labelColor]];
   [_monthLabel setAlignment:NSTextAlignmentCenter];
   [_monthLabel setFont:[NSFont boldSystemFontOfSize:13]];
   [_container addSubview:_monthLabel];
@@ -222,6 +226,10 @@ static jlong osui_calendar_midnight_millis(long long millis) {
     [label setBordered:NO];
     [label setBezeled:NO];
     [label setDrawsBackground:NO];
+    // An `NSTextField` built in code without a colour keeps the toolkit's fixed
+    // default — a dark glyph that vanishes on a dark-mode surface. `labelColor`
+    // adapts: dark in light mode, light in dark mode.
+    [label setTextColor:[NSColor labelColor]];
     [label setAlignment:NSTextAlignmentCenter];
     [label setFont:[NSFont systemFontOfSize:10]];
     [label setStringValue:kCalendarWeekdayNames[c]];

@@ -81,6 +81,11 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
     [_labelField setDrawsBackground:NO];
     [_labelField setBordered:NO];
     [_labelField setBezeled:NO];
+    // The label's colour must adapt to the surface: an `NSTextField` built in
+    // code without a colour keeps the toolkit's fixed default, which is a dark
+    // glyph that disappears on a dark-mode row. `labelColor` is the semantic
+    // label colour — dark in light mode, light in dark mode.
+    [_labelField setTextColor:[NSColor labelColor]];
     [_labelField setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [self addSubview:_labelField];
   }

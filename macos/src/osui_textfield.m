@@ -40,6 +40,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTextFieldCreate(JNIEnv *env, 
       [field setBezeled:YES];
       [field setBezelStyle:NSTextFieldRoundedBezel];
       [field setDrawsBackground:YES];
+      // An `NSTextField` built in code without a colour keeps the toolkit's
+      // fixed default — a dark glyph that vanishes on a dark-mode surface.
+      // `textColor` adapts: dark in light mode, light in dark mode.
+      [field setTextColor:[NSColor textColor]];
       [field setMaximumNumberOfLines:1];
       [field setLineBreakMode:NSLineBreakByClipping];
 

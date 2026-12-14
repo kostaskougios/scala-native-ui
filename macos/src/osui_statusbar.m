@@ -79,6 +79,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStatusBarCreate(JNIEnv *env, 
       [label setBordered:NO];
       [label setBezeled:NO];
       [label setDrawsBackground:NO];
+      // An `NSTextField` built in code without a colour keeps the toolkit's
+      // fixed default — a dark glyph that vanishes on a dark-mode surface.
+      // `labelColor` adapts: dark in light mode, light in dark mode.
+      [label setTextColor:[NSColor labelColor]];
       [label setAutoresizingMask:NSViewWidthSizable];
       [bar addSubview:label];
 

@@ -177,3 +177,9 @@ ObjC + JNI), and tested before the IDE builds on it.
   the open file
 - [x] Typed text is invisible: the editor's reset paints every character in a
   fixed near-black foreground, which a dark-mode surface cannot show
+- [x] The file manager's entries are invisible on a dark surface: every widget
+  that draws text with an `NSTextField` (tree cells, labels, the status bar,
+  text fields, the calendar, search fields, combo boxes, password fields) is
+  created without ever giving it a text colour, so it falls back to the
+  toolkit's fixed default instead of one that adapts to the surface — dark
+  glyphs on a dark background

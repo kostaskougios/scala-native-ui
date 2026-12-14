@@ -60,6 +60,10 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSearchFieldCreate(JNIEnv *env
       field = [[NSSearchField alloc] initWithFrame:frame];
       // A search field starts empty.
       [field setStringValue:@""];
+      // An `NSTextField` subclass built in code without a colour keeps the
+      // toolkit's fixed default — a dark glyph that vanishes on a dark-mode
+      // surface. `textColor` adapts: dark in light mode, light in dark mode.
+      [field setTextColor:[NSColor textColor]];
 
       OsuiSearchTarget *target = [[OsuiSearchTarget alloc]
           initWithHandle:(jlong)(intptr_t)field value:@""];
