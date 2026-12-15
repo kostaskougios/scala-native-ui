@@ -78,6 +78,13 @@
 // Keeps the remembered value in step with the control after a programmatic
 // write, which must NOT be reported as a user edit.
 @property(nonatomic, copy) NSString *lastValue;
+
+// The surface palette the area draws with: the document background and the
+// default text colour a theme wrote. Nil until one is written. Clearing a
+// highlight restores the foreground rather than the toolkit's fixed default
+// (see nTextAreaClearHighlighting). Released with the target (no ARC).
+@property(nonatomic, retain) NSColor *paletteBackground;
+@property(nonatomic, retain) NSColor *paletteForeground;
 @end
 
 @implementation OsuiTextAreaTarget
@@ -92,12 +99,15 @@
   return self;
 }
 
-// Releases what the target owns: the remembered value and the enclosing scroll
-// view. The disposal module releases the target when the text area is
-// disposed; the scroll view — what the parent actually holds — goes with it.
+// Releases what the target owns: the remembered value, the enclosing scroll
+// view and the palette colours. The disposal module releases the target when
+// the text area is disposed; the scroll view — what the parent actually
+// holds — goes with it.
 -(void)dealloc {
   [_scrollView release];
   [_lastValue release];
+  [_paletteBackground release];
+  [_paletteForeground release];
   [super dealloc];
 }
 
@@ -136,6 +146,23 @@ static void osui_area_apply_flags(NSTextView *view, OsuiTextAreaTarget *t) {
   BOOL on = (t.userEnabled && t.userEditable) ? YES : NO;
   [view setEditable:on];
   [view setSelectable:on];
+}
+
+// Resolves an NSColor into 4 sRGB components (red, green, blue, alpha) written
+// into `out`. A colour that cannot be converted — or no colour at all — reads
+// as opaque black, so the caller's buffer is always fully written. Must be
+// called on the main thread, where the colour objects live.
+static void osui_color_components(NSColor *color, jdouble out[4]) {
+  out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1;
+  if (!color) return;
+  NSColor *srgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+  if (!srgb) return;
+  CGFloat r = 0, g = 0, b = 0, a = 1;
+  [srgb getRed:&r green:&g blue:&b alpha:&a];
+  out[0] = (jdouble)r;
+  out[1] = (jdouble)g;
+  out[2] = (jdouble)b;
+  out[3] = (jdouble)a;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,6 +224,19 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetText(JNIEnv *env, j
     // has to follow the control or the next edit would report a stale "old".
     OsuiTextAreaTarget *t = osui_area_target(handle);
     if (t) t.lastValue = nsText;
+    // setString: replaced the document without attributes: give it the
+    // palette's default drawing, so the new text is not drawn in the
+    // toolkit's fixed default either.
+    if (t && t.paletteForeground) {
+      NSUInteger len = [nsText length];
+      NSTextStorage *storage = [view textStorage];
+      if (len > 0 && storage) {
+        NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+        attrs[NSFontAttributeName] = [view font] ?: [NSFont systemFontOfSize:0];
+        attrs[NSForegroundColorAttributeName] = t.paletteForeground;
+        [storage setAttributes:attrs range:NSMakeRange(0, len)];
+      }
+    }
   });
 }
 
@@ -529,9 +569,125 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaClearHighlighting(JNIE
 
       NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
       attrs[NSFontAttributeName] = [view font] ?: [NSFont systemFontOfSize:0];
+      // The palette IS the area's default drawing: a cleared range restores
+      // it rather than the toolkit's fixed default.
+      OsuiTextAreaTarget *t = osui_area_target(handle);
+      if (t && t.paletteForeground) {
+        attrs[NSForegroundColorAttributeName] = t.paletteForeground;
+      }
       [storage setAttributes:attrs range:range];
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Text area: surface palette — the area's own drawing colours
+// ---------------------------------------------------------------------------
+// The document background and the default text colour a theme sets so the
+// area is legible on the surface it sits on. Both are remembered on the
+// observer, which is what makes clearing a highlight restore the palette's
+// foreground (above) rather than the toolkit's fixed default.
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetBackground(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue,
+    jdouble alpha) {
+  (void)env;
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      OsuiTextAreaTarget *t = osui_area_target(handle);
+      if (!t) return;
+      NSColor *color = [NSColor colorWithSRGBRed:red green:green blue:blue alpha:alpha];
+      // The retain setter releases the colour it replaces; the created colour
+      // is autoreleased, so the property's retain is the only one kept.
+      t.paletteBackground = color;
+      [view setBackgroundColor:color];
+      [view setDrawsBackground:YES];
+    }
+  });
+}
+
+// The palette background when one was written, else the area's current
+// background resolved to sRGB components (no palette: white — the document
+// default — is the honest fallback).
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetBackground(JNIEnv *env,
+    jobject thiz, jlong handle, jdoubleArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  __block NSColor *color = nil;
+  if (view) {
+    osui_on_main(^{
+      OsuiTextAreaTarget *t = osui_area_target(handle);
+      color = (t && t.paletteBackground) ? t.paletteBackground : [view backgroundColor];
+    });
+  }
+  jdouble comps[4] = {1, 1, 1, 1};
+  if (color) osui_color_components(color, comps);
+  (*env)->SetDoubleArrayRegion(env, out, 0, 4, comps);
+}
+
+// Sets the default text colour: re-colours the whole document — every
+// character without a highlight of its own draws in it — and the text typed
+// from now on takes it through the view's typing attributes.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetForeground(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue,
+    jdouble alpha) {
+  (void)env;
+  (void)thiz;
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  if (!view) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      OsuiTextAreaTarget *t = osui_area_target(handle);
+      if (!t) return;
+      NSColor *color = [NSColor colorWithSRGBRed:red green:green blue:blue alpha:alpha];
+      t.paletteForeground = color;
+
+      NSTextStorage *storage = [view textStorage];
+      NSUInteger len = [storage length];
+      if (len > 0) {
+        NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+        attrs[NSFontAttributeName] = [view font] ?: [NSFont systemFontOfSize:0];
+        attrs[NSForegroundColorAttributeName] = color;
+        [storage setAttributes:attrs range:NSMakeRange(0, len)];
+      }
+      // Text typed from now on takes the palette colour too.
+      NSMutableDictionary *typing = [NSMutableDictionary dictionary];
+      typing[NSFontAttributeName] = [view font] ?: [NSFont systemFontOfSize:0];
+      typing[NSForegroundColorAttributeName] = color;
+      [view setTypingAttributes:typing];
+    }
+  });
+}
+
+// The palette foreground when one was written, else the colour text typed
+// from now on would take, else opaque black — the toolkit's fixed default
+// drawing, which is what an area with no palette of its own reads as.
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetForeground(JNIEnv *env,
+    jobject thiz, jlong handle, jdoubleArray out) {
+  (void)thiz;
+  if (!out) return;
+  if ((*env)->GetArrayLength(env, out) < 4) return;
+
+  NSTextView *view = (NSTextView *)(intptr_t)handle;
+  __block NSColor *color = nil;
+  if (view) {
+    osui_on_main(^{
+      OsuiTextAreaTarget *t = osui_area_target(handle);
+      color = t.paletteForeground;
+      if (!color) {
+        color = [[view typingAttributes] objectForKey:NSForegroundColorAttributeName];
+      }
+    });
+  }
+  jdouble comps[4] = {0, 0, 0, 1};
+  if (color) osui_color_components(color, comps);
+  (*env)->SetDoubleArrayRegion(env, out, 0, 4, comps);
 }
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ package osui.ui
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import osui.common.Appearance
 import osui.common.Point
 import osui.common.Rectangle
 
@@ -331,3 +332,29 @@ class WindowSpec extends AnyFlatSpec with Matchers:
       win.remove(btn)
       win.children should have size 1
       btn.isVisible shouldBe true
+
+  "Window appearance" should "follow the OS by default" in:
+    startApp()
+    onUi:
+      val win = Window.create("Appearance Default", 320, 200)
+      // A fresh window follows the system; what it reports is the appearance
+      // it resolves to — light or dark, whichever the OS is set to.
+      win.appearance should (be(Appearance.Light) or be(Appearance.Dark))
+
+  it should "force light and dark appearances and read them back" in:
+    startApp()
+    onUi:
+      val win = Window.create("Appearance Force", 320, 200)
+      win.appearance = Appearance.Dark
+      win.appearance shouldBe Appearance.Dark
+      win.appearance = Appearance.Light
+      win.appearance shouldBe Appearance.Light
+
+  it should "follow the OS again once set back to System" in:
+    startApp()
+    onUi:
+      val win = Window.create("Appearance System", 320, 200)
+      win.appearance = Appearance.Dark
+      win.appearance = Appearance.System
+      // Following the system: the window resolves to the OS appearance again.
+      win.appearance should (be(Appearance.Light) or be(Appearance.Dark))

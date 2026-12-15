@@ -64,6 +64,9 @@ class TextAreaEditingSpec extends AnyFlatSpec with Matchers:
   /** Boots the shared NSApplication exactly once per JVM. */
   private def startApp(): Long = onUi(Ui.start())
 
+  /** Two sRGB components agree within a small tolerance. */
+  private def close(a: Double, b: Double): Boolean = math.abs(a - b) < 0.001
+
   "TextArea selection" should "read back the selection it was given" in:
     startApp()
     onUi:
@@ -317,3 +320,72 @@ class TextAreaEditingSpec extends AnyFlatSpec with Matchers:
 
       Ui.simulateTextAreaKeyDown(a, "a", 0, 0)
       hits.get() shouldBe 1
+
+  "TextArea surface palette" should "round-trip its background colour" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Palette Bg Test", 400, 300)
+      val area = TextArea.create("hello", win)
+
+      val bg = Rgb(0.12, 0.24, 0.36, 0.9)
+      area.backgroundColor = bg
+
+      // The components cross the JNI boundary and back through sRGB, so they
+      // are compared within a small tolerance rather than exactly.
+      val read = area.backgroundColor
+      close(read.red, bg.red) shouldBe true
+      close(read.green, bg.green) shouldBe true
+      close(read.blue, bg.blue) shouldBe true
+      close(read.alpha, bg.alpha) shouldBe true
+
+  it should "round-trip its default text colour" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Palette Fg Test", 400, 300)
+      val area = TextArea.create("hello", win)
+
+      val fg = Rgb(0.9, 0.85, 0.8, 1.0)
+      area.foregroundColor = fg
+
+      val read = area.foregroundColor
+      close(read.red, fg.red) shouldBe true
+      close(read.green, fg.green) shouldBe true
+      close(read.blue, fg.blue) shouldBe true
+      close(read.alpha, fg.alpha) shouldBe true
+
+  it should "keep the palette through a highlight-and-clear cycle" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Palette Hi Test", 400, 300)
+      val area = TextArea.create("hello world", win)
+
+      var fired = 0
+      area.onTextChanged(_ => fired += 1)
+
+      area.backgroundColor = Rgb(0.1, 0.1, 0.1)
+      area.foregroundColor = Rgb(0.9, 0.9, 0.9)
+      area.highlightRange(0, 5, Rgb.Red, None, bold = false, italic = false)
+      // Clearing restores the area's default drawing — the palette — which is
+      // what makes the editor legible; the palette itself must survive.
+      area.clearHighlighting(0, 100)
+
+      area.text shouldBe "hello world"
+      fired shouldBe 0
+      close(area.foregroundColor.red, 0.9) shouldBe true
+      close(area.backgroundColor.red, 0.1) shouldBe true
+
+  it should "report drawing colours before a palette is written" in:
+    startApp()
+    onUi:
+      val win = Window.create("TA Palette Default Test", 400, 300)
+      val area = TextArea.create("hello", win)
+
+      // No palette of its own yet: the area still reports the colours it
+      // draws with rather than failing the call. The exact values depend on
+      // the OS appearance, so only their range is pinned down.
+      val bg = area.backgroundColor
+      val fg = area.foregroundColor
+      List(bg.red, bg.green, bg.blue, bg.alpha).foreach:
+        c => c should (be >= 0.0 and be <= 1.0)
+      List(fg.red, fg.green, fg.blue, fg.alpha).foreach:
+        c => c should (be >= 0.0 and be <= 1.0)

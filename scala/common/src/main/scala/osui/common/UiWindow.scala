@@ -68,6 +68,20 @@ trait UiWindow extends UiContainer:
   def setFocusable(focusable: Boolean): Unit
 
   /**
+   * The window's current appearance: the one forced on it, or — when it
+   * follows the system ([[Appearance.System]]) — the OS appearance it
+   * resolves to.
+   */
+  def appearance: Appearance
+
+  /**
+   * Force the window's appearance: [[Appearance.System]] makes it follow the
+   * OS again; [[Appearance.Light]] / [[Appearance.Dark]] override the OS
+   * setting for this window.
+   */
+  def appearance_=(a: Appearance): Unit
+
+  /**
    * Register a listener fired when the user closes the window (by clicking the
    * close button, pressing the platform's close shortcut, or calling
    * [[close]]). Examples use this to know when to stop the event loop.

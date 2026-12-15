@@ -56,13 +56,13 @@ palette and makes the IDE follow (or override) the OS.
 
 ### 1.1 UI-lib gaps (added to `ui-lib-plan.md`, implemented in `common` + `macos`)
 
-- [ ] Appearance detection: read the OS's current appearance
+- [x] Appearance detection: read the OS's current appearance
   (`NSAppearance` / `effectiveAppearance`) and expose it as a common value
   (`Light` / `Dark`) so the IDE can follow the system.
-- [ ] Appearance application: set a window's (or view's) `NSAppearance` to a
+- [x] Appearance application: set a window's (or view's) `NSAppearance` to a
   named appearance (`Aqua` / `DarkAqua` / follow-system), so a theme can force
   light or dark regardless of the OS setting.
-- [ ] Surface palette: set a text area's document background and default
+- [x] Surface palette: set a text area's document background and default
   foreground from a palette (the editor's black-on-dark case), whether forced
   by a theme or adapted to the surface.
 

@@ -109,6 +109,14 @@ class JniBridge:
    */
   @native def nWindowSetFirstResponder(handle: Long, view: Long): Unit
 
+  // ---- window appearance ----
+  // The window's visual appearance, as an osui.common.Appearance jniValue:
+  // 0=system, 1=light, 2=dark. Setting one forces it on the window; 0 makes
+  // the window follow the OS again. Getting one reports the forced appearance,
+  // or the OS appearance the window resolves to when it follows the system.
+  @native def nWindowSetAppearance(handle: Long, appearance: Int): Unit
+  @native def nWindowGetAppearance(handle: Long): Int
+
   // ---- button ----
   @native def nButtonCreate(parent: Long, title: String, x: Int, y: Int, w: Int, h: Int): Long
   @native def nButtonSetTitle(handle: Long, title: String): Unit
@@ -287,6 +295,31 @@ class JniBridge:
       from: Int,
       length: Int
   ): Unit
+
+  // ---- text area surface palette ----
+  // The area's own drawing colours: the document background and the default
+  // text colour. Each is 4 sRGB components (red, green, blue, alpha) and
+  // round-trips exactly. Setting the foreground re-colours the whole document
+  // and the text typed from now on; clearing a highlight restores the
+  // palette's foreground rather than the toolkit's fixed default.
+  @native def nTextAreaSetBackground(
+      handle: Long,
+      red: Double,
+      green: Double,
+      blue: Double,
+      alpha: Double
+  ): Unit
+  /** Writes {red, green, blue, alpha} into the supplied array. */
+  @native def nTextAreaGetBackground(handle: Long, out: Array[Double]): Unit
+  @native def nTextAreaSetForeground(
+      handle: Long,
+      red: Double,
+      green: Double,
+      blue: Double,
+      alpha: Double
+  ): Unit
+  /** Writes {red, green, blue, alpha} into the supplied array. */
+  @native def nTextAreaGetForeground(handle: Long, out: Array[Double]): Unit
 
   /**
    * Associate a key callback with a text area's native handle. Shares the

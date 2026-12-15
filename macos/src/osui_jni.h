@@ -98,6 +98,16 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nWindowIsFocusable(JNIEnv *
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFirstResponder(JNIEnv *env,
     jobject thiz, jlong handle, jlong view);
 
+/* ---- window appearance ---- */
+/* `appearance` is an osui.common.Appearance jniValue: 0=system, 1=light,
+ * 2=dark. Setting one forces it on the window; 0 makes the window follow the
+ * OS again. Getting one reports the forced appearance, or the OS appearance
+ * the window resolves to when it follows the system. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetAppearance(JNIEnv *env,
+    jobject thiz, jlong handle, jint appearance);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nWindowGetAppearance(JNIEnv *env,
+    jobject thiz, jlong handle);
+
 /* ---- button ---- */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nButtonCreate(JNIEnv *env, jobject thiz,
     jlong parent, jstring title, jint x, jint y, jint w, jint h);
@@ -303,6 +313,25 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaHighlightRange(JNIEnv 
  * restoring the area's default drawing. Clamped to the document. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaClearHighlighting(JNIEnv *env,
     jobject thiz, jlong handle, jint from, jint length);
+
+/* ---- text area surface palette ---- */
+/* The area's own drawing colours: the document background and the default
+ * text colour, each 4 sRGB components (red, green, blue, alpha). Setting the
+ * foreground re-colours the whole document and the text typed from now on;
+ * clearing a highlight restores the palette's foreground rather than the
+ * toolkit's fixed default. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetBackground(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue,
+    jdouble alpha);
+/* Writes {red, green, blue, alpha} into the 4-element jdoubleArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetBackground(JNIEnv *env,
+    jobject thiz, jlong handle, jdoubleArray out);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaSetForeground(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue,
+    jdouble alpha);
+/* Writes {red, green, blue, alpha} into the 4-element jdoubleArray `out`. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTextAreaGetForeground(JNIEnv *env,
+    jobject thiz, jlong handle, jdoubleArray out);
 
 /* Associate `callback` (an osui/macos/KeyCallback) with a text area's native
  * handle. Shares the keyboard's registration table and dispatch. NULL removes

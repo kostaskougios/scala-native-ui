@@ -723,3 +723,72 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetFirstResponder(JNIEnv
   });
 }
 
+// ---------------------------------------------------------------------------
+// Window appearance — follow the OS, or force light / dark
+// ---------------------------------------------------------------------------
+// An NSWindow's `appearance` (the NSAppearanceCustomization protocol) is nil
+// while the window follows the system; setting one forces that appearance on
+// the window and everything inside it. The osui.common.Appearance jniValue:
+// 0=system (nil — follow the OS again), 1=light, 2=dark.
+//
+// `+[NSAppearance appearanceNamed:]` hands back an AUTORELEASED object — a
+// retainCount probe across an autorelease-pool drain confirmed it — so the
+// strong `appearance` property's own retain is the only one kept and there is
+// nothing for this module to release.
+
+// An NSAppearance's name -> osui.common.Appearance jniValue: 1=light,
+// 2=dark, 0 for anything else (including no appearance at all).
+static jint osui_appearance_code(NSAppearance *appearance) {
+  if (!appearance) return 0;
+  NSString *name = [appearance name];
+  if ([name isEqualToString:NSAppearanceNameDarkAqua]) return 2;
+  if ([name isEqualToString:NSAppearanceNameAqua]) return 1;
+  return 0;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetAppearance(JNIEnv *env,
+    jobject thiz, jlong handle, jint appearance) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  if (!win) return;
+  osui_on_main(^{
+    @autoreleasepool {
+      NSAppearance *named = nil;
+      if (appearance == 1) {
+        named = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+      } else if (appearance == 2) {
+        named = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+      }
+      // Anything else (0): nil — the window follows the OS again.
+      [win setAppearance:named];
+    }
+  });
+}
+
+// The forced appearance when one is set, else the appearance the window
+// resolves to while it follows the system (`effectiveAppearance`, which
+// inherits the app's — the OS's — appearance).
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nWindowGetAppearance(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  NSWindow *win = (NSWindow *)(intptr_t)handle;
+  __block jint code = 0;
+  if (win) {
+    osui_on_main(^{
+      @autoreleasepool {
+        NSAppearance *forced = [win appearance];
+        if (forced) {
+          code = osui_appearance_code(forced);
+        } else {
+          NSAppearance *eff = [win effectiveAppearance];
+          NSString *name = [eff name];
+          code = ([name isEqualToString:NSAppearanceNameDarkAqua]) ? 2 : 1;
+        }
+      }
+    });
+  }
+  return code;
+}
+

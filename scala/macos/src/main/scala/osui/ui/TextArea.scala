@@ -167,6 +167,24 @@ final class TextArea private (
   override def clearHighlighting(from: Int, length: Int): Unit =
     bridge.nTextAreaClearHighlighting(nativeHandle, from, length)
 
+  // --- surface palette ------------------------------------------------------
+  // The area's own drawing colours: the document background and the default
+  // text colour a theme sets so the area is legible on its surface.
+
+  override def backgroundColor: Rgb =
+    val buf = Array.fill(4)(0.0)
+    bridge.nTextAreaGetBackground(nativeHandle, buf)
+    Rgb(buf(0), buf(1), buf(2), buf(3))
+  override def backgroundColor_=(c: Rgb): Unit =
+    bridge.nTextAreaSetBackground(nativeHandle, c.red, c.green, c.blue, c.alpha)
+
+  override def foregroundColor: Rgb =
+    val buf = Array.fill(4)(0.0)
+    bridge.nTextAreaGetForeground(nativeHandle, buf)
+    Rgb(buf(0), buf(1), buf(2), buf(3))
+  override def foregroundColor_=(c: Rgb): Unit =
+    bridge.nTextAreaSetForeground(nativeHandle, c.red, c.green, c.blue, c.alpha)
+
   // --- key events -----------------------------------------------------------
   // The native view reports the keys pressed and released while it has focus;
   // one native callback carries both directions and is fanned out to the

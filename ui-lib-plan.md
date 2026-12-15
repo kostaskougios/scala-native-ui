@@ -39,6 +39,12 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Split pane (horizontal / vertical)
 - [x] Scrollable viewport / scroll view
 - [x] Multiple monitor / DPI awareness
+- [x] Window appearance detection — read the appearance a window resolves to
+  (the OS's current appearance while it follows the system) as a common
+  `Appearance` value (`System` / `Light` / `Dark`)
+- [x] Window appearance application — force `Light` / `Dark` on a window (the
+  named `NSAppearance`s `Aqua` / `DarkAqua`) or follow the system again, so a
+  theme can override the OS setting
 
 ## 2. Core widgets (present in AppKit, Win32, GTK)
 
@@ -56,6 +62,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Text area — clearing highlighting: drop the display attributes of a
   character range again (`clearHighlighting`), restoring the area's default
   drawing — a highlight must be removable without forcing a colour
+- [x] Text area — surface palette: the document background and default
+  foreground a theme sets (`backgroundColor` / `foregroundColor`); clearing a
+  highlight restores the palette's foreground, not the toolkit's fixed default
 - [x] Text area — caret position, selection range, insert-at-caret, caret
   rect in screen coordinates (for popups)
 - [x] Password field

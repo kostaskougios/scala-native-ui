@@ -2,6 +2,7 @@ package osui.ui
 
 import osui.common.Point
 import osui.common.Rectangle
+import osui.common.Appearance
 import osui.common.Subscription
 import osui.common.UiComponent
 import osui.common.UiContextMenu
@@ -133,6 +134,14 @@ final class Window private (
   override def isFocusable: Boolean = bridge.nWindowIsFocusable(nativeHandle)
   override def setFocusable(focusable: Boolean): Unit =
     bridge.nWindowSetFocusable(nativeHandle, focusable)
+
+  // --- appearance ---------------------------------------------------------
+  // The window's visual appearance: the forced one, or the OS appearance it
+  // resolves to when it follows the system.
+  override def appearance: Appearance =
+    Appearance.fromJni(bridge.nWindowGetAppearance(nativeHandle))
+  override def appearance_=(a: Appearance): Unit =
+    bridge.nWindowSetAppearance(nativeHandle, a.jniValue)
 
   /**
    * Make the view with the given native handle the window's first responder.

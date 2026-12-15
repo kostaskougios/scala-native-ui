@@ -96,3 +96,28 @@ trait UiTextArea extends KeyComponent:
    * clears stale highlighting without forcing a colour of its own.
    */
   def clearHighlighting(from: Int, length: Int): Unit
+
+  // --- surface palette -------------------------------------------------------
+  // The area's own drawing colours, as opposed to a highlight's per-range
+  // ones: the document background and the default text colour every
+  // un-highlighted character is drawn in. A theme sets both so the area is
+  // legible on the surface it sits on; [[clearHighlighting]] restores these
+  // rather than the toolkit's fixed default.
+
+  /**
+   * The document background colour. Writing one makes the area draw its
+   * background in that colour; before anything is written the area reports
+   * the toolkit's current default resolved to sRGB components.
+   */
+  def backgroundColor: Rgb
+  def backgroundColor_=(c: Rgb): Unit
+
+  /**
+   * The default foreground (text) colour: every character without a
+   * highlight of its own is drawn in it, and text typed from now on takes
+   * it. Writing one re-colours the whole document; before anything is
+   * written the area reports the toolkit's current default (black when the
+   * default drawing carries no colour of its own).
+   */
+  def foregroundColor: Rgb
+  def foregroundColor_=(c: Rgb): Unit
