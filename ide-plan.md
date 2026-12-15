@@ -77,19 +77,17 @@ palette and makes the IDE follow (or override) the OS.
 - [x] Theme discovery: list the files under `~/.aide/themes/`; a missing or
   corrupt file falls back to the built-ins and never crashes (the same contract
   the settings store follows).
-- [ ] A settings key (e.g. `theme: system`) in `~/.aide/settings.yaml` selects
+- [x] A settings key (e.g. `theme: system`) in `~/.aide/settings.yaml` selects
   the active theme; the existing auto-reload applies a change without a restart.
-  (Key resolution is in place — `activeTheme` reads it — the auto-reload
-  subscription lands with §1.3.)
 
 ### 1.3 Applying the theme (`ide` core)
 
-- [ ] On boot and whenever the active theme changes: set each window's
+- [x] On boot and whenever the active theme changes: set each window's
   appearance and re-skin the editor (background + foreground) and the other
   surfaces from the theme's palette.
-- [ ] The editor re-applies its palette on a theme change; per-span highlighting
+- [x] The editor re-applies its palette on a theme change; per-span highlighting
   keeps working (a span's foreground overrides the palette for its range).
-- [ ] Windows created after a theme change inherit the active theme.
+- [x] Windows created after a theme change inherit the active theme.
 
 ### 1.4 User control
 

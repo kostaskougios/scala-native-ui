@@ -2,6 +2,10 @@ package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import osui.common.Appearance
+import osui.common.Rgb
+import osui.common.Subscription
+import osui.ui.TextArea
 import osui.ui.Ui
 
 import java.nio.charset.StandardCharsets
@@ -11,7 +15,9 @@ import java.nio.file.Paths
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import scala.collection.mutable
 import scala.util.control.NonFatal
 
 /**
@@ -391,3 +397,147 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       win.dragStrip.bounds.width shouldBe 350
       win.dragStrip.bounds.y shouldBe
         IdeWindow.WindowHeight - IdeWindow.StripHeight
+
+  // --- theming -----------------------------------------------------------------
+
+  /** A settable stand-in for the settings backend: values under dotted keys
+    * and a change listener fired on every write, so a test can drive the
+    * theme auto-reload the way an edit of `settings.yaml` does. */
+  private final class TestSettings extends Settings:
+    private var values: Map[String, String] = Map.empty
+    private val listeners = mutable.LinkedHashMap.empty[Long, () => Unit]
+    private val subCounter = new AtomicLong(0L)
+
+    override def get(key: String): Option[String] = synchronized(values.get(key))
+    override def keys: Set[String] = synchronized(values.keySet)
+
+    /** Write a value and fire the change listeners, as a store does on a
+      * reload of a user-edited file. */
+    def set(key: String, value: String): Unit = synchronized:
+      values = values.updated(key, value)
+      listeners.values.toSeq.foreach(_())
+
+    override def onChange(listener: () => Unit): Subscription = synchronized:
+      val sub = Subscription(subCounter.incrementAndGet())
+      listeners(sub.handle) = listener
+      sub
+
+    override def offChange(sub: Subscription): Unit = synchronized:
+      listeners.remove(sub.handle)
+
+  /** The components cross the JNI boundary and back through sRGB, so they are
+    * compared within a small tolerance rather than exactly. */
+  private def close(a: Double, b: Double): Boolean = math.abs(a - b) < 0.001
+
+  /** Assert the area draws with `bg` / `fg`. */
+  private def assertPalette(area: TextArea, bg: Rgb, fg: Rgb): Unit =
+    close(area.backgroundColor.red, bg.red) shouldBe true
+    close(area.backgroundColor.green, bg.green) shouldBe true
+    close(area.backgroundColor.blue, bg.blue) shouldBe true
+    close(area.foregroundColor.red, fg.red) shouldBe true
+    close(area.foregroundColor.green, fg.green) shouldBe true
+    close(area.foregroundColor.blue, fg.blue) shouldBe true
+
+  /** Poll `cond` until it holds or a deadline passes. A re-skin driven
+    * through the settings listener runs on the host's theme thread, so a test
+    * that drives it has to wait for it to land. */
+  private def waitFor(what: String)(cond: => Boolean): Unit =
+    val deadline = System.currentTimeMillis() + 10000
+    while !cond do
+      if System.currentTimeMillis() > deadline then
+        throw new AssertionError(s"Timed out waiting for $what")
+      Thread.sleep(20)
+
+  "IdeApp themes" should "skin a new window with the theme the settings name" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val settings = new TestSettings
+      settings.set("theme", "dark")
+      app.registerSettings(settings)
+      app.activeTheme.id shouldBe "dark"
+
+      val win = app.openWindow()
+      win.window.appearance shouldBe Appearance.Dark
+      assertPalette(win.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+
+  it should "re-skin the open windows when the theme key changes" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val settings = new TestSettings
+      settings.set("theme", "light")
+      app.registerSettings(settings)
+      val w1 = app.openWindow()
+      val w2 = app.openWindow()
+      w1.window.appearance shouldBe Appearance.Light
+      w2.window.appearance shouldBe Appearance.Light
+
+      // The user flips the key — the store's change fires and the host
+      // re-skins every window without a restart.
+      settings.set("theme", "dark")
+      waitFor("both windows re-skinned") {
+        w1.window.appearance == Appearance.Dark &&
+        w2.window.appearance == Appearance.Dark
+      }
+      assertPalette(w1.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(w2.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+
+  it should "skin a window opened after a theme change with the theme in force" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val settings = new TestSettings
+      settings.set("theme", "light")
+      app.registerSettings(settings)
+      val w1 = app.openWindow()
+
+      settings.set("theme", "dark")
+      waitFor("the dark theme applied") { w1.window.appearance == Appearance.Dark }
+
+      // A window opened afterwards inherits the theme in force.
+      val w2 = app.openWindow()
+      w2.window.appearance shouldBe Appearance.Dark
+      assertPalette(w2.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+
+  it should "fall back to the system theme for a key no theme carries" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val settings = new TestSettings
+      settings.set("theme", "no-such-theme")
+      app.registerSettings(settings)
+      app.activeTheme shouldBe Theme.System
+
+      // A blank key falls back too.
+      settings.set("theme", "   ")
+      app.activeTheme shouldBe Theme.System
+
+      // The system theme does not force the window: it follows the OS, which
+      // resolves to one of the two appearances, and the editor draws with one
+      // of the two built-in pairs.
+      val win = app.openWindow()
+      win.window.appearance should (be (Appearance.Light) or be (Appearance.Dark))
+      val bg = win.editor.textArea.backgroundColor
+      val light = Theme.Light.background
+      val dark = Theme.darkBackground
+      val isPair = (c: Rgb, p: Rgb) =>
+        close(c.red, p.red) && close(c.green, p.green) && close(c.blue, p.blue)
+      (isPair(bg, light) || isPair(bg, dark)) shouldBe true
+
+  it should "buffer reports made while no window is open" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      w1.close()
+
+      // The output area died with the window: a report made now must not
+      // write to the disposed surface — it waits in the buffer.
+      app.reportInfo("while no window")
+
+      // The next window rebuilds the area and flushes what was reported.
+      val w2 = app.openWindow()
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      val area = output.content.get.asInstanceOf[TextArea]
+      area.text should include("while no window")

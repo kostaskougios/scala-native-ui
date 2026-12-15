@@ -1,6 +1,9 @@
 package osui.ide
 
+import osui.common.Appearance
 import osui.common.Rectangle
+import osui.common.Rgb
+import osui.common.Subscription
 import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiMenu
@@ -17,6 +20,8 @@ import osui.ui.Window
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.ServiceLoader
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
@@ -65,10 +70,26 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private var settingsRef: Settings = new MemorySettings()
 
+  /** The change subscription on the settings backend in force, so replacing
+    * the backend drops the old one's listener. */
+  private var settingsSub: Option[Subscription] = None
+
   // --- themes ------------------------------------------------------------------
 
   /** The plugin-supplied source of user themes, until one registers. */
   private var themeStoreRef: Option[ThemeStore] = None
+
+  /** The thread theme re-skins run on. The settings listener fires on the
+    * store's timer thread — under the store's own lock — so a re-skin that
+    * made native calls there could deadlock the main thread (which marshals
+    * onto that queue) while it waits on the store's lock; the hand-off keeps
+    * the two apart. One thread, so re-skins never interleave. */
+  private val themeApplier = Executors.newSingleThreadExecutor(new ThreadFactory:
+    def newThread(r: Runnable): Thread =
+      val t = new Thread(r, "aide-theme")
+      t.setDaemon(true)
+      t
+  )
 
   // --- editor framework ----------------------------------------------------------
 
@@ -231,6 +252,10 @@ final class IdeApp private[ide] () extends IdeHost:
       rebuildMoveMenus()
       w
     win.open()
+    // The new window inherits the theme in force: its editor — and the output
+    // area, when the output panel docked here — take the palette. Re-skinning
+    // every window is idempotent for the ones already drawn with it.
+    applyTheme(activeTheme)
     win
 
   /**
@@ -256,7 +281,11 @@ final class IdeApp private[ide] () extends IdeHost:
               // No window left to move it into: the content is detached and
               // disposed here — the factory rebuilds it when a window opens
               // again.
-              panel.content.foreach(_.dispose())
+              panel.content.foreach: c =>
+                c.dispose()
+                // The output area dies with its window: drop the reference so
+                // a later report does not write to a disposed surface.
+                if outputArea.exists(_ eq c) then outputArea = None
               panel.content = None
       rebuildMoveMenus()
     val disposer = new Thread(() => win.dispose()):
@@ -302,9 +331,19 @@ final class IdeApp private[ide] () extends IdeHost:
   override def settings: Settings = synchronized(settingsRef)
 
   override def registerSettings(settings: Settings): Unit =
-    synchronized:
+    val theme = synchronized:
+      // The old backend's listener goes with the old backend: only the one in
+      // force steers the theme.
+      settingsSub.foreach(s => settingsRef.offChange(s))
       settingsRef = settings
+      // Plugins load after the core has booted, so this is where the theme
+      // subscription is installed — the backend's auto-reload then re-skins
+      // the IDE without a restart whenever any value moves.
+      settingsSub = Some(settings.onChange(() => themeChanged()))
       reportInfo("settings backend registered")
+      // The new backend may name a different theme: re-resolve it now.
+      activeTheme
+    applyTheme(theme)
 
   // --- themes (IdeHost) ------------------------------------------------------------------
 
@@ -322,6 +361,9 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       themeStoreRef = Some(store)
       reportInfo("theme store registered")
+    // The store may carry the theme the key names (a user file customising a
+    // built-in, say): re-resolve and re-skin with it.
+    applyTheme(activeTheme)
 
   /**
    * The built-in themes followed by the store's, a store theme replacing a
@@ -334,6 +376,63 @@ final class IdeApp private[ide] () extends IdeHost:
     val byId = user.map(t => (t.id, t)).toMap
     val replaced = Theme.builtIns.map(t => byId.getOrElse(t.id, t))
     replaced ++ user.filterNot(t => Theme.builtIns.exists(_.id == t.id))
+
+  /**
+   * The settings changed: re-resolve the theme the key names and re-skin the
+   * IDE with it. Fires on the store's timer thread, under the store's lock,
+   * so the work is handed to [[themeApplier]] — a thread that holds no store
+   * lock while it makes the native calls.
+   */
+  private def themeChanged(): Unit =
+    themeApplier.execute(() =>
+      try applyTheme(activeTheme)
+      catch
+        case t if NonFatal(t) =>
+          reportError(s"could not apply the theme: ${describe(t)}")
+    )
+
+  /**
+   * Re-skin every surface with `theme`: each window's appearance and the
+   * editor's palette, and the output area with the palette the window hosting
+   * the output panel resolves to. The editor's highlighting is re-derived
+   * after its palette is written — writing a foreground re-colours the whole
+   * document — so the per-span colours end up on top of the new surface.
+   */
+  private def applyTheme(theme: Theme): Unit =
+    windows.foreach: win =>
+      win.window.appearance = theme.appearance
+      val (bg, fg) = paletteFor(win, theme)
+      win.editor.textArea.backgroundColor = bg
+      win.editor.textArea.foregroundColor = fg
+      win.editor.rehighlight()
+    applyThemeToOutput(theme)
+
+  /**
+   * The output area takes the palette the window hosting the output panel
+   * resolves to; nothing happens while the panel is undocked — its area is
+   * rebuilt by the factory when a window opens, which re-skins it then.
+   */
+  private def applyThemeToOutput(theme: Theme): Unit =
+    val host =
+      synchronized(panelList.find(_.id == IdeApp.OutputPanelId).flatMap(_.window))
+    host.foreach: win =>
+      val (bg, fg) = paletteFor(win, theme)
+      synchronized(outputArea.foreach: area =>
+        area.backgroundColor = bg
+        area.foregroundColor = fg
+      )
+
+  /**
+   * The palette `win` draws with: the theme's own colours, except the system
+   * theme, whose palette adapts to the appearance the window resolved to —
+   * the dark pair when the window is dark, the light pair otherwise. The
+   * window's appearance is written before this reads it back, and the native
+   * call is synchronous, so the read sees the theme's own forcing.
+   */
+  private def paletteFor(win: IdeWindow, theme: Theme): (Rgb, Rgb) =
+    if theme == Theme.System && win.window.appearance == Appearance.Dark then
+      (Theme.darkBackground, Theme.darkForeground)
+    else (theme.background, theme.foreground)
 
   // --- editor framework (IdeHost) -------------------------------------------------------------
 
@@ -551,6 +650,9 @@ final class IdeApp private[ide] () extends IdeHost:
       catch
         case t if NonFatal(t) =>
           reportError(s"plugin '${plugin.id}' failed to unload: ${describe(t)}")
+    // The plugins are gone (the settings watch with them), so no further theme
+    // work can be submitted; stop the applier thread.
+    themeApplier.shutdown()
 
   private def describe(t: Throwable): String =
     val msg = t.getMessage
