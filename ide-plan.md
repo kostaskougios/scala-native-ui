@@ -13,7 +13,10 @@ checks and every user-reported fix are complete — archived in
 `ide-plan-done.md`. **§1 — themes** is implemented: the IDE follows the OS
 appearance and switches between named themes stored under
 `~/.aide/themes/`, re-skinning the editor and windows live (a final visual
-pass is pending).
+pass is pending). **§2 — tabbed editors** is implemented: every opened file
+holds a tab of its own — its text area, dirty flag, configuration and popup —
+with the strip's selection switching documents and the theme re-skinning every
+tab live. **§3 — New Theme…** is planned.
 
 ## Architecture at a glance
 
@@ -95,3 +98,109 @@ palette and makes the IDE follow (or override) the OS.
 - [x] A menu (e.g. a *Themes* submenu under *View*) listing the available
   themes with the active one marked; picking one writes the settings key and
   re-skins the live windows.
+
+## 2. Tabbed editors
+
+Every open file gets a tab of its own: clicking an XML file in the tree opens
+a new editor tab holding it, opening a text file opens another one, and the
+tabs switch the document between them — instead of the single editor per
+window that a second open replaces after a discard confirmation.
+
+**Why.** The window carries one `FileEditor`, so opening a second file has to
+confirm over the first: an IDE needs every open document side by side,
+switchable at a glance. The bridge already has both halves of the widget — a
+`TabStrip` for the labels and a `Stack` for the cards — so there is no UI-lib
+gap to close first.
+
+### 2.1 The window's right pane (`ide` core)
+
+- [x] The right pane becomes a tab strip pinned to its top edge above a stack
+  of editor cards — the same strip-and-stack pattern the left pane follows,
+  both following the pane's resize — and a placeholder card ("No file open")
+  while the last tab is closed, so the stack is never empty.
+- [x] One `FileEditor` per tab: its own text area, dirty flag, file type
+  configuration, highlighting and autocomplete popup; a tab's popup is
+  dismissed when its tab is left, the popups floating over the window rather
+  than over the cards.
+- [x] A new window opens with one untitled document — the empty editor every
+  window carried before the tabs.
+
+### 2.2 Opening, switching and closing (`ide` core)
+
+- [x] Opening a file — a tree activation, *Open File…* — opens it in a new
+  tab of the active window; a file already open is focused by selecting its
+  existing tab, never duplicated, and a file that cannot be read leaves no
+  tab behind.
+- [x] *File ▸ New* opens a new untitled tab in the active window; *File ▸ New
+  Window* (`cmd+shift+n`) keeps the multi-window route the old *New = new
+  window* semantics provided.
+- [x] *File ▸ Close File* closes the active tab — unsaved changes confirmed
+  first — and selects the neighbouring tab; the title follows the active
+  tab's file, as it followed the editor's.
+- [x] A tab is labelled with its file's name ("Untitled" while none), marked
+  while the document is dirty; the labels are rewritten only when one
+  actually moves, because replacing the strip's list re-selects its first tab.
+- [x] Save, Save As…, the editor actions and autocomplete keep working on the
+  active tab, unchanged.
+
+### 2.3 Themes and plugins
+
+- [x] A theme re-skin reaches every tab of every window — each tab's palette
+  and highlighting — not just one editor per window.
+- [x] Plugins need no change: every open/save/close path already rides the
+  host (`openFile`, `activeEditor`, the command registry), and a window that
+  closes disposes its tabs with it.
+
+### 2.4 Checks
+
+- [x] Specs: opening files creates and reuses tabs, the strip's selection
+  switches the document, closing a tab selects its neighbour, the title
+  follows the active tab, and a re-skin reaches every tab.
+- [x] End-to-end: open a `.csv` and a `.xml` file — two tabs, each with its
+  own highlighting and autocomplete — switch between them, close one.
+
+## 3. New theme from the Themes menu
+
+A *New Theme…* line under *View ▸ Themes* asks for a theme name, creates the
+theme under `~/.aide/themes/` and opens its file in the editor, so the user
+can customise the palette and save it — authoring a theme no longer means
+knowing the directory, the file format and the keys by heart.
+
+**Why.** The themes are YAML files the user can hand-edit, but nothing in the
+IDE points at them. A menu line that creates the file and opens it for
+editing turns the theme store into something the IDE can grow on its own.
+
+### 3.1 Asking for the name (`ide` core)
+
+- [ ] A *New Theme…* line — separated from the theme radio group — in the
+  Themes submenu.
+- [ ] The name is asked in a dialog — the git plugin's commit dialog's shape:
+  a modeless `Dialog` carrying a label, a text field and Create / Cancel
+  buttons; an empty name is reported, never a file.
+
+### 3.2 Creating the theme file (`ide` core + `ide-settings`)
+
+- [ ] The `ThemeStore` SPI gains a creation method — the storage stays with
+  the plugin that owns the files — writing `~/.aide/themes/<id>.yaml` and
+  answering its path, or nothing when the file cannot be written (the store
+  never throws).
+- [ ] `YamlThemeStore` implements it: the id is derived from the name
+  (lower-cased, punctuation folded to `-`), made unique against the existing
+  theme files and the built-ins, and the palette is seeded from the theme in
+  force — hand-editable YAML that reads back through the store's own parser.
+- [ ] With no theme store registered (no settings plugin), the line reports
+  the failure to the output panel instead of crashing.
+
+### 3.3 Opening it for customisation (`ide` core)
+
+- [ ] The created file opens in the editor — a tab of its own, per §2 — and
+  the Themes menu re-lists so the new theme shows up; the `theme` settings
+  key is not written: the user picks the theme once it reads right.
+
+### 3.4 Checks
+
+- [ ] Specs: creating a theme writes a file the store discovers and the menu
+  lists, the editor holds it, a duplicate name gets a unique id, and a
+  missing store is reported.
+- [ ] End-to-end: *New Theme…* → name → the YAML opens in a tab → edit the
+  colours → save → pick the theme from the menu → the IDE re-skins.
