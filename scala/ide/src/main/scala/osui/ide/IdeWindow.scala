@@ -6,27 +6,26 @@ import osui.ui.Autoresize
 import osui.ui.FileChooser
 import osui.ui.FolderChooser
 import osui.ui.Label
-import osui.ui.ListBox
 import osui.ui.Mouse
 import osui.ui.Panel
 import osui.ui.SaveChooser
 import osui.ui.SplitPane
 import osui.ui.Stack
-import osui.ui.TextArea
 import osui.ui.Window
 
 /**
  * An AIDE window — a native window whose content is a single [[SplitPane]]
  * filling it: the left pane carries the dockable panels (a drag strip on top,
- * the [[panelStack]] below), the right pane the [[editor]]. Several windows can
+ * the [[panelStack]] below), the right pane the [[editorTabs]] — a tab strip
+ * above a stack of editor cards, one document per tab. Several windows can
  * be open at once, and a panel can be moved from one window's stack to
  * another's (see [[IdeApp.placePanel]]) — either through the panels' context
  * menus or by dragging the strip of a shown panel onto another window.
  *
  * The layout re-tiles itself: the split pane's autoresizing mask makes it
- * follow the window, the stack's makes it follow the divider, and the strip's
- * keeps it pinned to the left pane's top edge — resizing the window or dragging
- * the divider needs no explicit re-layout.
+ * follow the window, the stacks' make them follow the divider and the panes,
+ * and the strips' keep them pinned to their pane's top edge — resizing the
+ * window or dragging the divider needs no explicit re-layout.
  *
  * The window also carries the hidden choosers its menu commands drive — the
  * file chooser (Open File…), the folder chooser (Open Project…) and the save
@@ -53,7 +52,7 @@ final class IdeWindow private[ide] (
   /** The left pane: the drag strip on top, the panel stack below it. */
   private[ide] val leftPane: Panel = Panel.create(split, IdeWindow.LeftPaneArea)
 
-  /** The right pane: the editor. */
+  /** The right pane: the tabbed editors. */
   private[ide] val rightPane: Panel = Panel.create(split, IdeWindow.RightPaneArea)
 
   // Both panes are adopted before anything is built on them: re-tiling while a
@@ -95,31 +94,34 @@ final class IdeWindow private[ide] (
   panelStack.selectedIndex = 0
 
   /**
-   * This window's editor: the text area plus the autocomplete popup list box
-   * it positions near the caret. The popup and the choosers below are created
-   * after the split, so the popup stays frontmost when shown.
+   * This window's tabbed editors: the tab strip pinned to the right pane's top
+   * edge above the stack of editor cards — one [[FileEditor]] per tab, each
+   * with its own text area, dirty flag, file type configuration and
+   * autocomplete popup. The host opens the window's first untitled document
+   * ([[IdeApp.openWindow]]); the tabs are the documents the window shows.
    */
-  val editor: FileEditor =
-    val area = TextArea.create("", rightPane, IdeWindow.EditorArea)
-    // The text area's view is a scroll view; the mask makes it follow the
-    // right pane (the native walk climbs past the clip view to it).
-    Autoresize.set(area, Autoresize.WidthSizable | Autoresize.HeightSizable)
-    val popup = ListBox.create(Nil, window, IdeWindow.PopupArea)
-    popup.setVisible(false)
-    FileEditor(this, area, popup)
+  val editorTabs: EditorTabs =
+    val tabs = new EditorTabs(this)
+    // Creating the stack moves the divider a few points off the settled
+    // position (the same probe-verified shift the panel stack's creation
+    // carries); re-writing it after the creation puts the pane back where it
+    // was, so everything built below baselines a settled split.
+    split.dividerPosition = IdeWindow.LeftPaneArea.width
+    tabs
 
   /** The window's own name, without an open file's name in front of it — what
     * [[refreshTitle]] prefixes the file name to. */
   private val baseTitle: String = window.title
 
   /**
-   * Re-derive the window's title from the editor's open file: the file's name
-   * in front of the window's own name while the editor holds one, the window's
-   * name alone when it does not — so the title bar always says what is being
-   * edited. The move menus name windows by their title, so they follow too.
+   * Re-derive the window's title from the active tab's open file: the file's
+   * name in front of the window's own name while the active tab holds one, the
+   * window's name alone when it does not — so the title bar always says what
+   * is being edited. The move menus name windows by their title, so they
+   * follow too.
    */
   private[ide] def refreshTitle(): Unit =
-    window.title = editor.path match
+    window.title = editorTabs.active.flatMap(_.path) match
       case Some(file) => s"${file.getFileName} — $baseTitle"
       case None       => baseTitle
     app.rebuildMoveMenus()
@@ -191,13 +193,16 @@ object IdeWindow:
   /** The drag strip's height at the top of the panel area. */
   private[ide] val StripHeight = 24
 
+  /** The tab strip's height at the top of the right pane. */
+  private[ide] val TabHeight = 28
+
   /** The split pane's frame: it fills the window. */
   private[ide] val SplitArea = Rectangle(0, 0, WindowWidth, WindowHeight)
 
   /** The left pane's frame inside the split: the panel area. */
   private[ide] val LeftPaneArea = Rectangle(0, 0, 280, WindowHeight)
 
-  /** The right pane's frame inside the split: the editor area. */
+  /** The right pane's frame inside the split: the tabbed editors. */
   private[ide] val RightPaneArea = Rectangle(280, 0, WindowWidth - 280, WindowHeight)
 
   /** The drag strip's frame inside the left pane: pinned to its top edge. */
@@ -206,8 +211,13 @@ object IdeWindow:
   /** The panel stack's frame inside the left pane, below the strip. */
   private[ide] val PanelArea = Rectangle(0, 0, 280, WindowHeight - StripHeight)
 
-  /** The editor's resting frame inside the right pane. */
-  private[ide] val EditorArea = Rectangle(0, 0, WindowWidth - 280, WindowHeight)
+  /** The tab strip's frame inside the right pane: pinned to its top edge. */
+  private[ide] val TabArea =
+    Rectangle(0, WindowHeight - TabHeight, WindowWidth - 280, TabHeight)
+
+  /** The editor stack's frame inside the right pane, below the tab strip. */
+  private[ide] val EditorArea =
+    Rectangle(0, 0, WindowWidth - 280, WindowHeight - TabHeight)
 
   /** The choosers are buttons that never show; a token frame keeps them out
     * of the way until their panel is opened on demand. */

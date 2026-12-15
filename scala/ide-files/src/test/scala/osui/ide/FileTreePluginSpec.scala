@@ -64,6 +64,10 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
   /** Boots the shared NSApplication exactly once per JVM. */
   private def startApp(): Unit = onUi(Ui.start())
 
+  /** The active tab's editor — the document the window shows. */
+  private def editorOf(win: IdeWindow): FileEditor =
+    win.editorTabs.active.getOrElse(fail("no tab is open"))
+
   /** A small project: a directory with two files and a nested file. */
   private def makeProject(): Path =
     val dir = Files.createTempDirectory("aide-files-proj")
@@ -133,8 +137,8 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
       val tree = projectTree(app)
       // Node 2 is alpha.txt: root, notes, alpha.txt, …
       Ui.simulateTreeActivate(tree, 2)
-      win.editor.path shouldBe Some(dir.resolve("alpha.txt"))
-      win.editor.text shouldBe "alpha content"
+      editorOf(win).path shouldBe Some(dir.resolve("alpha.txt"))
+      editorOf(win).text shouldBe "alpha content"
 
   it should "create a new file in the project root when New File is activated" in:
     startApp()
@@ -264,7 +268,7 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
       // window — w2, the one opened last.
       val tree = projectTree(app)
       Ui.simulateTreeActivate(tree, 2)
-      w2.editor.path shouldBe Some(app.project.get.resolve("alpha.txt"))
+      editorOf(w2).path shouldBe Some(app.project.get.resolve("alpha.txt"))
 
   it should "give every node its icon" in:
     startApp()

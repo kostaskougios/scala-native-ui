@@ -55,6 +55,10 @@ class XmlPluginSpec extends AnyFlatSpec with Matchers:
   /** Boots the shared NSApplication exactly once per JVM. */
   private def startApp(): Unit = onUi(Ui.start())
 
+  /** The active tab's editor — the document the window shows. */
+  private def editorOf(win: IdeWindow): FileEditor =
+    win.editorTabs.active.getOrElse(fail("no tab is open"))
+
   /** A temporary `.xml` file holding `content`. */
   private def xmlFile(content: String): Path =
     val file = Files.createTempFile("aide-xml", ".xml")
@@ -81,40 +85,40 @@ class XmlPluginSpec extends AnyFlatSpec with Matchers:
     onUi:
       val app = IdeApp.boot()
       val win = app.openWindow()
-      win.editor.loadFile(xmlFile("<note>hi</note>"))
-      win.editor.fileTypeName shouldBe Some("XML")
-      win.editor.text shouldBe "<note>hi</note>"
+      editorOf(win).loadFile(xmlFile("<note>hi</note>"))
+      editorOf(win).fileTypeName shouldBe Some("XML")
+      editorOf(win).text shouldBe "<note>hi</note>"
 
   it should "pretty-print the active editor when xml.format runs" in:
     startApp()
     onUi:
       val app = IdeApp.boot()
       val win = app.openWindow()
-      win.editor.loadFile(xmlFile("<root><note>x</note></root>"))
+      editorOf(win).loadFile(xmlFile("<root><note>x</note></root>"))
 
       app.commands.run("xml.format") shouldBe true
-      win.editor.text shouldBe "<root>\n  <note>x</note>\n</root>\n"
+      editorOf(win).text shouldBe "<root>\n  <note>x</note>\n</root>\n"
       // The reformat counts as a change: the document is dirty, saveable.
-      win.editor.isDirty shouldBe true
+      editorOf(win).isDirty shouldBe true
 
   it should "re-indent the active editor when xml.reindent runs" in:
     startApp()
     onUi:
       val app = IdeApp.boot()
       val win = app.openWindow()
-      win.editor.loadFile(xmlFile("<root>\n    <note>x</note>\n</root>\n"))
+      editorOf(win).loadFile(xmlFile("<root>\n    <note>x</note>\n</root>\n"))
 
       app.commands.run("xml.reindent") shouldBe true
-      win.editor.text shouldBe "<root>\n  <note>x</note>\n</root>\n"
+      editorOf(win).text shouldBe "<root>\n  <note>x</note>\n</root>\n"
 
   it should "leave a malformed document untouched" in:
     startApp()
     onUi:
       val app = IdeApp.boot()
       val win = app.openWindow()
-      win.editor.loadFile(xmlFile("<a><b></a></b>"))
+      editorOf(win).loadFile(xmlFile("<a><b></a></b>"))
 
       // The command runs, the document refuses the format, and neither the
       // text nor the IDE is the worse for it.
       app.commands.run("xml.format") shouldBe true
-      win.editor.text shouldBe "<a><b></a></b>"
+      editorOf(win).text shouldBe "<a><b></a></b>"

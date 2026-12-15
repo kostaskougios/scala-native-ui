@@ -18,10 +18,10 @@ import scala.util.Try
  * get/set with a dirty flag, open/save of files, the syntax-highlighting
  * engine, the autocomplete popup and the key-binding dispatch.
  *
- * One editor lives per [[IdeWindow]]. The editor's file type — and with it the
- * highlighting rules and the autocomplete source — comes from the file type
- * registry: the configuration the host looked up for the open file's
- * extension ([[IdeApp.registerFileEditor]]).
+ * One editor lives per open tab ([[EditorTabs]]). The editor's file type —
+ * and with it the highlighting rules and the autocomplete source — comes from
+ * the file type registry: the configuration the host looked up for the open
+ * file's extension ([[IdeApp.registerFileEditor]]).
  *
  * Highlighting is re-derived on every text change: the whole document is first
  * cleared of highlighting (which restores the default drawing — a forced
@@ -52,6 +52,13 @@ final class FileEditor private[ide] (
    * selection and caret from.
    */
   def textArea: TextArea = area
+
+  /**
+   * Called whenever the document's file or dirty flag moves — the tab label
+   * and the window's title are derived from them, so the tabs manager hangs
+   * its re-derivation off this hook.
+   */
+  private[ide] var onChanged: (() => Unit) | Null = null
 
   /** The file the editor holds, when it was opened or saved from one. */
   private var filePath: Option[Path] = None
@@ -95,21 +102,16 @@ final class FileEditor private[ide] (
     programmatic = true
     try area.text = s
     finally programmatic = false
-    dirty = true
+    markDirty(true)
     rehighlight()
 
   /** The registered file type's name, when the open file has one. */
   def fileTypeName: Option[String] = config.map(_.fileTypeName)
 
   /**
-   * Open `file` in the editor. Unsaved changes are confirmed first (save and
-   * continue / discard / cancel); a file that cannot be read is reported and
+   * Load `file` into the editor. A file that cannot be read is reported and
    * the editor is left as it was.
    */
-  def open(file: Path): Unit =
-    if !isDirty || confirmDiscard() then loadFile(file)
-
-  /** Load `file` without confirmation — the path the confirmed open takes. */
   def loadFile(file: Path): Unit =
     Try(Files.readString(file, StandardCharsets.UTF_8)) match
       case Success(content) =>
@@ -123,6 +125,8 @@ final class FileEditor private[ide] (
         hidePopup()
         rehighlight()
         window.refreshTitle()
+        // The document moved to a new file: the tab label follows.
+        fireChanged()
       case Failure(t) =>
         window.app.reportError(s"could not open $file: ${describe(t)}")
 
@@ -135,7 +139,7 @@ final class FileEditor private[ide] (
       case Some(file) =>
         Try(Files.writeString(file, area.text, StandardCharsets.UTF_8)) match
           case Success(_) =>
-            dirty = false
+            markDirty(false)
             window.app.reportInfo(s"saved $file")
             true
           case Failure(t) =>
@@ -156,23 +160,12 @@ final class FileEditor private[ide] (
         rehighlight()
         window.refreshTitle()
         window.app.reportInfo(s"saved $file")
+        // The document moved to a new file: the tab label follows.
+        fireChanged()
         true
       case Failure(t) =>
         window.app.reportError(s"could not save $file: ${describe(t)}")
         false
-
-  /** Reset the editor to an empty, untitled document. */
-  def close(): Unit =
-    programmatic = true
-    try
-      area.text = ""
-      filePath = None
-      dirty = false
-    finally programmatic = false
-    config = None
-    hidePopup()
-    rehighlight()
-    window.refreshTitle()
 
   /**
    * Confirm discarding unsaved changes: save-and-continue / discard / cancel.
@@ -190,6 +183,29 @@ final class FileEditor private[ide] (
       case 0 => save()
       case 1 => true
       case _ => false
+
+  /**
+   * Move the dirty flag, reporting the move when it moved — the tab's mark
+   * follows it, and a keystroke on an already-dirty document reports nothing.
+   */
+  private def markDirty(value: Boolean): Unit =
+    if dirty != value then
+      dirty = value
+      fireChanged()
+
+  /** Report a document move to the tabs manager, when one is listening. */
+  private def fireChanged(): Unit =
+    val hook = onChanged
+    if hook != null then hook()
+
+  /**
+   * Release the editor's widgets — called once the tab's card has been
+   * detached from the stack (the tabs manager drops a tab this way).
+   */
+  private[ide] def discard(): Unit =
+    hidePopup()
+    popup.dispose()
+    area.dispose()
 
   // --- keys ------------------------------------------------------------------
 
@@ -247,7 +263,7 @@ final class FileEditor private[ide] (
 
   private def textChanged(): Unit =
     if !programmatic then
-      dirty = true
+      markDirty(true)
       if popupOpen then updatePopup()
       else maybeTriggerPopup()
       rehighlight()
@@ -331,7 +347,7 @@ final class FileEditor private[ide] (
       window.window.focusView(area.nativeHandle)
     }
 
-  private def hidePopup(): Unit =
+  private[ide] def hidePopup(): Unit =
     if popupOpen then
       popupOpen = false
       popup.setVisible(false)

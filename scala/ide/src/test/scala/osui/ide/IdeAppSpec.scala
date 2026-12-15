@@ -66,6 +66,10 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
   /** Boots the shared NSApplication exactly once per JVM. */
   private def startApp(): Long = onUi(Ui.start())
 
+  /** The active tab's editor — the document the window shows. */
+  private def editorOf(win: IdeWindow): FileEditor =
+    win.editorTabs.active.getOrElse(fail("no tab is open"))
+
   "IdeApp" should "boot with the core menus, commands and output panel" in:
     startApp()
     onUi:
@@ -175,19 +179,19 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       val file = Files.createTempFile("aide-doc", ".txt")
       Files.writeString(file, "hello", StandardCharsets.UTF_8)
 
-      win.editor.loadFile(file)
-      win.editor.text shouldBe "hello"
-      win.editor.path shouldBe Some(file)
-      win.editor.isDirty shouldBe false
+      editorOf(win).loadFile(file)
+      editorOf(win).text shouldBe "hello"
+      editorOf(win).path shouldBe Some(file)
+      editorOf(win).isDirty shouldBe false
 
       // A user edit dirties the document...
-      win.editor.text = "hello world"
-      win.editor.isDirty shouldBe true
+      editorOf(win).text = "hello world"
+      editorOf(win).isDirty shouldBe true
 
       // ...and saving writes it and clears the flag.
-      win.editor.save() shouldBe true
+      editorOf(win).save() shouldBe true
       Files.readString(file, StandardCharsets.UTF_8) shouldBe "hello world"
-      win.editor.isDirty shouldBe false
+      editorOf(win).isDirty shouldBe false
 
   it should "open a file through the host into the active window" in:
     startApp()
@@ -213,17 +217,115 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       Files.writeString(file, "hello", StandardCharsets.UTF_8)
 
       // Opening a file puts its name in front of the window's own name...
-      win.editor.loadFile(file)
+      editorOf(win).loadFile(file)
       win.title shouldBe s"${file.getFileName} — AIDE"
 
       // ...saving under another name follows the new one...
       val other = Files.createTempFile("aide-title-2", ".txt")
-      win.editor.saveAs(other) shouldBe true
+      editorOf(win).saveAs(other) shouldBe true
       win.title shouldBe s"${other.getFileName} — AIDE"
 
-      // ...and closing the file returns the window to its own name.
-      win.editor.close()
+      // ...and closing the file's tab returns the window to its own name.
+      win.editorTabs.close(editorOf(win))
       win.title shouldBe "AIDE"
+
+  it should "open a window with one untitled tab" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      // The window boots with the empty document every window carried before
+      // the tabs — one untitled tab, its card the one shown below the
+      // placeholder stacked behind it.
+      win.editorTabs.count shouldBe 1
+      win.editorTabs.active.flatMap(_.path) shouldBe empty
+      win.editorTabs.strip.tabs shouldBe Seq("Untitled")
+      win.editorTabs.stack.selectedIndex shouldBe 1
+
+  it should "open a file in a tab and reuse the tab when it opens again" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      val file = Files.createTempFile("aide-tabs", ".txt")
+      Files.writeString(file, "hello", StandardCharsets.UTF_8)
+      val other = Files.createTempFile("aide-tabs-2", ".txt")
+      Files.writeString(other, "other", StandardCharsets.UTF_8)
+
+      // Opening a file opens it in a tab of its own...
+      win.editorTabs.openOrFocus(file)
+      win.editorTabs.count shouldBe 2
+      win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
+      win.editorTabs.openOrFocus(other)
+      win.editorTabs.count shouldBe 3
+
+      // ...and opening it again focuses the tab already holding it, never a
+      // second one.
+      win.editorTabs.openOrFocus(file)
+      win.editorTabs.count shouldBe 3
+      win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
+      win.editorTabs.active.map(_.text) shouldBe Some("hello")
+
+  it should "switch documents with the strip's selection" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      val file = Files.createTempFile("aide-switch", ".txt")
+      Files.writeString(file, "one", StandardCharsets.UTF_8)
+      win.editorTabs.openOrFocus(file)
+
+      // The pick switches the shown document — and the title with it...
+      Ui.simulateTabStripSelect(win.editorTabs.strip, 0)
+      win.editorTabs.active.flatMap(_.path) shouldBe empty
+      win.title shouldBe "AIDE"
+
+      // ...and back again.
+      Ui.simulateTabStripSelect(win.editorTabs.strip, 1)
+      win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
+      win.title shouldBe s"${file.getFileName} — AIDE"
+
+  it should "close a tab and select its neighbour" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      val file = Files.createTempFile("aide-close", ".txt")
+      Files.writeString(file, "one", StandardCharsets.UTF_8)
+      win.editorTabs.openOrFocus(file)
+
+      // Closing the file's tab falls back to its neighbour — the untitled
+      // document the window booted with.
+      win.editorTabs.close(editorOf(win))
+      win.editorTabs.count shouldBe 1
+      win.editorTabs.active.flatMap(_.path) shouldBe empty
+
+      // Closing the last tab leaves the placeholder, not an empty stack.
+      win.editorTabs.close(editorOf(win))
+      win.editorTabs.count shouldBe 0
+      win.editorTabs.active shouldBe empty
+      win.editorTabs.stack.selectedIndex shouldBe 0
+      win.title shouldBe "AIDE"
+
+  it should "mark the dirty tab without moving the selection" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      val file = Files.createTempFile("aide-dirty", ".txt")
+      Files.writeString(file, "hello", StandardCharsets.UTF_8)
+      win.editorTabs.openOrFocus(file)
+
+      // A keystroke on the file's tab marks its label — and the list rewrite
+      // the mark rides keeps the selection where it was.
+      win.editorTabs.active.get.text = "hello world"
+      win.editorTabs.strip.tabs shouldBe Seq("Untitled", s"● ${file.getFileName}")
+      win.editorTabs.strip.selectedIndex shouldBe 1
 
   it should "move a panel between windows and back" in:
     startApp()
@@ -400,6 +502,16 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       win.dragStrip.bounds.y shouldBe
         IdeWindow.WindowHeight - IdeWindow.StripHeight
 
+      // The right pane follows the divider too: the tab strip takes the new
+      // width and stays pinned to the pane's top edge, the stack of cards the
+      // height left below it.
+      win.editorTabs.strip.bounds.width shouldBe IdeWindow.WindowWidth - 350
+      win.editorTabs.strip.bounds.y shouldBe
+        IdeWindow.WindowHeight - IdeWindow.TabHeight
+      win.editorTabs.stack.bounds.width shouldBe IdeWindow.WindowWidth - 350
+      win.editorTabs.stack.bounds.height shouldBe
+        IdeWindow.WindowHeight - IdeWindow.TabHeight
+
   // --- theming -----------------------------------------------------------------
 
   /** A settable stand-in for the settings backend: values under dotted keys
@@ -462,7 +574,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
 
       val win = app.openWindow()
       win.window.appearance shouldBe Appearance.Dark
-      assertPalette(win.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(editorOf(win).textArea, Theme.Dark.background, Theme.Dark.foreground)
 
   it should "re-skin the open windows when the theme key changes" in:
     startApp()
@@ -483,8 +595,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
         w1.window.appearance == Appearance.Dark &&
         w2.window.appearance == Appearance.Dark
       }
-      assertPalette(w1.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
-      assertPalette(w2.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(editorOf(w1).textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(editorOf(w2).textArea, Theme.Dark.background, Theme.Dark.foreground)
 
   it should "skin a window opened after a theme change with the theme in force" in:
     startApp()
@@ -501,7 +613,14 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // A window opened afterwards inherits the theme in force.
       val w2 = app.openWindow()
       w2.window.appearance shouldBe Appearance.Dark
-      assertPalette(w2.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(editorOf(w2).textArea, Theme.Dark.background, Theme.Dark.foreground)
+
+      // A tab opened afterwards takes the palette too — the host skins a tab
+      // opened mid-session with the theme in force, not the default surface.
+      val file = Files.createTempFile("aide-skin", ".txt")
+      Files.writeString(file, "hello", StandardCharsets.UTF_8)
+      app.openFile(file)
+      assertPalette(editorOf(w2).textArea, Theme.Dark.background, Theme.Dark.foreground)
 
   it should "fall back to the system theme for a key no theme carries" in:
     startApp()
@@ -521,7 +640,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // of the two built-in pairs.
       val win = app.openWindow()
       win.window.appearance should (be (Appearance.Light) or be (Appearance.Dark))
-      val bg = win.editor.textArea.backgroundColor
+      val bg = editorOf(win).textArea.backgroundColor
       val light = Theme.Light.background
       val dark = Theme.darkBackground
       val isPair = (c: Rgb, p: Rgb) =>
@@ -582,7 +701,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
 
       // The re-skin runs on the host's theme thread: wait for it to land.
       waitFor("the window re-skinned") { win.window.appearance == Appearance.Dark }
-      assertPalette(win.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertPalette(editorOf(win).textArea, Theme.Dark.background, Theme.Dark.foreground)
 
       // The mark moved with the theme.
       markedThemes(app) shouldBe Seq("Dark")

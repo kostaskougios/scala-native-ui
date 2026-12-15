@@ -122,6 +122,13 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
 // leaves nothing selected. The Java String[] is converted to an immutable
 // NSArray on this thread (the JNI env belongs to it), then handed to the tab
 // strip on the main thread.
+//
+// The whole rebuild runs with the delegate suppressed, not just the explicit
+// selection: adding the first tab to an empty tab view auto-selects it, and
+// that auto-selection drives the delegate too. An unsuppressed re-entry would
+// re-enter Java on the main thread while the calling thread still waits inside
+// the dispatch — and a caller such as the tabs manager holds its monitor across
+// the call, so the re-entered selection would deadlock on it (probe-verified).
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, jobject thiz,
     jlong handle, jobjectArray tabs) {
   (void)thiz;
@@ -143,6 +150,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, j
       OsuiTabStripTarget *target = osui_tab_target(handle);
       if (!target) return;
 
+      // The whole rebuild is a programmatic write: keep the delegate silent
+      // for it, auto-selection included.
+      target.suppressEvent = YES;
+
       // Drop every existing tab, then add one per label. Removing the selected
       // tab leaves nothing selected, so the selection is rebuilt below.
       while ([tabView numberOfTabViewItems] > 0) {
@@ -156,13 +167,11 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, j
       }
 
       // A tab strip always shows exactly one tab: select the first when there
-      // is one. selectTabViewItemAtIndex: drives the delegate, so suppress the
-      // event for this programmatic selection.
+      // is one.
       if ([tabView numberOfTabViewItems] > 0) {
-        target.suppressEvent = YES;
         [tabView selectTabViewItemAtIndex:0];
-        target.suppressEvent = NO;
       }
+      target.suppressEvent = NO;
     }
   });
 

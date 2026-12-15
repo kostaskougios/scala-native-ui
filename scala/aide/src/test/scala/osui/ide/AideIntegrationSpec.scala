@@ -91,6 +91,10 @@ class AideIntegrationSpec extends AnyFlatSpec with Matchers:
   private def panel(app: IdeApp, id: String) =
     app.panels.find(_.id == id).get
 
+  /** The active tab's editor — the document the window shows. */
+  private def editorOf(win: IdeWindow): FileEditor =
+    win.editorTabs.active.getOrElse(fail("no tab is open"))
+
   "AIDE" should "boot with every plugin loaded" in:
     startApp()
     freshSettingsDir()
@@ -133,20 +137,44 @@ class AideIntegrationSpec extends AnyFlatSpec with Matchers:
       app.setProject(dir)
 
       app.openFile(dir.resolve("data.csv"))
-      win.editor.path shouldBe Some(dir.resolve("data.csv"))
-      win.editor.text shouldBe "name,age\nada,36\n"
+      editorOf(win).path shouldBe Some(dir.resolve("data.csv"))
+      editorOf(win).text shouldBe "name,age\nada,36\n"
       // The CSV editor configuration applies at open.
-      win.editor.fileTypeName shouldBe Some("CSV")
+      editorOf(win).fileTypeName shouldBe Some("CSV")
 
       app.openFile(dir.resolve("doc.xml"))
-      win.editor.path shouldBe Some(dir.resolve("doc.xml"))
-      win.editor.text shouldBe "<root><note>hello</note></root>"
-      win.editor.fileTypeName shouldBe Some("XML")
+      editorOf(win).path shouldBe Some(dir.resolve("doc.xml"))
+      editorOf(win).text shouldBe "<root><note>hello</note></root>"
+      editorOf(win).fileTypeName shouldBe Some("XML")
+
+      // Each file holds a tab of its own: the window booted with one
+      // untitled document, and the two files took a tab each — the strip
+      // lists them by name.
+      win.editorTabs.count shouldBe 3
+      win.editorTabs.strip.tabs shouldBe Seq("Untitled", "data.csv", "doc.xml")
 
       // The command the XML plugin's "Format" submenu runs reformats the
-      // open document.
+      // open document — and the reformat is a change, so the tab's label
+      // takes the dirty mark.
       app.commands.run(XmlPlugin.PrettyCommand) shouldBe true
-      win.editor.text shouldBe "<root>\n  <note>hello</note>\n</root>\n"
+      editorOf(win).text shouldBe "<root>\n  <note>hello</note>\n</root>\n"
+      win.editorTabs.strip.tabs shouldBe Seq("Untitled", "data.csv", "● doc.xml")
+
+      // The XML tab's autocomplete pops up at a `<` the document types —
+      // its own popup, on its own card...
+      Ui.simulateTextAreaType(editorOf(win).textArea, "<")
+      editorOf(win).isPopupOpen shouldBe true
+
+      // ...and switching to the CSV tab shows the CSV document, the XML
+      // one's popup dismissed by the switch.
+      Ui.simulateTabStripSelect(win.editorTabs.strip, 1)
+      editorOf(win).path shouldBe Some(dir.resolve("data.csv"))
+      win.editorTabs.editors(1).isPopupOpen shouldBe false
+
+      // Closing the XML tab falls back to its neighbour — the CSV file.
+      win.editorTabs.close(win.editorTabs.editors(2))
+      win.editorTabs.count shouldBe 2
+      editorOf(win).path shouldBe Some(dir.resolve("data.csv"))
 
   it should "move the file tree and output panels between windows and back" in:
     startApp()

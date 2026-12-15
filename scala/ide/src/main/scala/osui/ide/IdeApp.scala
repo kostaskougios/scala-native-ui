@@ -159,6 +159,7 @@ final class IdeApp private[ide] () extends IdeHost:
     val file = bar.addMenu("File")
     coreMenus += "File" -> file
     commandItem(file, "New", "file.new")
+    commandItem(file, "New Window", "window.new")
     commandItem(file, "Open File…", "file.open")
     commandItem(file, "Open Project…", "project.open")
     file.addSeparator()
@@ -190,11 +191,9 @@ final class IdeApp private[ide] () extends IdeHost:
    * A File-menu line: activating it runs the command, and the command's binding
    * (once installed) becomes the item's key equivalent.
    *
-   * "New" opens a new window rather than a new document: every window carries
-   * its own editor starting from an empty untitled document, so a new window
-   * is also a new document — and it is the only route to the second window
-   * the multi-window support needs (the menu list has no separate "New
-   * Window" line).
+   * "New" opens a new untitled tab in the active window (a new window when
+   * none is open); "New Window" keeps the multi-window route — every window
+   * opens with one untitled document of its own.
    */
   private def commandItem(menu: Menu, title: String, commandId: String): MenuItem =
     val item = menu.addItem(title)
@@ -223,20 +222,28 @@ final class IdeApp private[ide] () extends IdeHost:
   override def commands: CommandRegistry = registry
 
   private def registerCommands(): Unit =
-    registry.register("file.new", () => openWindow())
+    registry.register("file.new", () =>
+      activeWindow match
+        case Some(win) => skinTab(win, win.editorTabs.openNew())
+        case None      => openWindow()
+    )
+    registry.register("window.new", () => openWindow())
     registry.register("file.open", () => activeWindow.foreach(_.fileChooser.showChooser()))
     registry.register(
       "project.open",
       () => activeWindow.foreach(_.folderChooser.showChooser())
     )
     registry.register("file.close", () =>
-      activeEditor.foreach(ed => if !ed.isDirty || ed.confirmDiscard() then ed.close())
+      activeWindow.foreach: win =>
+        win.editorTabs.active.foreach: ed =>
+          if !ed.isDirty || ed.confirmDiscard() then win.editorTabs.close(ed)
     )
     registry.register("file.save", () => activeEditor.foreach(_.save()))
     registry.register("file.saveAs", () =>
       activeWindow.foreach: win =>
         // An existing path pre-fills the save panel's name field.
-        win.saveChooser.path = win.editor.path.map(_.toString).getOrElse("")
+        win.saveChooser.path =
+          win.editorTabs.active.flatMap(_.path).map(_.toString).getOrElse("")
         win.saveChooser.showChooser()
     )
     registry.register("window.close", () => activeWindow.foreach(_.close()))
@@ -275,7 +282,10 @@ final class IdeApp private[ide] () extends IdeHost:
       rebuildMoveMenus()
       w
     win.open()
-    // The new window inherits the theme in force: its editor — and the output
+    // A new window opens with one untitled document — the empty editor every
+    // window carried before the tabs.
+    win.editorTabs.openNew()
+    // The new window inherits the theme in force: its tabs — and the output
     // area, when the output panel docked here — take the palette. Re-skinning
     // every window is idempotent for the ones already drawn with it.
     applyTheme(activeTheme)
@@ -341,13 +351,13 @@ final class IdeApp private[ide] () extends IdeHost:
   // --- chooser callbacks (wired by IdeWindow) ----------------------------------------------
 
   private[ide] def fileChosen(win: IdeWindow, path: String): Unit =
-    win.editor.open(Paths.get(path))
+    openInTab(win, Paths.get(path))
 
   private[ide] def projectChosen(win: IdeWindow, path: String): Unit =
     setProject(Paths.get(path))
 
   private[ide] def saveAsChosen(win: IdeWindow, path: String): Unit =
-    win.editor.saveAs(Paths.get(path))
+    win.editorTabs.active.foreach(_.saveAs(Paths.get(path)))
 
   // --- settings (IdeHost) ------------------------------------------------------------------
 
@@ -417,23 +427,45 @@ final class IdeApp private[ide] () extends IdeHost:
     )
 
   /**
-   * Re-skin every surface with `theme`: each window's appearance and the
-   * editor's palette, and the output area with the palette the window hosting
-   * the output panel resolves to. The editor's highlighting is re-derived
-   * after its palette is written — writing a foreground re-colours the whole
-   * document — so the per-span colours end up on top of the new surface.
+   * Re-skin every surface with `theme`: each window's appearance and every
+   * tab's palette, and the output area with the palette the window hosting
+   * the output panel resolves to. The highlighting is re-derived after a
+   * palette is written — writing a foreground re-colours the whole document —
+   * so the per-span colours end up on top of the new surface.
    */
   private def applyTheme(theme: Theme): Unit =
     windows.foreach: win =>
       win.window.appearance = theme.appearance
       val (bg, fg) = paletteFor(win, theme)
-      win.editor.textArea.backgroundColor = bg
-      win.editor.textArea.foregroundColor = fg
-      win.editor.rehighlight()
+      // A re-skin reaches every tab of the window — each open document draws
+      // with the palette, not just one editor per window.
+      win.editorTabs.editors.foreach: ed =>
+        ed.textArea.backgroundColor = bg
+        ed.textArea.foregroundColor = fg
+        ed.rehighlight()
     applyThemeToOutput(theme)
     // The Themes menu's mark follows the theme in force, so a change made
     // outside the menu (a settings-file edit) moves it too.
     markActiveTheme()
+
+  /**
+   * Skin a freshly opened tab with the palette the theme in force resolves to,
+   * so a tab opened mid-session draws with the theme rather than the default
+   * surface — the same palette [[applyTheme]] writes to the tabs it re-skins.
+   */
+  private def skinTab(win: IdeWindow, editor: FileEditor): Unit =
+    val (bg, fg) = paletteFor(win, activeTheme)
+    editor.textArea.backgroundColor = bg
+    editor.textArea.foregroundColor = fg
+    editor.rehighlight()
+
+  /**
+   * Open `path` in a tab of `win` and skin it with the theme in force; a file
+   * that cannot be read leaves no tab behind, and nothing to skin.
+   */
+  private def openInTab(win: IdeWindow, path: Path): Unit =
+    val editor = win.editorTabs.openOrFocus(path)
+    if editor.path.isDefined then skinTab(win, editor)
 
   /**
    * The output area takes the palette the window hosting the output panel
@@ -538,14 +570,18 @@ final class IdeApp private[ide] () extends IdeHost:
     if dot < 0 || dot == name.length - 1 then None
     else synchronized(fileEditorConfigs.get(name.substring(dot + 1).toLowerCase))
 
-  override def activeEditor: Option[FileEditor] = activeWindow.map(_.editor)
+  override def activeEditor: Option[FileEditor] =
+    activeWindow.flatMap(_.editorTabs.active)
 
   override def openFile(path: Path): Unit =
     activeWindow match
-      case Some(win) => win.editor.open(path)
+      case Some(win) => openInTab(win, path)
       case None =>
         val win = openWindow()
-        win.editor.loadFile(path)
+        openInTab(win, path)
+        // The fresh window's initial untitled tab steps aside: this open was
+        // about the file, not a new document.
+        win.editorTabs.removeUntitled()
 
   private def normalizeExtension(extension: String): String =
     val e = extension.trim.toLowerCase
@@ -757,6 +793,7 @@ object IdeApp:
   /** The core's built-in key bindings, by command id. */
   private[ide] val DefaultBindings: Map[String, String] = Map(
     "file.new" -> "cmd+n",
+    "window.new" -> "cmd+shift+n",
     "file.open" -> "cmd+o",
     "file.save" -> "cmd+s",
     "file.saveAs" -> "cmd+shift+s",

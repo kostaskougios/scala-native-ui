@@ -105,7 +105,7 @@ trait IdeHost:
   /** The editor configuration for `path`'s extension, when one is registered. */
   def editorConfig(path: Path): Option[EditorConfig]
 
-  /** The active window's editor, when a window is open. */
+  /** The active tab's editor of the active window, when one is open. */
   def activeEditor: Option[FileEditor]
 
   /**
@@ -119,7 +119,10 @@ trait IdeHost:
    */
   def registerEditorAction(id: String, keySpec: String, handler: FileEditor => Unit): Unit
 
-  /** Open `path` in the active window's editor (opening one when needed). */
+  /**
+   * Open `path` in a tab of the active window (opening one when needed) — a
+   * file already open is focused by selecting its tab, never duplicated.
+   */
   def openFile(path: Path): Unit
 
   // --- panels --------------------------------------------------------------

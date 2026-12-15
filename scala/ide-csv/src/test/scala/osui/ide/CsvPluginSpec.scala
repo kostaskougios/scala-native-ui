@@ -56,6 +56,10 @@ class CsvPluginSpec extends AnyFlatSpec with Matchers:
   /** Boots the shared NSApplication exactly once per JVM. */
   private def startApp(): Unit = onUi(Ui.start())
 
+  /** The active tab's editor — the document the window shows. */
+  private def editorOf(win: IdeWindow): FileEditor =
+    win.editorTabs.active.getOrElse(fail("no tab is open"))
+
   "CsvPlugin" should "register the .csv extension at boot" in:
     startApp()
     onUi:
@@ -78,6 +82,6 @@ class CsvPluginSpec extends AnyFlatSpec with Matchers:
       val file = Files.createTempFile("aide-csv", ".csv")
       Files.writeString(file, "name,age\nalice,30\n", StandardCharsets.UTF_8)
 
-      win.editor.loadFile(file)
-      win.editor.fileTypeName shouldBe Some("CSV")
-      win.editor.text shouldBe "name,age\nalice,30\n"
+      editorOf(win).loadFile(file)
+      editorOf(win).fileTypeName shouldBe Some("CSV")
+      editorOf(win).text shouldBe "name,age\nalice,30\n"
