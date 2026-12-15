@@ -10,9 +10,10 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 Status: the module skeleton, the IDE core, the plugins, the integration
 checks and every user-reported fix are complete — archived in
-`ide-plan-done.md`. The open work is **§1 — themes**: making the IDE follow
-the OS appearance and switch between named themes stored under
-`~/.aide/themes/`.
+`ide-plan-done.md`. **§1 — themes** is implemented: the IDE follows the OS
+appearance and switches between named themes stored under
+`~/.aide/themes/`, re-skinning the editor and windows live (a final visual
+pass is pending).
 
 ## Architecture at a glance
 
@@ -91,6 +92,6 @@ palette and makes the IDE follow (or override) the OS.
 
 ### 1.4 User control
 
-- [ ] A menu (e.g. a *Themes* submenu under *View*) listing the available
+- [x] A menu (e.g. a *Themes* submenu under *View*) listing the available
   themes with the active one marked; picking one writes the settings key and
   re-skins the live windows.

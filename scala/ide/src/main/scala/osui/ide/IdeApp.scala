@@ -8,6 +8,8 @@ import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiMenu
 import osui.common.UiMenuBar
+import osui.common.UiMenuRadioGroup
+import osui.common.UiRadioMenuItem
 import osui.ui.Alert
 import osui.ui.ContextMenu
 import osui.ui.Menu
@@ -79,6 +81,15 @@ final class IdeApp private[ide] () extends IdeHost:
   /** The plugin-supplied source of user themes, until one registers. */
   private var themeStoreRef: Option[ThemeStore] = None
 
+  /** The Themes submenu under View, once built. */
+  private var themeMenu: Option[UiMenu] = None
+
+  /** The radio group hosting the theme items — rebuilt with the list. */
+  private var themeGroup: Option[UiMenuRadioGroup] = None
+
+  /** Theme id → its radio item, for marking the active one. */
+  private var themeItems: Map[String, UiRadioMenuItem] = Map.empty
+
   /** The thread theme re-skins run on. The settings listener fires on the
     * store's timer thread — under the store's own lock — so a re-skin that
     * made native calls there could deadlock the main thread (which marshals
@@ -111,6 +122,10 @@ final class IdeApp private[ide] () extends IdeHost:
   private val loadedPlugins = mutable.ArrayBuffer.empty[IdePlugin]
 
   // --- boot ---------------------------------------------------------------------------
+
+  // The theme watch starts on the in-memory default: a theme picked from the
+  // menu re-skins the IDE whether or not a settings backend ever registers.
+  settingsSub = Some(settingsRef.onChange(() => themeChanged()))
 
   // The order matters: the registry holds the defaults before the menus attach
   // their items (so every item picks its key equivalent up), and the plugins
@@ -162,6 +177,14 @@ final class IdeApp private[ide] () extends IdeHost:
     standardItem(edit, "Copy", "copy", "edit.copy")
     standardItem(edit, "Paste", "paste", "edit.paste")
     standardItem(edit, "Select All", "selectAll", "edit.selectAll")
+
+    val view = bar.addMenu("View")
+    coreMenus += "View" -> view
+    // The Themes submenu lists the themes in force, the active one marked; it
+    // is re-listed whenever the theme list moves (a theme store registering,
+    // say) and re-marked on every theme application.
+    themeMenu = Some(view.addSubmenu("Themes"))
+    rebuildThemeMenu()
 
   /**
    * A File-menu line: activating it runs the command, and the command's binding
@@ -336,9 +359,9 @@ final class IdeApp private[ide] () extends IdeHost:
       // force steers the theme.
       settingsSub.foreach(s => settingsRef.offChange(s))
       settingsRef = settings
-      // Plugins load after the core has booted, so this is where the theme
-      // subscription is installed — the backend's auto-reload then re-skins
-      // the IDE without a restart whenever any value moves.
+      // The theme subscription is re-installed on the new backend — its
+      // auto-reload (or a menu pick) re-skins the IDE without a restart
+      // whenever any value moves.
       settingsSub = Some(settings.onChange(() => themeChanged()))
       reportInfo("settings backend registered")
       // The new backend may name a different theme: re-resolve it now.
@@ -361,6 +384,8 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       themeStoreRef = Some(store)
       reportInfo("theme store registered")
+    // The store's themes join the Themes menu with the active one marked.
+    rebuildThemeMenu()
     // The store may carry the theme the key names (a user file customising a
     // built-in, say): re-resolve and re-skin with it.
     applyTheme(activeTheme)
@@ -406,6 +431,9 @@ final class IdeApp private[ide] () extends IdeHost:
       win.editor.textArea.foregroundColor = fg
       win.editor.rehighlight()
     applyThemeToOutput(theme)
+    // The Themes menu's mark follows the theme in force, so a change made
+    // outside the menu (a settings-file edit) moves it too.
+    markActiveTheme()
 
   /**
    * The output area takes the palette the window hosting the output panel
@@ -433,6 +461,70 @@ final class IdeApp private[ide] () extends IdeHost:
     if theme == Theme.System && win.window.appearance == Appearance.Dark then
       (Theme.darkBackground, Theme.darkForeground)
     else (theme.background, theme.foreground)
+
+  // --- themes menu ------------------------------------------------------------------------
+
+  /**
+   * The Themes submenu, once built — package-visible so the specs can inspect
+   * its items and drive a selection through it.
+   */
+  private[ide] def themesMenu: Option[UiMenu] = synchronized(themeMenu)
+
+  /**
+   * Re-list the themes in the Themes submenu: the old members go, the themes
+   * in force are added as radio items with the active one marked, and picking
+   * one writes the `theme` settings key. Rebuilt when the theme list moves —
+   * a theme store registering, say.
+   *
+   * The snapshot is taken under the host's monitor; the native writes run
+   * outside it — a re-list must never hold the monitor across a call that
+   * marshals onto the main queue.
+   */
+  private def rebuildThemeMenu(): Unit =
+    val snapshot = synchronized((themeMenu, themeList, activeTheme))
+    snapshot match
+      case (Some(menu), listed, active) =>
+        // The previous members go first, then the themes in force.
+        synchronized(themeItems.values.toSeq).foreach(menu.removeItem)
+        val group = menu.addRadioGroup()
+        val ids = listed.map(_.id)
+        val items =
+          listed.map(t => (t, menu.addRadioItem(t.displayName, group, t.id == active.id)))
+        // Picking one writes the settings key; the backend's change fire
+        // reaches the host the same way a file edit does, and the re-skin
+        // rides that path — every theme change takes the one route.
+        group.onSelectionChanged: evt =>
+          if evt.selectedIndex >= 0 && evt.selectedIndex < ids.size then
+            chooseTheme(ids(evt.selectedIndex))
+        synchronized:
+          themeGroup = Some(group)
+          themeItems = items.map((t, item) => (t.id, item)).toMap
+      case _ => ()
+
+  /**
+   * The user picked a theme: write the `theme` settings key so the choice
+   * survives the session. The re-skin is not done here — the backend's change
+   * fire reaches [[themeChanged]], which hands the work to [[themeApplier]].
+   */
+  private def chooseTheme(id: String): Unit = synchronized:
+    settingsRef.set("theme", id)
+
+  /**
+   * Mark the active theme in the Themes submenu — a silent selection, so the
+   * group clears the other members without firing a selection event (which
+   * would write the key back). The mark is resolved under the monitor; the
+   * native write runs outside it.
+   */
+  private def markActiveTheme(): Unit =
+    val mark = synchronized:
+      val active = activeTheme
+      themeGroup.flatMap: group =>
+        themeItems.get(active.id).flatMap: item =>
+          val index = group.items.indexWhere(_ eq item)
+          if index >= 0 then Some((group, index)) else None
+    mark match
+      case Some((group, index)) => group.selectIndex(index)
+      case None                 => ()
 
   // --- editor framework (IdeHost) -------------------------------------------------------------
 

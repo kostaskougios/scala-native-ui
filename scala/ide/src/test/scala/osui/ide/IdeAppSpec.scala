@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
 import osui.common.Subscription
+import osui.ui.RadioMenuItem
 import osui.ui.TextArea
 import osui.ui.Ui
 
@@ -70,13 +71,14 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
     onUi:
       val app = IdeApp.boot()
 
-      // The menu bar carries the application menu first, then File and Edit;
-      // a plugin could hang more off.
-      app.menuBar.menus.map(_.title) should contain allOf ("AIDE", "File", "Edit")
+      // The menu bar carries the application menu first, then File, Edit and
+      // View; a plugin could hang more off.
+      app.menuBar.menus.map(_.title) should contain allOf ("AIDE", "File", "Edit", "View")
       app.menuBar.menus.map(_.title).head shouldBe "AIDE"
       app.menu("AIDE") shouldBe defined
       app.menu("File") shouldBe defined
       app.menu("Edit") shouldBe defined
+      app.menu("View") shouldBe defined
       app.menu("Nope") shouldBe empty
 
       // The core commands and their default bindings are in place.
@@ -413,9 +415,10 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
 
     /** Write a value and fire the change listeners, as a store does on a
       * reload of a user-edited file. */
-    def set(key: String, value: String): Unit = synchronized:
-      values = values.updated(key, value)
-      listeners.values.toSeq.foreach(_())
+    override def set(key: String, value: String): Unit = synchronized:
+      if values.get(key) != Some(value) then
+        values = values.updated(key, value)
+        listeners.values.toSeq.foreach(_())
 
     override def onChange(listener: () => Unit): Subscription = synchronized:
       val sub = Subscription(subCounter.incrementAndGet())
@@ -541,3 +544,76 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
       val area = output.content.get.asInstanceOf[TextArea]
       area.text should include("while no window")
+
+  // --- themes menu -----------------------------------------------------------------
+
+  /** The radio items the Themes submenu lists, in menu order. */
+  private def themeItemsOf(app: IdeApp): Seq[RadioMenuItem] =
+    app.themesMenu.get.items.collect { case r: RadioMenuItem => r }
+
+  /** The titles of the items the group currently marks. */
+  private def markedThemes(app: IdeApp): Seq[String] =
+    themeItemsOf(app).filter(_.selected).map(_.title)
+
+  "Themes menu" should "list the built-ins under View with the active one marked" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.menu("View") shouldBe defined
+      app.themesMenu shouldBe defined
+
+      // The built-ins are listed, in menu order, and with no `theme` key yet
+      // the system theme is the one in force — and the one marked.
+      themeItemsOf(app).map(_.title) shouldBe Seq("System", "Light", "Dark")
+      markedThemes(app) shouldBe Seq("System")
+
+  it should "write the key and re-skin the windows when one is picked" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+
+      // No settings backend: the in-memory default carries the choice, and
+      // the pick rides the same theme path a file edit does.
+      val dark = themeItemsOf(app).find(_.title == "Dark").get
+      Ui.simulateMenuSelect(dark)
+
+      app.settings.get("theme") shouldBe Some("dark")
+
+      // The re-skin runs on the host's theme thread: wait for it to land.
+      waitFor("the window re-skinned") { win.window.appearance == Appearance.Dark }
+      assertPalette(win.editor.textArea, Theme.Dark.background, Theme.Dark.foreground)
+
+      // The mark moved with the theme.
+      markedThemes(app) shouldBe Seq("Dark")
+
+  it should "list a theme store's themes, a store theme replacing its built-in" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+
+      // A user file customising the dark built-in, plus a theme of its own.
+      val custom = Theme(
+        "dark",
+        "Dark (custom)",
+        Appearance.Dark,
+        Rgb(0.10, 0.10, 0.10, 1.0),
+        Rgb(0.85, 0.85, 0.85, 1.0)
+      )
+      val ocean = Theme(
+        "ocean",
+        "Ocean",
+        Appearance.Light,
+        Rgb(0.95, 0.98, 1.00, 1.0),
+        Rgb(0.05, 0.10, 0.20, 1.0)
+      )
+      app.registerThemeStore(new ThemeStore:
+        override def themes: Seq[Theme] = Seq(custom, ocean))
+
+      // The built-ins keep their order; the store's dark replaces the
+      // built-in of the same id, and the extra theme follows.
+      themeItemsOf(app).map(_.title) shouldBe
+        Seq("System", "Light", "Dark (custom)", "Ocean")
+
+      // With no `theme` key the system theme is still the one in force.
+      markedThemes(app) shouldBe Seq("System")

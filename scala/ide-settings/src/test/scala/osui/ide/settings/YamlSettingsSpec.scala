@@ -105,3 +105,37 @@ class YamlSettingsSpec extends AnyFlatSpec with Matchers:
 
     dropped.get() shouldBe 0
     kept.get() shouldBe 1
+
+  it should "write a value through set, persist it and fire the subscribers" in:
+    val dir = Files.createTempDirectory("aide-settings")
+    val file = dir.resolve("settings.yaml")
+    val settings = new YamlSettings(file)
+    settings.load()
+
+    val fired = new AtomicInteger(0)
+    settings.onChange(() => fired.incrementAndGet())
+
+    settings.set("theme", "dark")
+    settings.get("theme") shouldBe Some("dark")
+    fired.get() shouldBe 1
+
+    // The write persisted: a fresh store on the same file reads it back.
+    val reread = new YamlSettings(file)
+    reread.load()
+    reread.get("theme") shouldBe Some("dark")
+    reread.error shouldBe empty
+
+    // Writing the value the key already holds changes nothing.
+    settings.set("theme", "dark")
+    fired.get() shouldBe 1
+
+  it should "keep the value when the write cannot be persisted" in:
+    val dir = Files.createTempDirectory("aide-settings")
+    // A directory sits where the file would be: the write fails, and the
+    // store still carries the value for this session.
+    val blocked = Files.createDirectory(dir.resolve("settings.yaml"))
+    val settings = new YamlSettings(blocked)
+
+    settings.set("theme", "dark")
+    settings.get("theme") shouldBe Some("dark")
+    settings.error.isDefined shouldBe true

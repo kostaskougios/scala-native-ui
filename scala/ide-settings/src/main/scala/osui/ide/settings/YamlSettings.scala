@@ -88,6 +88,19 @@ final class YamlSettings(val file: Path, val pollMs: Int = 1000) extends Setting
     if changed then fireListeners()
 
   /**
+   * Write `value` under `key` and persist the store to the file, then fire the
+   * change listeners — the write path the Themes menu uses to record the
+   * active theme. A write that cannot be persisted still updates the store for
+   * this session (the reason lands in [[error]]); the listeners fire on this
+   * thread, as with a reload.
+   */
+  def set(key: String, value: String): Unit = synchronized:
+    if values.get(key) != Some(value) then
+      values = values.updated(key, value)
+      save()
+      fireListeners()
+
+  /**
    * Write the store's values back to the file in the nested form, and return
    * whether the write succeeded. A failed write leaves the store as it was.
    */
