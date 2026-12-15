@@ -168,3 +168,36 @@ class SettingsPluginSpec extends AnyFlatSpec with Matchers:
       // file.new's own default is cmd+n — the stale override is gone.
       app.commands.bindingOf("file.new").map(_.spec) contains "cmd+n"
     }
+
+  "SettingsPlugin themes" should "register the theme store, listing the built-ins" in:
+    startApp()
+    freshDir()
+    onUi:
+      val app = IdeApp.boot()
+      // No theme files of its own: the built-ins are what the host lists, and
+      // with no `theme` key the system theme is the one in force.
+      app.themes.map(_.id) shouldBe Seq("system", "light", "dark")
+      app.activeTheme.id shouldBe "system"
+
+  it should "discover user theme files on boot" in:
+    startApp()
+    val dir = freshDir()
+    val themes = dir.resolve("themes")
+    Files.createDirectories(themes)
+    writeFile(
+      themes.resolve("ocean.yaml"),
+      "displayName: Ocean\nappearance: dark\n",
+      System.currentTimeMillis()
+    )
+    onUi:
+      val app = IdeApp.boot()
+      app.themes.map(_.id) should contain("ocean")
+      app.themes.find(_.id == "ocean").map(_.displayName) shouldBe Some("Ocean")
+
+  it should "resolve the active theme from the theme settings key" in:
+    startApp()
+    val dir = freshDir()
+    writeFile(dir.resolve("settings.yaml"), "theme: dark\n", System.currentTimeMillis())
+    onUi:
+      val app = IdeApp.boot()
+      app.activeTheme.id shouldBe "dark"

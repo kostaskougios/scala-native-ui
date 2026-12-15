@@ -65,6 +65,11 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private var settingsRef: Settings = new MemorySettings()
 
+  // --- themes ------------------------------------------------------------------
+
+  /** The plugin-supplied source of user themes, until one registers. */
+  private var themeStoreRef: Option[ThemeStore] = None
+
   // --- editor framework ----------------------------------------------------------
 
   /** File extension (normalised: lower-case, no dot) → editor configuration. */
@@ -300,6 +305,35 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       settingsRef = settings
       reportInfo("settings backend registered")
+
+  // --- themes (IdeHost) ------------------------------------------------------------------
+
+  override def themes: Seq[Theme] = synchronized(themeList)
+
+  override def activeTheme: Theme = synchronized:
+    val id = settingsRef
+      .get("theme")
+      .map(_.trim)
+      .filter(_.nonEmpty)
+      .getOrElse(Theme.System.id)
+    themeList.find(_.id == id).getOrElse(Theme.System)
+
+  override def registerThemeStore(store: ThemeStore): Unit =
+    synchronized:
+      themeStoreRef = Some(store)
+      reportInfo("theme store registered")
+
+  /**
+   * The built-in themes followed by the store's, a store theme replacing a
+   * built-in of the same id — so a user file can customise `dark` without
+   * losing the rest. Built-ins keep their order; extra user themes follow in
+   * discovery order. Called under the host's monitor.
+   */
+  private def themeList: Seq[Theme] =
+    val user = themeStoreRef.toSeq.flatMap(_.themes)
+    val byId = user.map(t => (t.id, t)).toMap
+    val replaced = Theme.builtIns.map(t => byId.getOrElse(t.id, t))
+    replaced ++ user.filterNot(t => Theme.builtIns.exists(_.id == t.id))
 
   // --- editor framework (IdeHost) -------------------------------------------------------------
 

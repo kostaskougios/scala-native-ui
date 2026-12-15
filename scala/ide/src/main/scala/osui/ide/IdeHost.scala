@@ -69,6 +69,25 @@ trait IdeHost:
   /** Replace the settings backend (the `ide-settings` plugin's YAML store). */
   def registerSettings(settings: Settings): Unit
 
+  // --- themes ----------------------------------------------------------------
+
+  /**
+   * Every theme the IDE knows: the built-ins ([[Theme.builtIns]]) followed by
+   * the registered [[ThemeStore]]'s themes, a store theme replacing a built-in
+   * of the same id.
+   */
+  def themes: Seq[Theme]
+
+  /** The theme in force — the one the `theme` settings key names, falling back
+    * to [[Theme.System]] when the key is absent or names no known theme. */
+  def activeTheme: Theme
+
+  /**
+   * Replace the theme store (the `ide-settings` plugin's store of the files
+   * under `~/.aide/themes`). The built-ins remain listed regardless.
+   */
+  def registerThemeStore(store: ThemeStore): Unit
+
   // --- commands ------------------------------------------------------------
 
   /** The command registry: commands, key bindings and their dispatch. */

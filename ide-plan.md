@@ -68,17 +68,19 @@ palette and makes the IDE follow (or override) the OS.
 
 ### 1.2 Theme model & storage (`ide` core + `ide-settings`)
 
-- [ ] A theme is a named palette — id, display name, appearance
+- [x] A theme is a named palette — id, display name, appearance
   (`system` | `light` | `dark`), editor background, editor foreground (and
   later accent / selection / gutter colours) — stored as YAML at
   `~/.aide/themes/<id>.yaml`.
-- [ ] Built-in themes: `system` (follow the OS appearance), `light` and `dark`
+- [x] Built-in themes: `system` (follow the OS appearance), `light` and `dark`
   (force it), so the IDE is usable out of the box.
-- [ ] Theme discovery: list the files under `~/.aide/themes/`; a missing or
+- [x] Theme discovery: list the files under `~/.aide/themes/`; a missing or
   corrupt file falls back to the built-ins and never crashes (the same contract
   the settings store follows).
 - [ ] A settings key (e.g. `theme: system`) in `~/.aide/settings.yaml` selects
   the active theme; the existing auto-reload applies a change without a restart.
+  (Key resolution is in place — `activeTheme` reads it — the auto-reload
+  subscription lands with §1.3.)
 
 ### 1.3 Applying the theme (`ide` core)
 

@@ -17,6 +17,8 @@ import osui.ide.IdeHost
 import osui.ide.IdePanel
 import osui.ide.IdeWindow
 import osui.ide.Settings
+import osui.ide.Theme
+import osui.ide.ThemeStore
 
 import java.nio.file.Path
 import scala.collection.mutable
@@ -129,6 +131,9 @@ private final class RecordingHost extends IdeHost:
     unused("onProjectChanged")
   override def settings: Settings = unused("settings")
   override def registerSettings(settings: Settings): Unit = unused("registerSettings")
+  override def themes: Seq[Theme] = unused("themes")
+  override def activeTheme: Theme = unused("activeTheme")
+  override def registerThemeStore(store: ThemeStore): Unit = unused("registerThemeStore")
   override def editorConfig(path: Path): Option[EditorConfig] = unused("editorConfig")
   override def activeEditor: Option[FileEditor] = unused("activeEditor")
   override def openFile(path: Path): Unit = unused("openFile")
