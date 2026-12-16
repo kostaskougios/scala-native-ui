@@ -78,6 +78,36 @@
 
 @end
 
+// ---------------------------------------------------------------------------
+// The tab view accepts the first mouse
+//
+// A click that lands while the window is NOT its key (focused) window is
+// consumed by window activation instead of reaching the view under the cursor,
+// unless that view answers YES to `acceptsFirstMouse:`. NSTabView answers NO
+// (the NSView default), so a tab click on a non-key window only activates the
+// window — the clicked tab is never selected and never highlights. The app is
+// often launched in the background (a terminal, an editor's integrated
+// terminal), where macOS may refuse to activate the process, so the window is
+// frequently not key and the FIRST tab click is swallowed; whether a click
+// lands then depends only on the window's focus state, which reads as the click
+// failing "randomly". Accepting the first mouse makes the tab view receive the
+// click even when the window is not yet key — AppKit then makes the window key
+// as a side effect — so a tab click always activates the tab it landed on.
+// ---------------------------------------------------------------------------
+@interface OsuiTabView : NSTabView
+@end
+
+@implementation OsuiTabView
+
+// Deliver the click to the tab view even when the window is not key, so a tab
+// pick is never swallowed by window activation.
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  (void)event;
+  return YES;
+}
+
+@end
+
 // The target for the tab strip with the given handle, or NULL. Must be called
 // on the main thread (the dictionary is main-thread only), which is always
 // the case inside an osui_on_main block.
@@ -101,7 +131,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
   osui_on_main(^{
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
-      tabView = [[NSTabView alloc] initWithFrame:frame];
+      tabView = [[OsuiTabView alloc] initWithFrame:frame];
 
       OsuiTabStripTarget *target =
           [[OsuiTabStripTarget alloc] initWithHandle:(jlong)(intptr_t)tabView];
