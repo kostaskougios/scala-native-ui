@@ -1,5 +1,7 @@
 package osui.ide
 
+import java.nio.file.Path
+
 /**
  * The source of user-defined themes: the YAML files under
  * `~/.aide/themes/<id>.yaml`.
@@ -17,3 +19,10 @@ package osui.ide
 trait ThemeStore:
   /** The themes the store discovered, in a stable order. Never throws. */
   def themes: Seq[Theme]
+
+  /**
+   * Create a theme named `displayName`, seeded from `template`, and return its
+   * file path. A store that does not support creation returns `None`; failures
+   * are reported the same way rather than thrown.
+   */
+  def createTheme(displayName: String, template: Theme): Option[Path] = None

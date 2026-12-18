@@ -3,6 +3,7 @@ package osui.ide.settings
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
+import osui.common.Rgb
 import osui.ide.Theme
 
 import java.nio.charset.StandardCharsets
@@ -114,3 +115,41 @@ class YamlThemeStoreSpec extends AnyFlatSpec with Matchers:
     val bg = new YamlThemeStore(dir).themes.head.background
     bg.red shouldBe (1.0 +- 0.0001)
     bg.green shouldBe (0.0 +- 0.0001)
+
+  it should "create a hand-editable theme seeded from the supplied palette" in:
+    val store = new YamlThemeStore(freshDir())
+    val source = Theme(
+      "source",
+      "Source",
+      Appearance.Dark,
+      Rgb(0.12, 0.23, 0.34, 0.8),
+      Rgb(0.91, 0.82, 0.73, 1.0)
+    )
+
+    val path = store.createTheme("Ocean: Blue", source).get
+    path.getFileName.toString shouldBe "ocean-blue.yaml"
+    Files.readString(path, StandardCharsets.UTF_8) should include("displayName: \"Ocean: Blue\"")
+    store.themes should contain (Theme(
+      "ocean-blue",
+      "Ocean: Blue",
+      Appearance.Dark,
+      source.background,
+      source.foreground
+    ))
+
+  it should "make generated identifiers unique against built-ins and existing files" in:
+    val dir = freshDir()
+    writeTheme(dir, "ocean-blue.yaml", "not valid yaml\n")
+    val store = new YamlThemeStore(dir)
+
+    store.createTheme("Dark", Theme.Dark).get.getFileName.toString shouldBe "dark-2.yaml"
+    store.createTheme("Ocean Blue", Theme.Light).get.getFileName.toString shouldBe
+      "ocean-blue-2.yaml"
+
+  it should "return no path for an empty name or an unwritable theme directory" in:
+    val parent = freshDir()
+    val blocked = parent.resolve("not-a-directory")
+    Files.writeString(blocked, "file", StandardCharsets.UTF_8)
+
+    new YamlThemeStore(freshDir()).createTheme("  ", Theme.Light) shouldBe empty
+    new YamlThemeStore(blocked).createTheme("Blocked", Theme.Light) shouldBe empty

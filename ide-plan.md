@@ -180,11 +180,11 @@ editing turns the theme store into something the IDE can grow on its own.
 
 ### 3.2 Creating the theme file (`ide` core + `ide-settings`)
 
-- [ ] The `ThemeStore` SPI gains a creation method — the storage stays with
+- [x] The `ThemeStore` SPI gains a creation method — the storage stays with
   the plugin that owns the files — writing `~/.aide/themes/<id>.yaml` and
   answering its path, or nothing when the file cannot be written (the store
   never throws).
-- [ ] `YamlThemeStore` implements it: the id is derived from the name
+- [x] `YamlThemeStore` implements it: the id is derived from the name
   (lower-cased, punctuation folded to `-`), made unique against the existing
   theme files and the built-ins, and the palette is seeded from the theme in
   force — hand-editable YAML that reads back through the store's own parser.
