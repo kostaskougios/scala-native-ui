@@ -97,9 +97,35 @@
 // ---------------------------------------------------------------------------
 static NSColor *osui_blend_colors(NSColor *background, NSColor *foreground, CGFloat fraction);
 
+enum {
+  OsuiVerticalAlignmentTop = 0,
+  OsuiVerticalAlignmentCenter = 1,
+  OsuiVerticalAlignmentBottom = 2
+};
+
+static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
+    jint alignment, BOOL isFlipped) {
+  NSDictionary *attributes = @{NSFontAttributeName: font};
+  CGFloat textHeight = [text sizeWithAttributes:attributes].height;
+  CGFloat height = MIN(NSHeight(frame), textHeight);
+  CGFloat y = NSMidY(frame) - height / 2.0;
+  if (alignment == OsuiVerticalAlignmentTop) {
+    y = isFlipped ? NSMinY(frame) : NSMaxY(frame) - height;
+  } else if (alignment == OsuiVerticalAlignmentBottom) {
+    y = isFlipped ? NSMaxY(frame) - height : NSMinY(frame);
+  }
+  return NSMakeRect(
+      NSMinX(frame),
+      y,
+      NSWidth(frame),
+      height
+  );
+}
+
 @interface OsuiTabView : NSTabView
 @property(nonatomic) BOOL showsCloseButtons;
 @property(nonatomic) BOOL userEnabled;
+@property(nonatomic) jint labelVerticalAlignment;
 @property(nonatomic, copy) NSColor *headerBackground;
 @property(nonatomic, copy) NSColor *headerForeground;
 - (NSRect)frameForTabAtIndex:(NSInteger)index;
@@ -165,7 +191,9 @@ static NSColor *osui_blend_colors(NSColor *background, NSColor *foreground, CGFl
     CGFloat textWidth = NSWidth(tabFrame) - (self.showsCloseButtons ? 34.0 : 16.0);
     NSRect textFrame = NSMakeRect(NSMinX(tabFrame) + 8.0,
         NSMinY(tabFrame), MAX(0.0, textWidth), NSHeight(tabFrame));
-    [label drawInRect:textFrame withAttributes:labelAttributes];
+    [label drawInRect:osui_text_rect(
+        textFrame, label, font, self.labelVerticalAlignment, self.isFlipped)
+        withAttributes:labelAttributes];
 
     if (self.showsCloseButtons) {
       NSDictionary *closeAttributes = @{
@@ -174,7 +202,10 @@ static NSColor *osui_blend_colors(NSColor *background, NSColor *foreground, CGFl
       };
       NSRect closeFrame = NSMakeRect(NSMaxX(tabFrame) - 22.0,
           NSMinY(tabFrame), 16.0, NSHeight(tabFrame));
-      [@"×" drawInRect:closeFrame withAttributes:closeAttributes];
+      NSString *closeLabel = @"×";
+      [closeLabel drawInRect:osui_text_rect(
+          closeFrame, closeLabel, closeFont, self.labelVerticalAlignment, self.isFlipped)
+          withAttributes:closeAttributes];
     }
   }
 }
@@ -275,6 +306,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
       tabView = [[OsuiTabView alloc] initWithFrame:frame];
       tabView.showsCloseButtons = NO;
       tabView.userEnabled = YES;
+      tabView.labelVerticalAlignment = OsuiVerticalAlignmentCenter;
       tabView.headerBackground = [NSColor controlBackgroundColor];
       tabView.headerForeground = [NSColor labelColor];
 
@@ -302,6 +334,33 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetClosable(JNIEnv *en
     [tabView setTabViewType:closable ? NSNoTabsNoBorder : NSTopTabsBezelBorder];
     [tabView setNeedsDisplay:YES];
   });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle, jint alignment) {
+  (void)env;
+  (void)thiz;
+  if (alignment < OsuiVerticalAlignmentTop || alignment > OsuiVerticalAlignmentBottom) {
+    alignment = OsuiVerticalAlignmentCenter;
+  }
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (!tabView) return;
+    tabView.labelVerticalAlignment = alignment;
+    [tabView setNeedsDisplay:YES];
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTabStripGetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block jint alignment = OsuiVerticalAlignmentCenter;
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (tabView) alignment = tabView.labelVerticalAlignment;
+  });
+  return alignment;
 }
 
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetPalette(JNIEnv *env, jobject thiz,

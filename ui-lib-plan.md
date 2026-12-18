@@ -50,6 +50,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 - [x] **Button** — text, enable/disable, visibility, bounds, click event
 - [x] Label / static text (incl. multi-line, alignment)
+- [x] Vertical text alignment (`Top` / `Center` / `Bottom`) exposed by the common
+  Scala API and bridged to the native tab-strip and tree-row label renderers
 - [x] Dark-mode legibility: every widget that draws text with an `NSTextField`
   (label, tree/list cells, status bar, text field, calendar, search field,
   combo box, password field) is given a text colour that adapts to the

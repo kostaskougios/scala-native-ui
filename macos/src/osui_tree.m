@@ -6,6 +6,12 @@
 #include "osui_internal.h"
 #include "osui_jni.h"
 
+enum {
+  OsuiVerticalAlignmentTop = 0,
+  OsuiVerticalAlignmentCenter = 1,
+  OsuiVerticalAlignmentBottom = 2
+};
+
 // The flat index of the node currently selected in `tree`, or -1 when nothing
 // is selected. Declared here so the delegate (defined below) can call it; the
 // definition follows the target implementation.
@@ -63,6 +69,7 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 @interface OsuiTreeCell : NSView
 @property(nonatomic, retain) NSImageView *imageView;
 @property(nonatomic, retain) NSTextField *labelField;
+@property(nonatomic) jint labelVerticalAlignment;
 @end
 
 @implementation OsuiTreeCell
@@ -76,11 +83,13 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
     [self addSubview:_imageView];
 
     _labelField = [[NSTextField alloc] init];
+    _labelVerticalAlignment = OsuiVerticalAlignmentCenter;
     [_labelField setEditable:NO];
     [_labelField setSelectable:NO];
     [_labelField setDrawsBackground:NO];
     [_labelField setBordered:NO];
     [_labelField setBezeled:NO];
+    [_labelField setFont:[NSFont systemFontOfSize:13.0]];
     // The label's colour must adapt to the surface: an `NSTextField` built in
     // code without a colour keeps the toolkit's fixed default, which is a dark
     // glyph that disappears on a dark-mode row. `labelColor` is the semantic
@@ -96,8 +105,19 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
   [super layout];
   CGFloat h = self.bounds.size.height;
   CGFloat w = self.bounds.size.width;
+  CGFloat labelHeight = ceil(_labelField.font.ascender - _labelField.font.descender +
+      _labelField.font.leading);
+  labelHeight = MIN(h, labelHeight);
+  CGFloat labelY = (h - labelHeight) / 2.0;
+  if (_labelVerticalAlignment == OsuiVerticalAlignmentTop) {
+    labelY = self.isFlipped ? 0.0 : h - labelHeight;
+  } else if (_labelVerticalAlignment == OsuiVerticalAlignmentBottom) {
+    labelY = self.isFlipped ? h - labelHeight : 0.0;
+  }
   [_imageView setFrame:NSMakeRect(4.0, (h - 18.0) / 2.0, 18.0, 18.0)];
-  [_labelField setFrame:NSMakeRect(28.0, 0.0, MAX(w - 30.0, 10.0), h)];
+  [_labelField setFrame:NSMakeRect(
+      28.0, labelY, MAX(w - 30.0, 10.0), labelHeight
+  )];
 }
 
 - (void)dealloc {
@@ -134,6 +154,8 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
 /// The scroll view the tree is embedded in. Geometry and visibility are
 /// applied to it; retained for the tree's lifetime.
 @property(nonatomic, retain) NSScrollView *scrollView;
+/// Vertical placement of each node label, as a VerticalAlignment jniValue.
+@property(nonatomic) jint labelVerticalAlignment;
 /// Set while the bridge makes a programmatic selection, so the delegate stays
 /// silent for it.
 @property(nonatomic) BOOL suppressEvent;
@@ -149,6 +171,7 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
     _icons = [@[] retain];
     _models = [@[] retain];
     _roots = [@[] retain];
+    _labelVerticalAlignment = OsuiVerticalAlignmentCenter;
     _suppressEvent = NO;
   }
   return self;
@@ -230,6 +253,8 @@ static jint osui_tree_selected_flat_index(NSOutlineView *tree);
     [cell setIdentifier:@"osui-tree-cell"];
     [cell setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
   }
+  cell.labelVerticalAlignment = self.labelVerticalAlignment;
+  [cell setNeedsLayout:YES];
 
   // The icon: a system symbol name, or no icon.
   NSString *icon = i < (NSInteger)self.icons.count ? self.icons[(NSUInteger)i] : nil;
@@ -341,6 +366,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobje
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       tree = [[NSOutlineView alloc] initWithFrame:frame];
+      [tree setRowHeight:24.0];
 
       OsuiTreeTarget *target =
           [[OsuiTreeTarget alloc] initWithHandle:(jlong)(intptr_t)tree];
@@ -375,6 +401,43 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobje
     }
   });
   return (jlong)(intptr_t)tree;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle, jint alignment) {
+  (void)env;
+  (void)thiz;
+  if (alignment < OsuiVerticalAlignmentTop || alignment > OsuiVerticalAlignmentBottom) {
+    alignment = OsuiVerticalAlignmentCenter;
+  }
+  NSOutlineView *tree = (NSOutlineView *)(intptr_t)handle;
+  if (!tree) return;
+  osui_on_main(^{
+    OsuiTreeTarget *target = osui_tree_target(handle);
+    if (!target) return;
+    target.labelVerticalAlignment = alignment;
+    for (NSInteger row = 0; row < tree.numberOfRows; row++) {
+      NSView *view = [tree viewAtColumn:0 row:row makeIfNecessary:NO];
+      if (![view isKindOfClass:[OsuiTreeCell class]]) continue;
+      OsuiTreeCell *cell = (OsuiTreeCell *)view;
+      cell.labelVerticalAlignment = alignment;
+      [cell setNeedsLayout:YES];
+      [cell layoutSubtreeIfNeeded];
+    }
+    [tree setNeedsDisplay:YES];
+  });
+}
+
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTreeGetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle) {
+  (void)env;
+  (void)thiz;
+  __block jint alignment = OsuiVerticalAlignmentCenter;
+  osui_on_main(^{
+    OsuiTreeTarget *target = osui_tree_target(handle);
+    if (target) alignment = target.labelVerticalAlignment;
+  });
+  return alignment;
 }
 
 // Replaces the whole tree. `labels` and `parents` are parallel java.lang

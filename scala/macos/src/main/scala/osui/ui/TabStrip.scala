@@ -7,6 +7,7 @@ import osui.common.Subscription
 import osui.common.UiContainer
 import osui.common.UiContextMenu
 import osui.common.UiTabStrip
+import osui.common.VerticalAlignment
 import osui.common.WidgetIds
 import osui.macos.ActionCallback
 import osui.macos.JniBridge
@@ -86,6 +87,11 @@ final class TabStrip private (
   override def tabs: Seq[String] = bridge.nTabStripGetTabs(nativeHandle).toSeq
   override def setTabs(tabs: Seq[String]): Unit =
     bridge.nTabStripSetTabs(nativeHandle, tabs.toArray)
+
+  override def verticalAlignment: VerticalAlignment =
+    VerticalAlignment.fromJni(bridge.nTabStripGetVerticalAlignment(nativeHandle))
+  override def verticalAlignment_=(alignment: VerticalAlignment): Unit =
+    bridge.nTabStripSetVerticalAlignment(nativeHandle, alignment.jniValue)
 
   override def selectedIndex: Int = bridge.nTabStripGetSelectedIndex(nativeHandle)
   override def selectedIndex_=(index: Int): Unit =

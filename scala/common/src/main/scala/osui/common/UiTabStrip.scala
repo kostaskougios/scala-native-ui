@@ -20,6 +20,10 @@ trait UiTabStrip extends UiComponent:
   def tabs: Seq[String]
   def setTabs(tabs: Seq[String]): Unit
 
+  /** Vertical placement of each tab's label. */
+  def verticalAlignment: VerticalAlignment
+  def verticalAlignment_=(alignment: VerticalAlignment): Unit
+
   /** The index of the currently selected tab, or -1 when there are no tabs. */
   def selectedIndex: Int
   def selectedIndex_=(index: Int): Unit

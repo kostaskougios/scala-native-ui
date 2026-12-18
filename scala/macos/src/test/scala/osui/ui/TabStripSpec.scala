@@ -3,6 +3,7 @@ package osui.ui
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
+import osui.common.VerticalAlignment
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -179,6 +180,18 @@ class TabStripSpec extends AnyFlatSpec with Matchers:
       moved.y shouldBe 40
       moved.width shouldBe 260
       moved.height shouldBe 160
+
+  it should "round-trip vertical text alignment through the native layer" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tab Alignment Test", 320, 240)
+      val strip = TabStrip.create(Seq("Alpha"), win)
+      strip.verticalAlignment shouldBe VerticalAlignment.Center
+
+      Seq(VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom).foreach:
+        alignment =>
+          strip.verticalAlignment = alignment
+          strip.verticalAlignment shouldBe alignment
 
   it should "fire a selection event when the user picks a tab" in:
     startApp()

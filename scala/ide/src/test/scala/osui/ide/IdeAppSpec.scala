@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
 import osui.common.Subscription
+import osui.common.VerticalAlignment
 import osui.ui.Button
 import osui.ui.Dialog
 import osui.ui.MenuItem
@@ -245,6 +246,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       win.editorTabs.count shouldBe 1
       win.editorTabs.active.flatMap(_.path) shouldBe empty
       win.editorTabs.strip.tabs shouldBe Seq("Untitled")
+      win.editorTabs.strip.verticalAlignment shouldBe VerticalAlignment.Center
       win.editorTabs.stack.selectedIndex shouldBe 1
 
   it should "open a file in a tab and reuse the tab when it opens again" in:

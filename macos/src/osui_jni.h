@@ -541,6 +541,11 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
 /* Show a custom, left-aligned tab row with a close icon on each tab. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetClosable(JNIEnv *env, jobject thiz,
     jlong handle, jboolean closable);
+/* Set/read the tab labels' vertical placement: 0=top, 1=center, 2=bottom. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle, jint alignment);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTabStripGetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle);
 /* Set/read the tab header's background and foreground sRGB components. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetPalette(JNIEnv *env, jobject thiz,
     jlong handle, jdoubleArray background, jdoubleArray foreground);
@@ -653,6 +658,11 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTableSelect(JNIEnv *en
  * which is also how the initial data arrives right after creation. */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTreeCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h);
+/* Set/read the tree labels' vertical placement: 0=top, 1=center, 2=bottom. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTreeSetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle, jint alignment);
+JNIEXPORT jint JNICALL Java_osui_macos_JniBridge_nTreeGetVerticalAlignment(JNIEnv *env,
+    jobject thiz, jlong handle);
 /* `labels`, `parents` and `icons` are parallel java.lang arrays — one label,
  * one parent index and one system-symbol icon per node ("" for no icon);
  * replaces the whole tree and clears the selection. */

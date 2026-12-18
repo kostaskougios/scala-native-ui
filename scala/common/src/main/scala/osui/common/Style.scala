@@ -28,6 +28,19 @@ object Alignment:
     case 2 => End
     case _ => Start
 
+/** Vertical placement of text inside a widget or row. */
+enum VerticalAlignment(val jniValue: Int):
+  case Top extends VerticalAlignment(0)
+  case Center extends VerticalAlignment(1)
+  case Bottom extends VerticalAlignment(2)
+
+object VerticalAlignment:
+  /** Decode a JNI integer; unknown codes use the centered default. */
+  def fromJni(code: Int): VerticalAlignment = code match
+    case 0 => Top
+    case 2 => Bottom
+    case _ => Center
+
 /** Horizontal size policy for layout. */
 enum SizePolicy:
   case Fixed, Expand, Shrink

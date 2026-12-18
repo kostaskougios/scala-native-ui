@@ -550,6 +550,9 @@ class JniBridge:
   // counterpart: the Scala class derives it from the selection.
   @native def nTabStripCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
   @native def nTabStripSetClosable(handle: Long, closable: Boolean): Unit
+  /** VerticalAlignment jniValue: 0=top, 1=center, 2=bottom. */
+  @native def nTabStripSetVerticalAlignment(handle: Long, alignment: Int): Unit
+  @native def nTabStripGetVerticalAlignment(handle: Long): Int
   @native def nTabStripSetPalette(
       handle: Long,
       background: Array[Double],
@@ -640,6 +643,9 @@ class JniBridge:
   // the selection), which is also how the initial data arrives right after
   // creation.
   @native def nTreeCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  /** VerticalAlignment jniValue: 0=top, 1=center, 2=bottom. */
+  @native def nTreeSetVerticalAlignment(handle: Long, alignment: Int): Unit
+  @native def nTreeGetVerticalAlignment(handle: Long): Int
   /** Parallel `labels` / `parents` / `icons` arrays; replaces the whole tree
     * and clears the selection. `icons` is parallel to `labels` (the system
     * symbol name, or "" for none). */

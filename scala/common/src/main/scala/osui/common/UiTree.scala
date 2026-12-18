@@ -25,6 +25,10 @@ trait UiTree extends UiComponent:
   def nodes: Seq[TreeNode]
   def setNodes(nodes: Seq[TreeNode]): Unit
 
+  /** Vertical placement of each node's label within its row. */
+  def verticalAlignment: VerticalAlignment
+  def verticalAlignment_=(alignment: VerticalAlignment): Unit
+
   /**
    * Whether the node at `index` is expanded (its children are visible). An
    * out-of-range index is not expanded. Writing it expands or collapses the

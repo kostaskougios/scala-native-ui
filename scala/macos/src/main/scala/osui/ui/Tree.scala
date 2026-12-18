@@ -8,6 +8,7 @@ import osui.common.TreeNode
 import osui.common.UiContainer
 import osui.common.UiContextMenu
 import osui.common.UiTree
+import osui.common.VerticalAlignment
 import osui.common.WidgetIds
 import osui.macos.ActivationCallback
 import osui.macos.JniBridge
@@ -105,6 +106,11 @@ final class Tree private (
       nativeHandle, nodes.map(_.label).toArray, nodes.map(_.parent).toArray,
       nodes.map(_.icon).toArray
     )
+
+  override def verticalAlignment: VerticalAlignment =
+    VerticalAlignment.fromJni(bridge.nTreeGetVerticalAlignment(nativeHandle))
+  override def verticalAlignment_=(alignment: VerticalAlignment): Unit =
+    bridge.nTreeSetVerticalAlignment(nativeHandle, alignment.jniValue)
 
   override def isExpanded(index: Int): Boolean =
     bridge.nTreeIsExpanded(nativeHandle, index)

@@ -4,6 +4,7 @@ import osui.common.TreeNode
 import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiTimer
+import osui.common.VerticalAlignment
 import osui.ide.IdeHost
 import osui.ide.IdePanel
 import osui.ide.IdePlugin
@@ -89,6 +90,7 @@ final class FileTreePlugin extends IdePlugin:
   /** Build the content: the tree, wired to open what it activates. */
   private def createContent(stack: UiContainer): UiComponent =
     val created = Tree.create(Nil, stack, IdeWindow.PanelArea)
+    created.verticalAlignment = VerticalAlignment.Center
     created.onItemActivated(e => activate(e.index))
     tree = Some(created)
     fill(created)

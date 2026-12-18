@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
 import osui.common.TreeNode
+import osui.common.VerticalAlignment
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -208,6 +209,18 @@ class TreeSpec extends AnyFlatSpec with Matchers:
       moved.y shouldBe 40
       moved.width shouldBe 260
       moved.height shouldBe 160
+
+  it should "round-trip vertical label alignment through the native layer" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tree Alignment Test", 340, 280)
+      val tree = Tree.create(Nodes, win)
+      tree.verticalAlignment shouldBe VerticalAlignment.Center
+
+      Seq(VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom).foreach:
+        alignment =>
+          tree.verticalAlignment = alignment
+          tree.verticalAlignment shouldBe alignment
 
   it should "fire a selection event when the user picks a node" in:
     startApp()

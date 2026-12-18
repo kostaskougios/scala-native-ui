@@ -2,6 +2,7 @@ package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import osui.common.VerticalAlignment
 import osui.ide.files.FileTreePlugin
 import osui.ui.Tree
 import osui.ui.Ui
@@ -123,6 +124,7 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
         dir.getFileName.toString, "notes", "alpha.txt", "zebra.md", "inner.txt"
       )
       tree.nodes.map(_.parent) shouldBe Seq(-1, 0, 0, 0, 1)
+      tree.verticalAlignment shouldBe VerticalAlignment.Center
       // The root starts expanded, so its top level shows at once.
       tree.isExpanded(0) shouldBe true
 

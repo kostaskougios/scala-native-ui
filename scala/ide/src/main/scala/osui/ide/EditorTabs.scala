@@ -1,5 +1,6 @@
 package osui.ide
 
+import osui.common.VerticalAlignment
 import osui.ui.Autoresize
 import osui.ui.Label
 import osui.ui.ListBox
@@ -52,6 +53,7 @@ final class EditorTabs private[ide] (
   private[ide] val strip: TabStrip =
     val t = TabStrip.create(Nil, window.rightPane, IdeWindow.TabArea)
     t.setClosable(true)
+    t.verticalAlignment = VerticalAlignment.Center
     // The strip follows the pane's width and stays pinned to its top edge —
     // the same mask the drag strip carries.
     Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
