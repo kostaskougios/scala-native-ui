@@ -70,6 +70,33 @@ static OsuiSplitTarget *osui_split_target(jlong handle) {
 #define OSUI_SPLIT_HORIZONTAL 0
 #define OSUI_SPLIT_VERTICAL   1
 
+@interface OsuiSplitView : NSSplitView
+@end
+
+@implementation OsuiSplitView
+
+// Keep the divider anchored to its last leading-edge position as the split
+// view resizes. The trailing pane absorbs the size change, as expected for a
+// dock beside an editor; after the user drags the divider, that new position
+// becomes the one the next resize preserves.
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+  BOOL vertical = [self isVertical];
+  NSArray<NSView *> *panes = [self subviews];
+  CGFloat leadingExtent = 0;
+  if (panes.count > 1) {
+    NSRect leadingFrame = panes[0].frame;
+    leadingExtent = vertical ? NSWidth(leadingFrame) : NSHeight(leadingFrame);
+  }
+
+  [super resizeSubviewsWithOldSize:oldSize];
+
+  if (panes.count > 1) {
+    [self setPosition:leadingExtent ofDividerAtIndex:0];
+  }
+}
+
+@end
+
 // The position of the split view's first divider, or 0 when it holds fewer
 // than two panes — there is no divider. The position is measured from the
 // leading edge in the split view's own coordinate system, which is flipped
@@ -133,7 +160,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nSplitPaneCreate(JNIEnv *env, 
   osui_on_main(^{
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
-      split = [[NSSplitView alloc] initWithFrame:frame];
+      split = [[OsuiSplitView alloc] initWithFrame:frame];
       // Horizontal (panes side by side) is a vertical split view in AppKit
       // terms — the dividers run up and down; Vertical (panes stacked) is the
       // opposite. The orientation is fixed at creation.

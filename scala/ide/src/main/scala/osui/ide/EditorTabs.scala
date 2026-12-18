@@ -44,14 +44,14 @@ final class EditorTabs private[ide] (
 
   /** The stack of editor cards below the strip; it fills what is left. */
   private[ide] val stack: Stack =
-    val s = Stack.create(window.rightPane, IdeWindow.EditorArea)
+    val s = Stack.create(window.rightPane, window.editorArea)
     // The stack fills the right pane and follows its resize.
     Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
     s
 
   /** The tab strip, added after the stack so it stays frontmost for clicks. */
   private[ide] val strip: TabStrip =
-    val t = TabStrip.create(Nil, window.rightPane, IdeWindow.TabArea)
+    val t = TabStrip.create(Nil, window.rightPane, window.tabArea)
     t.setClosable(true)
     t.verticalAlignment = VerticalAlignment.Center
     // The strip follows the pane's width and stays pinned to its top edge —
@@ -64,7 +64,7 @@ final class EditorTabs private[ide] (
   // stack follows. The label is built inside the stack and then adopted as a
   // card.
   private val placeholder: Label =
-    Label.create(PlaceholderText, stack, IdeWindow.EditorArea)
+    Label.create(PlaceholderText, stack, window.editorArea)
   stack.add(placeholder)
   stack.selectedIndex = 0
 
@@ -156,7 +156,7 @@ final class EditorTabs private[ide] (
   private def newTab(): FileEditor =
     // The text area is created in the stack and adopted as its card: the
     // adoption is what gives it the fill mask and hides it until shown.
-    val area = TextArea.create("", stack, IdeWindow.EditorArea)
+    val area = TextArea.create("", stack, window.editorArea)
     stack.add(area)
     // The popup floats over the window (not over the cards), created after
     // the split so it stays frontmost when shown.

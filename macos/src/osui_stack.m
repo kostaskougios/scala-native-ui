@@ -85,15 +85,17 @@ static NSView *osui_stack_card_view(NSView *view) {
   return top;
 }
 
-// Parent `view` into `stack` as a hidden card. A no-op if the view is already
-// a card of the stack. Must be called on the main thread.
+// Parent `view` into `stack` as a hidden, resizable card. A view already in the
+// stack is kept in place but still gets the card's resize and visibility state.
+// Must be called on the main thread.
 static void osui_stack_add_card(NSStackView *stack, NSView *view) {
   if (!stack || !view) return;
   NSView *card = osui_stack_card_view(view);
-  if ([[stack subviews] indexOfObject:card] != NSNotFound) return;
-  // Detach the card from any previous parent so the stack can adopt it.
-  if (card.superview) [card removeFromSuperview];
-  [stack addSubview:card];
+  if ([[stack subviews] indexOfObject:card] == NSNotFound) {
+    // Detach the card from any previous parent so the stack can adopt it.
+    if (card.superview) [card removeFromSuperview];
+    [stack addSubview:card];
+  }
   // The card fills the stack and follows its resize through an autoresizing
   // mask. Auto Layout is deliberately avoided: an arranged card needs required
   // width/height constraints to fill the stack, and those constraints — on top
@@ -101,7 +103,8 @@ static void osui_stack_add_card(NSStackView *stack, NSView *view) {
   // window frame into the constraint engine, which shrinks the window
   // (probe-verified). A frame-based card keeps the window out of it.
   [card setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
-  // A card starts hidden until the stack selects it.
+  // A newly adopted card starts hidden until the stack selects it. This also
+  // handles widgets created inside the stack before Stack.add is called.
   [card setHidden:YES];
 }
 
@@ -141,8 +144,8 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nStackCreate(JNIEnv *env, jobj
   return (jlong)(intptr_t)stack;
 }
 
-// Parent `card` into the stack as a hidden card. Idempotent: a card that is
-// already a card of the stack is left alone.
+// Parent `card` into the stack as a hidden, resizable card. An already-parented
+// card is not reparented, but its card state is still applied.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nStackAddCard(JNIEnv *env, jobject thiz,
     jlong handle, jlong card) {
   (void)env;

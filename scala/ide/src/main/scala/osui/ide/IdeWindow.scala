@@ -181,6 +181,21 @@ final class IdeWindow private[ide] (
   /** The position of the split pane's divider, from the left edge. */
   private[ide] def dividerPosition: Int = split.dividerPosition
 
+  /** Editor card bounds within the right pane, below its tab strip. */
+  private[ide] def editorArea: Rectangle =
+    val pane = rightPane.bounds
+    Rectangle(0, 0, pane.width, math.max(0, pane.height - IdeWindow.TabHeight))
+
+  /** Tab strip bounds within the right pane, pinned to its top edge. */
+  private[ide] def tabArea: Rectangle =
+    val pane = rightPane.bounds
+    Rectangle(
+      0,
+      math.max(0, pane.height - IdeWindow.TabHeight),
+      pane.width,
+      IdeWindow.TabHeight
+    )
+
   private[ide] def dispose(): Unit = window.dispose()
 
   override def toString: String = s"IdeWindow($id, '${title}')"
@@ -210,14 +225,6 @@ object IdeWindow:
 
   /** The panel stack's frame inside the left pane, below the strip. */
   private[ide] val PanelArea = Rectangle(0, 0, 280, WindowHeight - StripHeight)
-
-  /** The tab strip's frame inside the right pane: pinned to its top edge. */
-  private[ide] val TabArea =
-    Rectangle(0, WindowHeight - TabHeight, WindowWidth - 280, TabHeight)
-
-  /** The editor stack's frame inside the right pane, below the tab strip. */
-  private[ide] val EditorArea =
-    Rectangle(0, 0, WindowWidth - 280, WindowHeight - TabHeight)
 
   /** The choosers are buttons that never show; a token frame keeps them out
     * of the way until their panel is opened on demand. */

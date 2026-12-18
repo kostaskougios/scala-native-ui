@@ -2,6 +2,7 @@ package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import osui.common.Rectangle
 import osui.common.VerticalAlignment
 import osui.ide.files.FileTreePlugin
 import osui.ui.Tree
@@ -110,6 +111,25 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers:
       val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
       panel.window shouldBe Some(win)
       panel.content.get shouldBe a [Tree]
+
+  it should "resize the file tree with its IDE window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val tree = projectTree(app)
+      val initialTreeBounds = tree.bounds
+      val initialDockWidth = win.leftPane.bounds.width
+
+      win.window.setBounds(Rectangle(0, 0, 1200, 800))
+
+      win.leftPane.bounds.width shouldBe initialDockWidth
+      tree.bounds.width shouldBe initialTreeBounds.width
+      tree.bounds.height should be > initialTreeBounds.height
+      tree.bounds.height shouldBe win.panelStack.bounds.height
+
+      win.split.dividerPosition = 350
+      tree.bounds.width shouldBe 350
 
   it should "fill the tree from the open project, directories first" in:
     startApp()

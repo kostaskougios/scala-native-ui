@@ -182,6 +182,23 @@ class StackSpec extends AnyFlatSpec with Matchers:
       stack.selectedIndex shouldBe -1
       b.isVisible shouldBe false
 
+  it should "resize a widget created inside the stack when adopted as a card" in:
+    startApp()
+    onUi:
+      val win = Window.create("Stack Resize Existing Card Test", 420, 320)
+      val stack = Stack.create(win, Rectangle(20, 20, 280, 200))
+      val tree = Tree.create(Nil, stack, Rectangle(0, 0, 280, 200))
+
+      stack.add(tree)
+      stack.selectedIndex = 0
+      tree.bounds.width shouldBe 280
+      tree.bounds.height shouldBe 200
+
+      stack.setBounds(Rectangle(20, 20, 380, 260))
+
+      tree.bounds.width shouldBe 380
+      tree.bounds.height shouldBe 260
+
   it should "ignore an out-of-range index" in:
     startApp()
     onUi:

@@ -36,7 +36,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 - [x] Toolbar
 - [x] Status bar
 - [x] Tab strip / tabbed document interface
-- [x] Split pane (horizontal / vertical)
+- [x] Split pane (horizontal / vertical), preserving its divider position on
+  resize so the trailing pane absorbs the size change
 - [x] Scrollable viewport / scroll view
 - [x] Multiple monitor / DPI awareness
 - [x] Window appearance detection — read the appearance a window resolves to
@@ -91,7 +92,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 ## 3. Containers
 
 - [x] Panel / group box
-- [x] Stack / card layout
+- [x] Stack / card layout; cards fill and follow the stack's bounds, including
+  widgets created inside the stack before being adopted as cards
 - [x] Flow / grid layout containers
 - [x] Border / constraint layout helpers
 - [x] View — autoresize mask (`Autoresize.set`): the widget's view follows its

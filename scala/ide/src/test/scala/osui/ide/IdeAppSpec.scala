@@ -506,18 +506,36 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
     onUi:
       val app = IdeApp.boot()
       val win = app.openWindow()
+      val initialDockWidth = win.leftPane.bounds.width
+      val initialEditorBounds = editorOf(win).textArea.bounds
 
       win.window.setBounds(osui.common.Rectangle(0, 0, 1200, 800))
 
       // The split fills the window and follows its resize ...
       win.split.bounds shouldBe osui.common.Rectangle(0, 0, 1200, 800)
-      // ... the stack and the strip follow the left pane ...
+      // ... both panes follow it, keeping the dock width and giving the
+      // remaining space to the editor ...
+      win.leftPane.bounds.width shouldBe initialDockWidth
+      win.leftPane.bounds.width shouldBe win.dividerPosition
+      win.leftPane.bounds.height shouldBe 800
+      win.rightPane.bounds.width should be > initialEditorBounds.width
+      win.rightPane.bounds.height shouldBe 800
+      // ... the panel stack and drag strip follow the left pane ...
       win.panelStack.bounds.width shouldBe win.leftPane.bounds.width
+      win.panelStack.bounds.height shouldBe 800 - IdeWindow.StripHeight
       win.dragStrip.bounds.width shouldBe win.leftPane.bounds.width
       // ... and the strip stays pinned to the pane's top edge.
       win.dragStrip.bounds.height shouldBe IdeWindow.StripHeight
       win.dragStrip.bounds.y shouldBe
         win.leftPane.bounds.height - IdeWindow.StripHeight
+      // The editor stack and its active text area fill the space below the
+      // tab strip, which remains pinned to the right pane's top edge.
+      win.editorTabs.strip.bounds.width shouldBe win.rightPane.bounds.width
+      win.editorTabs.strip.bounds.y shouldBe 800 - IdeWindow.TabHeight
+      win.editorTabs.stack.bounds.width shouldBe win.rightPane.bounds.width
+      win.editorTabs.stack.bounds.height shouldBe 800 - IdeWindow.TabHeight
+      editorOf(win).textArea.bounds.width should be > initialEditorBounds.width
+      editorOf(win).textArea.bounds.height should be > initialEditorBounds.height
 
   it should "re-tile the panes when the divider moves" in:
     startApp()
@@ -541,10 +559,10 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // The right pane follows the divider too: the tab strip takes the new
       // width and stays pinned to the pane's top edge, the stack of cards the
       // height left below it.
-      win.editorTabs.strip.bounds.width shouldBe IdeWindow.WindowWidth - 350
+      win.editorTabs.strip.bounds.width shouldBe win.rightPane.bounds.width
       win.editorTabs.strip.bounds.y shouldBe
         IdeWindow.WindowHeight - IdeWindow.TabHeight
-      win.editorTabs.stack.bounds.width shouldBe IdeWindow.WindowWidth - 350
+      win.editorTabs.stack.bounds.width shouldBe win.rightPane.bounds.width
       win.editorTabs.stack.bounds.height shouldBe
         IdeWindow.WindowHeight - IdeWindow.TabHeight
 

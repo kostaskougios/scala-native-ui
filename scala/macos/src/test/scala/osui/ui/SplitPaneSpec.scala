@@ -213,6 +213,38 @@ class SplitPaneSpec extends AnyFlatSpec with Matchers:
       rb.width + (rb.x - lb.width) shouldBe 300 - pos
       rb.height shouldBe 200
 
+  it should "keep its divider position when the split pane resizes" in:
+    startApp()
+    onUi:
+      val win = Window.create("SplitPane Resize Test", 420, 320)
+      val split = SplitPane.create(win, Rectangle(20, 20, 300, 200))
+      val left = Panel.create(split, Rectangle(0, 0, 150, 200))
+      val right = Panel.create(split, Rectangle(150, 0, 150, 200))
+      split.add(left)
+      split.add(right)
+      split.dividerPosition = 120
+
+      split.setBounds(Rectangle(20, 20, 400, 280))
+
+      split.dividerPosition shouldBe 120
+      left.bounds.width shouldBe 120
+      left.bounds.height shouldBe 280
+      right.bounds.height shouldBe 280
+      right.bounds.width + (right.bounds.x - left.bounds.width) shouldBe 280
+
+      val vertical = SplitPane.create(win, Rectangle(20, 20, 300, 200), SplitOrientation.Vertical)
+      val top = Panel.create(vertical, Rectangle(0, 0, 300, 80))
+      val bottom = Panel.create(vertical, Rectangle(0, 80, 300, 120))
+      vertical.add(top)
+      vertical.add(bottom)
+      vertical.dividerPosition = 80
+
+      vertical.setBounds(Rectangle(20, 20, 300, 280))
+
+      vertical.dividerPosition shouldBe 80
+      top.bounds.height shouldBe 80
+      bottom.bounds.height + (bottom.bounds.y - top.bounds.height) shouldBe 200
+
   it should "carry no label of its own" in:
     startApp()
     onUi:
