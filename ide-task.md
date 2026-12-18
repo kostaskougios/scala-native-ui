@@ -5,6 +5,7 @@ Create an IDE app as a native UI app in Scala 3.
 - When a UI capability is missing, extend the common Scala API and native bridge together, with tests; do not implement IDE-only behavior solely in native code.
 - The IDE code should allow plugins and it only should provide basic functionality. Everything else (including file management, settings etc) should be a plugin on a separate sbt module.
 - Create the ide-plan.md where you will store the plan for creating the IDE and it's plugins. Each functionality should include a checkbox so that you can check it when completed.
+- Move every completed task in ide-plan.md to ide-plan-done.md, leaving only unfinished work in the active plan.
 
 We are going to start with the basic IDE functionality:
 - IDE is called AIDE
