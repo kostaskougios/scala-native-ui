@@ -126,6 +126,13 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private val panelList = mutable.ArrayBuffer.empty[IdePanel]
 
+  // --- dockable surfaces -----------------------------------------------------------
+
+  /** The host's stable surface registry used by drag payload and layout routing. */
+  private[ide] val surfaceRegistry = new DockableSurfaceRegistry
+
+  override def dockableSurfaces: DockableSurfaceRegistry = surfaceRegistry
+
   // --- output ------------------------------------------------------------------------
 
   /** Lines reported before the output panel has content, flushed on docking. */
@@ -370,6 +377,14 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       val idx = windowList.indexWhere(_ eq win)
       if idx >= 0 then windowList.remove(idx)
+      val editors = win.editorTabs.editors
+      val target = windowList.toSeq.headOption
+      editors.foreach: editor =>
+        win.editorTabs.removeForTransfer(editor)
+        target.foreach: survivor =>
+          editor.relocateTo(survivor)
+          survivor.editorTabs.acceptTransfer(editor)
+          skinTab(survivor, editor)
       panelList.toSeq.foreach: panel =>
         if panel.window.contains(win) then
           // Detach from the dying window's stack first, so the window's
@@ -767,6 +782,7 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       if !panelList.contains(panel) then
         panelList += panel
+        surfaceRegistry.register(panel)
         activeWindow.foreach: win =>
           if panel.window.isEmpty then placePanel(panel, win)
     rebuildMoveMenus()
@@ -807,8 +823,28 @@ final class IdeApp private[ide] () extends IdeHost:
    * docks every panel that has none), then the panel moves into it. The
    * ordering works because the panel keeps its old window until the move.
    */
-  private[ide] def detachPanel(panel: IdePanel): Unit =
+  private[ide] def detachPanel(panel: IdePanel): IdeWindow =
     openPanelWindow(panel)
+
+  /**
+   * Tear a transferable surface off into a dedicated window. This is also the
+   * host path used when a native drag ends outside an existing IDE window.
+   */
+  private[ide] def tearOffSurface(payload: String): Option[IdeWindow] =
+    if payload.startsWith(IdeApp.TabPayloadPrefix) then
+      payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.flatMap: id =>
+        synchronized(windows.iterator
+          .flatMap(_.editorTabs.editors)
+          .find(_.id == id))
+          .map: editor =>
+            val win = createWindow()
+            moveEditor(editor, win)
+            win.open()
+            applyTheme(activeTheme)
+            win
+    else
+      synchronized(panelList.find(_.id == payload)).map: panel =>
+        detachPanel(panel)
 
   /**
    * A draggable surface was dropped on `win`: a panel id or a tab payload

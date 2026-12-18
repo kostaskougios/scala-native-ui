@@ -402,6 +402,47 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       output.content shouldBe defined
       w2.panelStack.children should contain (output.content.get)
 
+  it should "preserve and transfer live editors when their window closes" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val w1 = app.openWindow()
+      val w2 = app.openWindow()
+      val file = Files.createTempFile("aide-close-transfer", ".txt")
+      Files.writeString(file, "initial", StandardCharsets.UTF_8)
+      val editor = w1.editorTabs.openOrFocus(file)
+      editor.text = "dirty transfer"
+
+      w1.close()
+
+      app.windows shouldBe Seq(w2)
+      w2.editorTabs.editors should contain (editor)
+      w2.editorTabs.active shouldBe Some(editor)
+      editor.window shouldBe w2
+      editor.text shouldBe "dirty transfer"
+      editor.isDirty shouldBe true
+
+  it should "tear a panel or editor off into a dedicated window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      val file = Files.createTempFile("aide-tearoff", ".txt")
+      Files.writeString(file, "initial", StandardCharsets.UTF_8)
+      val editor = source.editorTabs.openOrFocus(file)
+      editor.text = "dirty tearoff"
+
+      val editorWindow = app.tearOffSurface(app.editorDragPayload(editor)).get
+      editorWindow.editorTabs.active shouldBe Some(editor)
+      editorWindow.rightPane.isVisible shouldBe true
+      editor.text shouldBe "dirty tearoff"
+      editor.isDirty shouldBe true
+
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      val panelWindow = app.tearOffSurface(output.surfaceId).get
+      panelWindow.rightPane.isVisible shouldBe false
+      output.window shouldBe Some(panelWindow)
+
   it should "drop panels when the last window closes and rebuild them on the next" in:
     startApp()
     onUi:

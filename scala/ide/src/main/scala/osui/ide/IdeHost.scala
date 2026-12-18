@@ -26,6 +26,11 @@ import java.nio.file.Path
  *   - report to the output panel ([[reportInfo]], [[reportError]]).
  */
 trait IdeHost:
+  // --- dockable surfaces ---------------------------------------------------
+
+  /** Registry of panels and editor documents available for window transfer. */
+  def dockableSurfaces: DockableSurfaceRegistry
+
   // --- menus ---------------------------------------------------------------
 
   /** The application menu bar; plugins add top-level menus to it. */

@@ -25,7 +25,10 @@ final class IdePanel(
     val id: String,
     val title: String,
     val factory: UiContainer => UiComponent
-):
+) extends DockableSurface:
+  override def surfaceId: String = id
+  override def surfaceTitle: String = title
+  override def surfaceKind: DockableSurfaceKind = DockableSurfaceKind.Panel
   /** The content widget, once the panel has been placed at least once. */
   private[ide] var content: Option[UiComponent] = None
 

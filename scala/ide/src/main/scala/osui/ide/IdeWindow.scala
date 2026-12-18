@@ -72,6 +72,7 @@ final class IdeWindow private[ide] (
    */
   private[ide] val dragStrip: Mouse = Mouse.create(leftPane, IdeWindow.StripArea)
   Autoresize.set(dragStrip, Autoresize.MinYMargin | Autoresize.WidthSizable)
+  dragStrip.onDragEndedOutside(payload => app.tearOffSurface(payload))
 
   /** The stack hosting this window's docked panels, below the strip. */
   val panelStack: Stack =
@@ -195,6 +196,12 @@ final class IdeWindow private[ide] (
     if !rightPane.isVisible then
       rightPane.setVisible(true)
       split.dividerPosition = IdeWindow.LeftPaneArea.width
+
+  /** Present only surfaces that remain in this window after a transfer or close. */
+  private[ide] def reconcileSurfacePresentation(): Unit =
+    if editorTabs.count == 0 && panels.nonEmpty then showPanelsOnly()
+    else if editorTabs.count == 0 || rightPane.isVisible then ()
+    else showEditors()
 
   /** Editor card bounds within the right pane, below its tab strip. */
   private[ide] def editorArea: Rectangle =

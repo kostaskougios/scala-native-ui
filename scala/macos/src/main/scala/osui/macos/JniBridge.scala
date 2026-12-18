@@ -61,6 +61,10 @@ class JniBridge:
    */
   @native def nWindowSetDropCallback(handle: Long, callback: WindowDropCallback): Unit
 
+  /** Register a callback invoked when a drag session carrying an IDE surface
+    * ends outside any IDE window. Passing `null` removes it. */
+  @native def nSurfaceDragEndSetCallback(handle: Long, callback: SurfaceDragEndCallback): Unit
+
   /**
    * Drop `data` onto the window as if the user dropped an IDE surface on it,
    * routing the drop through the same callback the real drop reaches. For
@@ -1935,6 +1939,10 @@ trait WindowCloseCallback:
  */
 trait WindowDropCallback:
   def onDrop(handle: Long, data: String): Unit
+
+/** Scala-side contract invoked when an IDE surface drag leaves the IDE. */
+trait SurfaceDragEndCallback:
+  def onDragEnded(handle: Long, payload: String): Unit
 
 /**
  * Scala-side contract invoked when the text of a text field changes. The

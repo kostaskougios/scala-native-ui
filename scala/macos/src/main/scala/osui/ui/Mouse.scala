@@ -12,6 +12,7 @@ import osui.common.UiContextMenu
 import osui.common.WidgetIds
 import osui.macos.JniBridge
 import osui.macos.MouseCallback
+import osui.macos.SurfaceDragEndCallback
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -189,6 +190,13 @@ final class Mouse private (
 
   /** The payload a drag started on this mouse carries; empty when it carries none. */
   def dragPayload: String = bridge.nMouseGetDragPayload(nativeHandle)
+
+  /** Register a handler for this drag source ending outside an IDE window. */
+  def onDragEndedOutside(listener: String => Unit): Unit =
+    bridge.nSurfaceDragEndSetCallback(nativeHandle, new SurfaceDragEndCallback:
+      override def onDragEnded(handle: Long, payload: String): Unit =
+        if handle == nativeHandle then listener(payload)
+    )
 
   // Detach the native callback once no listener of any kind remains, so a
   // mouse with no listeners reports nothing. A fresh registration reinstalls

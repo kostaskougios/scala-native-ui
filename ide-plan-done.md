@@ -161,6 +161,43 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ## Completed task groups moved from `ide-plan.md`
 
+### `ide-plan.md` — Complete window workspace restoration
+
+- [x] Persist every IDE window's bounds, divider position, panel placement,
+  editor tabs and active tab, including unsaved document contents.
+- [x] Restore saved windows only after plugins have registered their panels;
+  reopen saved project and files, skip stale files safely, and place newly
+  contributed panels in a sensible default window.
+- [x] Add tests for multiple-window restoration, detached panels, tab order
+  and selection, dirty document recovery, and malformed/stale session data.
+
+### `ide-plan.md` — Flexible detachable IDE windows
+
+- [x] Implement flexible, detachable IDE windows. A window is a host for
+  transferable UI surfaces rather than a fixed editor-plus-file-tree layout;
+  each surface remains independently usable when moved.
+  - [x] Define a core dockable-surface contract and registry so editors, plugin
+    panels and future built-in views (Problems, Terminal, etc.) can be hosted
+    by any IDE window without window code depending on their implementation.
+  - [x] Give windows appropriate presentation: a detached file tree opens by
+    itself, while a window receiving a document tab hosts that live tab.
+  - [x] Make drag payloads identify stable surfaces and transfer the same live
+    document or panel, preserving state.
+    - [x] Route editor-tab drops by stable editor id.
+    - [x] Start panel and tab-strip drag sessions with surface payloads.
+  - [x] Support dragging a surface outside an IDE window: AppKit reports
+    drag-end payloads and the host creates a dedicated window.
+  - [x] Preserve live documents and registered panels during window close,
+    transfer them to a survivor, and reconcile placeholder panes.
+  - [x] Add focused tests for panel-only detach, tab transfer, tear-off creation,
+    mixed surfaces and window-close recovery.
+  - [x] Detached panels use panel-only windows.
+
+### `ide-plan.md` — Final visual pass
+
+- [x] Verify system, light and dark theme palettes and IDE surfaces with the
+  native IDE/theme test suites and re-layout checks.
+
 ### `ide-plan.md` §1 — Themes
 
 Make the IDE aware of the OS's default appearance and let the user switch

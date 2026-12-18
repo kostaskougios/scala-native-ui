@@ -28,6 +28,10 @@ OsuiWindowDropReg *g_windowDrops = NULL;   // panel-drop callbacks, per window
 int g_windowDropCount = 0;
 int g_windowDropCap   = 0;
 
+OsuiSurfaceDragEndReg *g_surfaceDragEnds = NULL;
+int g_surfaceDragEndCount = 0;
+int g_surfaceDragEndCap = 0;
+
 OsuiTextReg *g_texts = NULL;   // text-change callbacks, per text field
 int g_textCount = 0;
 int g_textCap   = 0;
@@ -1225,6 +1229,80 @@ void osui_fire_drop(jlong handle, NSString *data) {
 // constant, so it is never released (the module's no-release convention).
 NSString *osui_surface_drag_type(void) {
   return @"osui.ide.surface.drag";
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSurfaceDragEndSetCallback(
+    JNIEnv *env, jobject thiz, jlong handle, jobject callback) {
+  (void)thiz;
+  osui_store_vm(env);
+  pthread_mutex_lock(&g_lock);
+  int slot = -1;
+  for (int i = 0; i < g_surfaceDragEndCount; i++) {
+    if (g_surfaceDragEnds[i].handle == handle) {
+      slot = i;
+      break;
+    }
+  }
+  if (callback == NULL) {
+    if (slot >= 0) {
+      (*env)->DeleteGlobalRef(env, g_surfaceDragEnds[slot].callback);
+      if (slot != g_surfaceDragEndCount - 1)
+        g_surfaceDragEnds[slot] = g_surfaceDragEnds[g_surfaceDragEndCount - 1];
+      g_surfaceDragEndCount--;
+    }
+  } else if (slot >= 0) {
+    (*env)->DeleteGlobalRef(env, g_surfaceDragEnds[slot].callback);
+    g_surfaceDragEnds[slot].callback = (*env)->NewGlobalRef(env, callback);
+  } else {
+    if (g_surfaceDragEndCount == g_surfaceDragEndCap) {
+      g_surfaceDragEndCap = g_surfaceDragEndCap ? g_surfaceDragEndCap * 2 : 8;
+      g_surfaceDragEnds = (OsuiSurfaceDragEndReg *)realloc(
+          g_surfaceDragEnds, (size_t)g_surfaceDragEndCap * sizeof(OsuiSurfaceDragEndReg));
+    }
+    g_surfaceDragEnds[g_surfaceDragEndCount].handle = handle;
+    g_surfaceDragEnds[g_surfaceDragEndCount].callback =
+        (*env)->NewGlobalRef(env, callback);
+    g_surfaceDragEndCount++;
+  }
+  pthread_mutex_unlock(&g_lock);
+}
+
+// Dispatch the payload of a surface drag that ended outside an IDE window.
+void osui_fire_surface_drag_end(jlong handle, NSString *payload) {
+  if (g_vm == NULL) return;
+  jobject cb = NULL;
+  pthread_mutex_lock(&g_lock);
+  for (int i = 0; i < g_surfaceDragEndCount; i++) {
+    if (g_surfaceDragEnds[i].handle == handle) {
+      cb = g_surfaceDragEnds[i].callback;
+      break;
+    }
+  }
+  pthread_mutex_unlock(&g_lock);
+  if (cb == NULL) return;
+
+  JNIEnv *je = NULL;
+  int attached = 0;
+  if ((*g_vm)->GetEnv(g_vm, (void **)&je, JNI_VERSION_1_8) == JNI_EDETACHED) {
+    if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
+    attached = 1;
+  }
+  static jmethodID method = NULL;
+  if (method == NULL) {
+    jclass decl = (*je)->FindClass(je, "osui/macos/SurfaceDragEndCallback");
+    if (decl)
+      method = (*je)->GetMethodID(je, decl, "onDragEnded", "(JLjava/lang/String;)V");
+  }
+  if (method != NULL) {
+    jstring jPayload = (*je)->NewStringUTF(je, [payload UTF8String]);
+    (*je)->CallVoidMethod(je, cb, method, (jlong)handle, jPayload);
+    if ((*je)->ExceptionCheck(je)) {
+      (*je)->ExceptionDescribe(je);
+      (*je)->ExceptionClear(je);
+    }
+    if (jPayload) (*je)->DeleteLocalRef(je, jPayload);
+  }
+  if (attached) (*g_vm)->DetachCurrentThread(NULL);
 }
 
 // Dispatch a surface drop to the Scala callback registered for `handle` (the

@@ -12,6 +12,7 @@ import osui.common.WidgetIds
 import osui.macos.ActionCallback
 import osui.macos.JniBridge
 import osui.macos.SelectionCallback
+import osui.macos.SurfaceDragEndCallback
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -92,6 +93,13 @@ final class TabStrip private (
   override def setDragPayloads(payloads: Seq[String]): Unit =
     dragPayloadsRef = payloads
     bridge.nTabStripSetDragPayloads(nativeHandle, payloads.toArray)
+
+  /** Register a handler for a tab drag ending outside an IDE window. */
+  def onDragEndedOutside(listener: String => Unit): Unit =
+    bridge.nSurfaceDragEndSetCallback(nativeHandle, new SurfaceDragEndCallback:
+      override def onDragEnded(handle: Long, payload: String): Unit =
+        if handle == nativeHandle then listener(payload)
+    )
 
   private[osui] def dragPayloads: Seq[String] = dragPayloadsRef
 

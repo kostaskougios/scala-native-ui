@@ -264,6 +264,21 @@ static jint osui_event_button(NSEventType type) {
   return NSDragOperationCopy;
 }
 
+- (void)draggingSession:(NSDraggingSession *)session
+    endedAtPoint:(NSPoint)screenPoint
+       operation:(NSDragOperation)operation {
+  if (operation == NSDragOperationNone) {
+    BOOL inside = NO;
+    for (NSWindow *window in [NSApp windows]) {
+      if (NSPointInRect(screenPoint, [window frame])) {
+        inside = YES;
+        break;
+      }
+    }
+    if (!inside) osui_fire_surface_drag_end((jlong)(intptr_t)self, self.dragPayload);
+  }
+}
+
 // Drag-and-drop: accept any drop whose type this component registered for
 // (the string type, registered at creation).
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {

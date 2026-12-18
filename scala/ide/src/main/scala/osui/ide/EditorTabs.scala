@@ -57,6 +57,7 @@ final class EditorTabs private[ide] (
     // The strip follows the pane's width and stays pinned to its top edge —
     // the same mask the drag strip carries.
     Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
+    t.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
     t
 
   // A window with no open tab shows a placeholder card, so the stack is never
@@ -109,6 +110,7 @@ final class EditorTabs private[ide] (
       if tabs.isEmpty then
         stack.selectedIndex = 0
         window.refreshTitle()
+        window.reconcileSurfacePresentation()
       else
         selectTab(math.min(index, tabs.length - 1))
       true
@@ -118,6 +120,7 @@ final class EditorTabs private[ide] (
     window.showEditors()
     stack.add(editor.textArea)
     tabs += editor
+    window.app.surfaceRegistry.register(editor)
     editor.onChanged = () => relabel()
     relabel()
     selectTab(tabs.length - 1)
@@ -161,12 +164,14 @@ final class EditorTabs private[ide] (
     val index = tabs.indexOf(editor)
     if index >= 0 then
       tabs.remove(index)
+      window.app.surfaceRegistry.unregister(editor.surfaceId)
       discard(editor)
       relabel()
       if tabs.isEmpty then
         // The placeholder takes the pane back; the strip selects nothing.
         stack.selectedIndex = 0
         window.refreshTitle()
+        window.reconcileSurfacePresentation()
       else
         selectTab(math.min(index, tabs.length - 1))
 
@@ -192,6 +197,7 @@ final class EditorTabs private[ide] (
     val popup = ListBox.create(Nil, window.window, IdeWindow.PopupArea)
     popup.setVisible(false)
     val editor = FileEditor(window, area, popup)
+    window.app.surfaceRegistry.register(editor)
     // The tab label and the window's title are derived from the document:
     // every move of its file or dirty flag re-derives them.
     editor.onChanged = () => relabel()

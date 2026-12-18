@@ -52,6 +52,10 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv 
  * removes it. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback);
+/* Register a callback for an IDE surface drag session ending outside a window.
+ * `callback` is an osui/macos/SurfaceDragEndCallback; NULL removes it. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSurfaceDragEndSetCallback(JNIEnv *env, jobject thiz,
+    jlong handle, jobject callback);
 /* Drops `data` onto the window as if the user dropped an IDE surface on it,
  * routing the drop through the same callback the real drop reaches. For
  * tests. */

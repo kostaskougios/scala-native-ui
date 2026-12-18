@@ -68,6 +68,11 @@ typedef struct {
 } OsuiWindowDropReg;
 
 typedef struct {
+  jlong   handle;     // native mouse/tab drag source handle
+  jobject callback;   // JNI global ref
+} OsuiSurfaceDragEndReg;
+
+typedef struct {
   jlong   handle;     // native widget handle
   jclass  cls;        // JNI global ref of the callback's runtime class
   jobject callback;   // JNI global ref
@@ -198,6 +203,12 @@ extern int g_closeCap;
 extern OsuiWindowDropReg *g_windowDrops;   // panel-drop callbacks, per window
 extern int g_windowDropCount;
 extern int g_windowDropCap;
+
+extern OsuiSurfaceDragEndReg *g_surfaceDragEnds;
+extern int g_surfaceDragEndCount;
+extern int g_surfaceDragEndCap;
+
+void osui_fire_surface_drag_end(jlong handle, NSString *payload);
 
 typedef struct {
   jlong   handle;     // native widget handle

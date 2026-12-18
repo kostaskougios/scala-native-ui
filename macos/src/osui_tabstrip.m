@@ -163,6 +163,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 @property(nonatomic, copy) NSColor *headerBackground;
 @property(nonatomic, copy) NSColor *headerForeground;
 @property(nonatomic, copy) NSArray<NSString *> *dragPayloads;
+@property (nonatomic, copy) NSString *draggingPayload;
 @property(nonatomic) NSInteger pressedTabIndex;
 - (NSRect)frameForTabAtIndex:(NSInteger)index;
 @end
@@ -173,6 +174,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
   [_headerBackground release];
   [_headerForeground release];
   [_dragPayloads release];
+  [_draggingPayload release];
   [super dealloc];
 }
 
@@ -313,6 +315,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
   }
   NSString *payload = self.dragPayloads[(NSUInteger)index];
   if (payload.length == 0) return;
+  self.draggingPayload = payload;
 
   OsuiTabDragWriter *writer = [[OsuiTabDragWriter alloc] initWithPayload:payload];
   NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
@@ -325,6 +328,21 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session
     sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
   return NSDragOperationMove;
+}
+
+- (void)draggingSession:(NSDraggingSession *)session
+    endedAtPoint:(NSPoint)screenPoint
+       operation:(NSDragOperation)operation {
+  if (operation == NSDragOperationNone) {
+    BOOL inside = NO;
+    for (NSWindow *window in [NSApp windows]) {
+      if (NSPointInRect(screenPoint, [window frame])) {
+        inside = YES;
+        break;
+      }
+    }
+    if (!inside) osui_fire_surface_drag_end((jlong)(intptr_t)self, self.draggingPayload);
+  }
 }
 
 @end

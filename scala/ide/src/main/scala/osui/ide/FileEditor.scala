@@ -47,8 +47,13 @@ final class FileEditor private[ide] (
     private[ide] var window: IdeWindow,
     private[ide] val area: TextArea,
     private[ide] val popup: ListBox
-):
+) extends DockableSurface:
   private[ide] val id: Long = FileEditor.nextId()
+
+  override def surfaceId: String = s"${IdeApp.TabPayloadPrefix}${id}"
+  override def surfaceTitle: String =
+    path.map(_.getFileName.toString).getOrElse(EditorTabs.UntitledText)
+  override def surfaceKind: DockableSurfaceKind = DockableSurfaceKind.Editor
 
   /**
    * The text area the editor is built on — what a plugin attaches its own
