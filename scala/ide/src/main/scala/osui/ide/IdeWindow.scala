@@ -88,6 +88,7 @@ final class IdeWindow private[ide] (
   initialPanelPane.retile()
   initialEditorPane.foreach(_.retile())
   if activePaneRef == null then activePaneRef = initialEditorPane.getOrElse(initialPanelPane)
+  paneList.foreach(pane => pane.setActive(pane eq activePaneRef))
 
   private val baseTitle: String = window.title
 
@@ -180,6 +181,7 @@ final class IdeWindow private[ide] (
     initialEditorPane = None
     primaryEditorPane = None
     activePaneRef = paneList.head
+    paneList.foreach(pane => pane.setActive(pane eq activePaneRef))
     paneList.foreach(_.retile())
     paneList.toSeq
 
@@ -215,7 +217,9 @@ final class IdeWindow private[ide] (
 
   private[ide] def setActivePane(pane: WorkspacePane): Unit =
     if paneList.contains(pane) then
+      if activePaneRef != null && (activePaneRef ne pane) then activePaneRef.setActive(false)
       activePaneRef = pane
+      pane.setActive(true)
 
   private[ide] def editorViewActivated(pane: WorkspacePane): Unit =
     panelsOnly = false

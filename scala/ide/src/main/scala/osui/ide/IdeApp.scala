@@ -73,6 +73,8 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private val windowList = mutable.ArrayBuffer.empty[IdeWindow]
   private var windowCounter = 0L
+  private val activePaneBackground = Rgb(0.16, 0.38, 0.62, 1.0)
+  private val activePaneForeground = Rgb(1.0, 1.0, 1.0, 1.0)
 
   // --- project ---------------------------------------------------------------
 
@@ -252,6 +254,8 @@ final class IdeApp private[ide] () extends IdeHost:
     rebuildThemeMenu()
     view.addSeparator()
     rebuildViewsMenu()
+    view.addSeparator()
+    commandItem(view, "Close All Views", "view.closeAll")
 
     val window = bar.addMenu("Window")
     coreMenus += "Window" -> window
@@ -335,6 +339,7 @@ final class IdeApp private[ide] () extends IdeHost:
         win.saveChooser.showChooser()
     )
     registry.register("window.close", () => activeWindow.foreach(_.close()))
+    registry.register("view.closeAll", () => closeAllViews())
     registry.register("app.quit", () => Ui.requestStop())
     registry.register("app.about", () => showAbout())
     registry.register("editor.complete", () => activeEditor.foreach(_.triggerCompletion()))
@@ -351,7 +356,9 @@ final class IdeApp private[ide] () extends IdeHost:
 
   override def windows: Seq[IdeWindow] = synchronized(windowList.toSeq)
 
-  override def activeWindow: Option[IdeWindow] = windows.lastOption
+  override def activeWindow: Option[IdeWindow] =
+    val open = windows
+    open.find(_.window.isActive).orElse(open.lastOption)
 
   override def openWindow(): IdeWindow =
     val win = createWindow()
@@ -359,7 +366,7 @@ final class IdeApp private[ide] () extends IdeHost:
       // Dock every panel that has no window yet — the output panel, the file
       // tree, whatever plugins have registered.
       panelList.toSeq.foreach: panel =>
-        if panel.window.isEmpty then placePanel(panel, win, win.panes.head)
+        if !panel.closed && panel.window.isEmpty then placePanel(panel, win, win.panes.head)
     win.open()
     // A new window opens with one untitled document — the empty editor every
     // window carried before the tabs.
@@ -427,6 +434,7 @@ final class IdeApp private[ide] () extends IdeHost:
     if !synchronized(panelList.contains(panel)) then
       reportError(s"cannot show unregistered panel '${panel.id}'")
     else
+      panel.closed = false
       val target = win.activePane
       if !panel.pane.contains(target) then movePanel(panel, win, target)
       panel.content.foreach: content =>
@@ -490,7 +498,7 @@ final class IdeApp private[ide] () extends IdeHost:
           win.window.setBounds(layout.bounds)
           win
       synchronized:
-        panelList.filter(_.window.isEmpty).foreach: panel =>
+        panelList.filter(panel => !panel.closed && panel.window.isEmpty).foreach: panel =>
           placePanel(panel, restored.head, restored.head.panes.head)
       applyTheme(activeTheme)
 
@@ -649,6 +657,8 @@ final class IdeApp private[ide] () extends IdeHost:
     windows.foreach: win =>
       win.window.appearance = theme.appearance
       val (bg, fg) = paletteFor(win, theme)
+      win.panes.foreach(_.setActive(false))
+      win.activePane.setActive(true)
       win.editorGroups.foreach: tabs =>
         tabs.strip.setPalette(bg, fg)
         tabs.editors.foreach: ed =>
@@ -710,6 +720,10 @@ final class IdeApp private[ide] () extends IdeHost:
     if theme == Theme.System && win.window.appearance == Appearance.Dark then
       (Theme.darkBackground, Theme.darkForeground)
     else (theme.background, theme.foreground)
+
+  private[ide] def paneHeaderPalette(win: IdeWindow, active: Boolean): (Rgb, Rgb) =
+    if active then (activePaneBackground, activePaneForeground)
+    else paletteFor(win, activeTheme)
 
   // --- themes menu ------------------------------------------------------------------------
 
@@ -946,7 +960,7 @@ final class IdeApp private[ide] () extends IdeHost:
         panelList += panel
         surfaceRegistry.register(panel)
         activeWindow.foreach: win =>
-          if panel.window.isEmpty then placePanel(panel, win, win.panes.head)
+          if !panel.closed && panel.window.isEmpty then placePanel(panel, win, win.panes.head)
     rebuildMoveMenus()
 
   /**
@@ -958,6 +972,7 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private[ide] def placePanel(panel: IdePanel, win: IdeWindow, pane: WorkspacePane): Unit =
     synchronized:
+      panel.closed = false
       val stack = pane.panelStack
       val content = panel.content match
         case Some(c) => c
@@ -973,6 +988,50 @@ final class IdeApp private[ide] () extends IdeHost:
       panel.pane = Some(pane)
       pane.activatePanels()
     syncPanelTabs()
+
+  private[ide] def closePanelAt(pane: WorkspacePane, index: Int): Unit =
+    pane.panels.lift(index).foreach(closePanel)
+
+  private[ide] def closePanePanels(pane: WorkspacePane): Unit =
+    pane.panels.foreach(closePanel)
+
+  private[ide] def closeEditorGroup(tabs: EditorTabs): Unit =
+    val editors = tabs.editors
+    if editors.filter(_.isDirty).forall(_.confirmDiscard()) then
+      editors.foreach(tabs.close)
+
+  private def closeAllViews(): Unit =
+    val groups = windows.flatMap(_.editorGroups)
+    val panels = synchronized(panelList.filterNot(_.closed).toSeq)
+    val editors = groups.flatMap(_.editors)
+    if editors.filter(_.isDirty).forall(_.confirmDiscard()) then
+      groups.foreach(tabs => tabs.editors.foreach(tabs.close))
+      panels.foreach(closePanel)
+
+  private def closePanel(panel: IdePanel): Unit =
+    val cleanup = synchronized:
+      if !panelList.contains(panel) || panel.closed then None
+      else
+        val source = panel.window
+        val pane = panel.pane
+        pane.foreach: current =>
+          panel.content.foreach(current.panelStack.remove)
+        panel.window = None
+        panel.pane = None
+        panel.closed = true
+        val content = panel.content
+        panel.content = None
+        if content.exists(c => outputArea.exists(_ eq c)) then outputArea = None
+        val onClose = panel.onClose
+        panel.onClose = None
+        Some((source, pane, content, onClose))
+    cleanup.foreach: (source, pane, content, onClose) =>
+      content.foreach(_.dispose())
+      onClose.foreach(_())
+      pane.foreach(_.removePanelGroupIfEmpty())
+      syncPanelTabs()
+      source.foreach(_.reconcileSurfacePresentation())
+      rebuildMoveMenus()
 
   /** Move `panel` to a specific pane, preserving its content widget. */
   private[ide] def movePanel(panel: IdePanel, target: IdeWindow): Unit =
@@ -1219,8 +1278,9 @@ final class IdeApp private[ide] () extends IdeHost:
   private def appendOutput(message: String): Unit =
     val line = s"$message\n"
     synchronized:
-      outputBuffer += line
-      outputArea.foreach(area => area.text = area.text + line)
+      outputArea match
+        case Some(area) => area.text = area.text + line
+        case None       => outputBuffer += line
 
   // --- plugins ------------------------------------------------------------------------------------------
 

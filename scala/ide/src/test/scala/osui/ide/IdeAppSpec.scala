@@ -258,6 +258,45 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.windows shouldBe Seq(w1, w2)
       app.activeWindow shouldBe Some(w2)
 
+  it should "enable native dragging and closing for whole view tabs" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val editorPane = win.editorTabs.pane
+      editorPane.viewTabStrip.isClosable shouldBe true
+      win.panelTabs.isClosable shouldBe true
+
+      Ui.simulateTabStripClose(editorPane.viewTabStrip, editorPane.viewTabStrip.selectedIndex)
+
+      editorPane.editorTabs shouldBe None
+
+  it should "highlight the active pane and close all movable views together" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val first = win.panes.head
+      val second = win.panes.last
+      win.setActivePane(first)
+      val firstPalette = first.viewTabStrip.palette
+      val secondPalette = second.viewTabStrip.palette
+      firstPalette should not be secondPalette
+
+      val closeAll = app.menu("View").get.items
+        .find(_.title == "Close All Views")
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(closeAll)
+
+      win.editorGroups shouldBe empty
+      app.panels.forall(_.closed) shouldBe true
+      win.panes.foreach: pane =>
+        pane.hasPanelGroup shouldBe false
+        pane.editorTabs shouldBe None
+        pane.selectedView shouldBe None
+        pane.viewTabStrip.isVisible shouldBe true
+
   it should "notify project listeners when the project changes" in:
     startApp()
     onUi:

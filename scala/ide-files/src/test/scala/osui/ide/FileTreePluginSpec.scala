@@ -124,9 +124,11 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
     onUi:
       val app = IdeApp.boot()
       val first = app.openWindow()
-      val second = app.openWindow()
+      app.openWindow()
       val original = app.panels.find(_.id == FileTreePlugin.PanelId).get
       original.window shouldBe Some(first)
+      first.activate()
+      app.activeWindow shouldBe Some(first)
       app.menu("View").get.items.map(_.title) should contain (FileTreePlugin.ViewTitle)
       val item = app.menu("View").get.items
         .find(_.title == FileTreePlugin.ViewTitle)
@@ -136,10 +138,33 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       Ui.simulateMenuItemClick(item)
 
       val secondTree = app.panels.find(p => p.id != original.id && p.title == "Project").get
-      secondTree.window shouldBe Some(second)
-      secondTree.pane shouldBe Some(second.activePane)
-      second.activePane.panelStack.children should contain (secondTree.content.get)
+      secondTree.window shouldBe Some(first)
+      secondTree.pane shouldBe Some(first.activePane)
+      first.activePane.panelStack.children should contain (secondTree.content.get)
       original.window shouldBe Some(first)
+
+  it should "close an individual file tree and allow a fresh one to be opened" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val treePanel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      val tabIndex = win.panelTabs.dragPayloads.indexOf(treePanel.id)
+      tabIndex should be >= 0
+
+      Ui.simulateTabStripClose(win.panelTabs, tabIndex)
+
+      treePanel.closed shouldBe true
+      treePanel.content shouldBe None
+      treePanel.pane shouldBe None
+      val openTree = app.menu("View").get.items
+        .find(_.title == FileTreePlugin.ViewTitle)
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(openTree)
+      val reopened = app.panels.filter(_.id.startsWith(FileTreePlugin.PanelId)).last
+      reopened.id should not be treePanel.id
+      reopened.window shouldBe Some(win)
 
   it should "open repeated file trees as independent movable instances" in:
     startApp()

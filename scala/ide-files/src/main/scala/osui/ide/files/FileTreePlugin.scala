@@ -92,6 +92,10 @@ final class FileTreePlugin extends IdePlugin:
 
   private def createInstance(id: String): TreeInstance =
     val instance = new TreeInstance(id)
+    instance.panel.onClose = Some(() =>
+      instance.tree = None
+      instance.paths = Vector.empty
+    )
     instance.panel.setContextMenuHook: menu =>
       val newFileItem = menu.addItem("New File")
       newFileItem.onAction(_ => createFile(instance))

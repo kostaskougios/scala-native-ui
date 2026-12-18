@@ -26,6 +26,8 @@ private[ide] final class WorkspacePane(
     tabs.verticalAlignment = VerticalAlignment.Center
     Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
     tabs.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
+    tabs.setClosable(true)
+    tabs.onCloseRequested(() => closeViewAt(tabs.selectedIndex))
     tabs.onSelectionChanged: event =>
       viewStack.selectedIndex = event.selectedIndex
       window.setActivePane(this)
@@ -83,17 +85,10 @@ private[ide] final class WorkspacePane(
 
   def retile(): Unit =
     val bounds = component.bounds
-    val hasViews = views.nonEmpty
-    viewStack.setBounds(
-      if hasViews then contentArea
-      else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
-    )
+    viewStack.setBounds(contentArea)
     viewTabs.setBounds(WorkspacePane.tabsArea(bounds.width, bounds.height))
     views.foreach: view =>
-      view.component.setBounds(
-        if hasViews then contentArea
-        else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
-      )
+      view.component.setBounds(contentArea)
     panelGroupRef.foreach(_.retile())
     editorTabsRef.foreach(_.retile())
 
@@ -104,6 +99,28 @@ private[ide] final class WorkspacePane(
     editorTabsRef.foreach(tabs => window.app.surfaceRegistry.unregister(tabs.surfaceId))
     component.dispose()
 
+  private[ide] def setActive(active: Boolean): Unit =
+    val (background, foreground) = window.app.paneHeaderPalette(window, active)
+    viewTabs.setPalette(background, foreground)
+    panelGroupRef.foreach(_.panelTabs.setPalette(background, foreground))
+
+  private def closeViewAt(index: Int): Unit =
+    views.lift(index).foreach:
+      case View("Panels", _) => window.app.closePanePanels(this)
+      case View("Editor", _) => editorTabsRef.foreach(window.app.closeEditorGroup)
+      case _                 => ()
+
+  private[ide] def removePanelGroupIfEmpty(): Unit =
+    panelGroupRef.filter(_.panels.isEmpty).foreach: group =>
+      val removedIndex = views.indexWhere(_.component eq group.component)
+      val previousSelection = viewStack.selectedIndex
+      viewStack.remove(group.component)
+      if removedIndex >= 0 then views.remove(removedIndex)
+      panelGroupRef = None
+      group.component.dispose()
+      updateViewsAfterRemoval(removedIndex, previousSelection)
+      retile()
+
   private[ide] def removeEditorTabs(tabs: EditorTabs): Unit =
     if editorTabsRef.contains(tabs) && tabs.count == 0 then
       val removedIndex = views.indexWhere(_.component eq tabs.container)
@@ -113,23 +130,26 @@ private[ide] final class WorkspacePane(
       editorTabsRef = None
       window.app.surfaceRegistry.unregister(tabs.surfaceId)
       tabs.disposeEmpty()
-      if views.isEmpty then
-        viewStack.add(emptyLabel)
-        viewStack.selectedIndex = 0
-        viewTabs.setTabs(Nil)
-        viewTabs.setDragPayloads(Nil)
-        viewTabs.setVisible(false)
-      else
-        val selected =
-          if previousSelection == removedIndex then math.min(removedIndex, views.length - 1)
-          else if previousSelection > removedIndex then previousSelection - 1
-          else previousSelection
-        viewTabs.setTabs(views.map(_.title).toSeq)
-        viewTabs.setDragPayloads(viewPayloads)
-        viewStack.selectedIndex = selected
-        viewTabs.selectedIndex = selected
+      updateViewsAfterRemoval(removedIndex, previousSelection)
       retile()
       window.editorGroupRemoved(this)
+
+  private def updateViewsAfterRemoval(removedIndex: Int, previousSelection: Int): Unit =
+    if views.isEmpty then
+      viewStack.add(emptyLabel)
+      viewStack.selectedIndex = 0
+      viewTabs.setTabs(Nil)
+      viewTabs.setDragPayloads(Nil)
+      viewTabs.setVisible(true)
+    else
+      val selected =
+        if previousSelection == removedIndex then math.min(removedIndex, views.length - 1)
+        else if previousSelection > removedIndex then previousSelection - 1
+        else previousSelection
+      viewTabs.setTabs(views.map(_.title).toSeq)
+      viewTabs.setDragPayloads(viewPayloads)
+      viewStack.selectedIndex = selected
+      viewTabs.selectedIndex = selected
 
   private def addView(title: String, view: Panel): Unit =
     if viewStack.children.contains(emptyLabel) then viewStack.remove(emptyLabel)
@@ -189,6 +209,8 @@ private[ide] final class WorkspacePane(
       tabs.verticalAlignment = VerticalAlignment.Center
       Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
       tabs.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
+      tabs.setClosable(true)
+      tabs.onCloseRequested(() => window.app.closePanelAt(WorkspacePane.this, tabs.selectedIndex))
       tabs.onSelectionChanged(event =>
         window.app.selectPanel(window, WorkspacePane.this, event.selectedIndex)
       )

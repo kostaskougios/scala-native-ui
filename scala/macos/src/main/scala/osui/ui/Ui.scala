@@ -164,6 +164,10 @@ object Ui:
   def simulateTabStripSelect(strip: TabStrip, index: Int): Unit =
     nativeBridge.nSimulateTabStripSelect(strip.nativeHandle, index)
 
+  /** Close a tab as if the user clicked its close icon, for tests and examples. */
+  def simulateTabStripClose(strip: TabStrip, index: Int): Unit =
+    nativeBridge.nSimulateTabStripClose(strip.nativeHandle, index)
+
   /**
     * Select a row in a table as if the user picked it from the grid, so the
     * selection-change path can be exercised without a mouse and a live event

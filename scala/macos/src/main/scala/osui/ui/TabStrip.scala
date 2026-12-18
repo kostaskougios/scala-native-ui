@@ -46,6 +46,7 @@ final class TabStrip private (
   private val listeners = new ConcurrentHashMap[Long, SelectionChangeEvent => Unit]()
   private val installMarker = new AtomicBoolean(false)
   private val subCounter = new AtomicLong(0L)
+  private var closableRef = false
 
   override def id: Long = componentId
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
@@ -118,7 +119,11 @@ final class TabStrip private (
 
   /** Show a close icon on each tab. */
   def setClosable(closable: Boolean): Unit =
+    closableRef = closable
     bridge.nTabStripSetClosable(nativeHandle, closable)
+
+  /** Whether close icons are enabled for the tabs. */
+  def isClosable: Boolean = closableRef
 
   /** The header's background and text colours. */
   def setPalette(background: Rgb, foreground: Rgb): Unit =

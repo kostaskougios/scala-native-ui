@@ -38,6 +38,12 @@ final class IdePanel(
   /** The split pane the panel is shown in, if any. */
   private[ide] var pane: Option[WorkspacePane] = None
 
+  /** Whether the panel is currently closed rather than merely undocked. */
+  private[ide] var closed: Boolean = false
+
+  /** Plugin cleanup when this panel instance is closed. */
+  private[ide] var onClose: Option[() => Unit] = None
+
   /**
     * A hook the plugin sets to decorate the panel's context menu: the
     * plugin's own items (e.g. New File) are added before the window manager's
