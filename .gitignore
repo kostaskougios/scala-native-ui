@@ -10,6 +10,7 @@ bg-jobs/
 .metals/
 .bloop/
 .vscode/
+project/metals.sbt
 
 # macOS
 .DS_Store
