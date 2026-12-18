@@ -45,12 +45,12 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
 
 ### Flexible split workspace and registered views
 
-- [ ] Add a plugin-facing view-provider registry and View-menu actions for
-  creating registered views. Start with File Tree and Editor; route a file
-  opened from the tree to the nearest editor view in the target pane.
+- [x] Add a plugin-facing view-provider registry and View-menu actions for
+  creating registered views. Start with File Tree and Editor.
 - [ ] Replace the fixed window layout with a recursive split tree. Support
   horizontal/vertical splitting of the active pane, removing a split, and
-  dropping a view onto the exact pane under the pointer.
+  dropping a view onto the exact pane under the pointer. Route a file opened
+  from the tree to the nearest editor view in the target pane.
 - [ ] Persist and restore each window's split topology, orientations, divider
   positions, view instances and editor state; retain compatibility with saved
   layouts from before recursive splits.

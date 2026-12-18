@@ -97,6 +97,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.menu("View") shouldBe defined
       app.menu("Window") shouldBe defined
       app.menu("Nope") shouldBe empty
+      app.menu("View").get.items.map(_.title) should contain ("Editor")
 
       // The core commands and their default bindings are in place.
       app.commands.hasCommand("file.open") shouldBe true
@@ -109,6 +110,22 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.panels.map(_.id) should contain (IdeApp.OutputPanelId)
       app.windows shouldBe empty
       app.project shouldBe empty
+
+  it should "create an editor from the View menu" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val before = win.editorTabs.count
+      val editorItem = app.menu("View").get.items
+        .find(_.title == "Editor")
+        .get
+        .asInstanceOf[MenuItem]
+
+      Ui.simulateMenuItemClick(editorItem)
+
+      win.editorTabs.count shouldBe before + 1
+      win.editorTabs.active.flatMap(_.path) shouldBe empty
 
   it should "create an empty window and activate windows from the Window menu" in:
     startApp()

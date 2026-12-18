@@ -118,6 +118,25 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       panel.window shouldBe Some(win)
       panel.content.get shouldBe a [Tree]
 
+  it should "register and reveal the File Tree view in the active window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val first = app.openWindow()
+      val second = app.openWindow()
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      panel.window shouldBe Some(first)
+      app.menu("View").get.items.map(_.title) should contain (FileTreePlugin.ViewTitle)
+      val item = app.menu("View").get.items
+        .find(_.title == FileTreePlugin.ViewTitle)
+        .get
+        .asInstanceOf[MenuItem]
+
+      Ui.simulateMenuItemClick(item)
+
+      panel.window shouldBe Some(second)
+      second.panelStack.children(second.panelStack.selectedIndex) shouldBe panel.content.get
+
   it should "resize the file tree with its IDE window" in:
     startApp()
     onUi:

@@ -21,6 +21,8 @@ import java.nio.file.Path
  *   - register commands and their key bindings ([[commands]]);
  *   - register file types with the editor framework ([[registerFileEditor]])
  *     and open files ([[openFile]]);
+ *   - register view actions ([[registerView]]) and reveal a panel in a chosen
+ *     window ([[showPanel]]);
  *   - dock panels ([[registerPanel]]) — the file tree plugin's panel, for
  *     instance;
  *   - report to the output panel ([[reportInfo]], [[reportError]]).
@@ -41,6 +43,9 @@ trait IdeHost:
    * — `host.menu("Edit").map(_.addSubmenu("Format"))`.
    */
   def menu(title: String): Option[UiMenu]
+
+  /** Register a view action in the View menu. */
+  def registerView(provider: IdeViewProvider): Unit
 
   // --- windows -------------------------------------------------------------
 
@@ -140,6 +145,9 @@ trait IdeHost:
    * in the next one. The window manager moves panels between windows.
    */
   def registerPanel(panel: IdePanel): Unit
+
+  /** Move a registered panel into `window` and make it the selected panel. */
+  def showPanel(panel: IdePanel, window: IdeWindow): Unit
 
   // --- output --------------------------------------------------------------
 

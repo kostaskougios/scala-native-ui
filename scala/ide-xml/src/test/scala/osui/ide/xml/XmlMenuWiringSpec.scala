@@ -15,6 +15,7 @@ import osui.ide.EditorConfig
 import osui.ide.FileEditor
 import osui.ide.IdeHost
 import osui.ide.IdePanel
+import osui.ide.IdeViewProvider
 import osui.ide.IdeWindow
 import osui.ide.Settings
 import osui.ide.Theme
@@ -106,6 +107,9 @@ private final class RecordingHost extends IdeHost:
     menusAsked += title
     Some(RecordingMenu(title, this))
 
+  override def registerView(provider: IdeViewProvider): Unit =
+    unused("registerView")
+
   override def registerFileEditor(extension: String, config: EditorConfig): Unit =
     fileEditors += (extension -> config)
 
@@ -140,6 +144,7 @@ private final class RecordingHost extends IdeHost:
   override def openFile(path: Path): Unit = unused("openFile")
   override def panels: Seq[IdePanel] = unused("panels")
   override def registerPanel(panel: IdePanel): Unit = unused("registerPanel")
+  override def showPanel(panel: IdePanel, window: IdeWindow): Unit = unused("showPanel")
   override def reportInfo(message: String): Unit = unused("reportInfo")
   override def reportError(message: String): Unit = unused("reportError")
 

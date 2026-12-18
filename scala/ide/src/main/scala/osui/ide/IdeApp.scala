@@ -60,6 +60,8 @@ final class IdeApp private[ide] () extends IdeHost:
   private val coreMenus = mutable.LinkedHashMap.empty[String, Menu]
   private var windowMenu: Option[Menu] = None
   private var windowMenuItems = Seq.empty[UiMenuItem]
+  private val viewProviders = mutable.LinkedHashMap.empty[String, IdeViewProvider]
+  private var viewMenuItems = Seq.empty[UiMenuItem]
 
   // --- commands --------------------------------------------------------------
 
@@ -158,6 +160,7 @@ final class IdeApp private[ide] () extends IdeHost:
   registerCommands()
   registry.setDefaults(IdeApp.DefaultBindings)
   buildMenus()
+  registerBuiltInViews()
   registerPanel(outputPanel)
   loadPlugins()
 
@@ -166,6 +169,42 @@ final class IdeApp private[ide] () extends IdeHost:
   override def menuBar: UiMenuBar = bar
 
   override def menu(title: String): Option[UiMenu] = synchronized(coreMenus.get(title))
+
+  override def registerView(provider: IdeViewProvider): Unit =
+    if provider == null || provider.id == null || provider.id.trim.isEmpty then
+      reportError("view registration: provider id must not be empty")
+    else
+      val added = synchronized:
+        if viewProviders.contains(provider.id) then false
+        else
+          viewProviders += provider.id -> provider
+          true
+      if added then rebuildViewsMenu()
+      else reportError(s"view registration: duplicate provider id '${provider.id}'")
+
+  private def registerBuiltInViews(): Unit =
+    registerView(new IdeViewProvider:
+      override def id: String = IdeApp.EditorViewId
+      override def title: String = IdeApp.EditorViewTitle
+      override def open(host: IdeHost, window: IdeWindow): Unit =
+        window.showEditors()
+        val editor = window.editorTabs.openNew()
+        skinTab(window, editor)
+    )
+
+  private def rebuildViewsMenu(): Unit =
+    val (menu, providers, oldItems) = synchronized:
+      (coreMenus.get("View"), viewProviders.values.toSeq, viewMenuItems)
+    menu.foreach: current =>
+      oldItems.foreach(current.removeItem)
+      val items = providers.map: provider =>
+        val item = current.addItem(provider.title)
+        item.onAction: _ =>
+          val window = activeWindow.getOrElse(openWindow())
+          provider.open(this, window)
+        item
+      synchronized:
+        viewMenuItems = items
 
   private def buildMenus(): Unit =
     // The application menu — the first menu in the bar. On macOS it is the
@@ -210,6 +249,8 @@ final class IdeApp private[ide] () extends IdeHost:
     // say) and re-marked on every theme application.
     themeMenu = Some(view.addSubmenu("Themes"))
     rebuildThemeMenu()
+    view.addSeparator()
+    rebuildViewsMenu()
 
     val window = bar.addMenu("Window")
     coreMenus += "Window" -> window
@@ -348,6 +389,16 @@ final class IdeApp private[ide] () extends IdeHost:
       w
     rebuildMoveMenus()
     win
+
+  override def showPanel(panel: IdePanel, win: IdeWindow): Unit =
+    if !synchronized(panelList.contains(panel)) then
+      reportError(s"cannot show unregistered panel '${panel.id}'")
+    else
+      if !panel.window.contains(win) then movePanel(panel, win)
+      panel.content.foreach: content =>
+        val index = win.panelStack.children.indexOf(content)
+        if index >= 0 then win.panelStack.selectedIndex = index
+      syncPanelTabs()
 
   /**
    * Rebuild the saved workspace after plugins have registered their panels.
@@ -1111,3 +1162,7 @@ object IdeApp:
 
   /** The output panel's id — the one panel the core always provides. */
   val OutputPanelId = "aide.output"
+
+  /** The built-in Editor view provider id and menu title. */
+  private[ide] val EditorViewId = "aide.editor"
+  private[ide] val EditorViewTitle = "Editor"

@@ -22,11 +22,12 @@ import scala.util.control.NonFatal
  * project changes.
  *
  * Activating a node is the open gesture: a file opens in the active window's
- * editor ([[IdeHost.openFile]]), a directory toggles its expansion. Right-clicking
- * panel's labeled tab can be dragged to another window or outside a window to
- * detach it. Right-clicking the panel still offers New File and New Directory,
- * created in the selected node's directory (or the project root when nothing
- * is selected), followed by the window manager's move actions.
+ * editor ([[IdeHost.openFile]]), a directory toggles its expansion.
+ * The View menu reveals the project tree in the active window. Its labeled
+ * panel tab can be dragged to another window or outside a window to detach it.
+ * Right-clicking the panel still offers New File and New Directory, created in
+ * the selected node's directory (or the project root when nothing is selected),
+ * followed by the window manager's move actions.
  *
  * The content follows the panel between windows: the factory builds it when
  * the panel is placed (filled from the project already open, if any), it
@@ -72,6 +73,12 @@ final class FileTreePlugin extends IdePlugin:
       val newDirItem = menu.addItem("New Directory")
       newDirItem.onAction(_ => createDirectory())
     host.registerPanel(panel)
+    host.registerView(new osui.ide.IdeViewProvider:
+      override def id: String = FileTreePlugin.ViewId
+      override def title: String = FileTreePlugin.ViewTitle
+      override def open(host: IdeHost, window: IdeWindow): Unit =
+        host.showPanel(panel, window)
+    )
     host.onProjectChanged: root =>
       refresh()
       repointWatch(root)
@@ -252,6 +259,10 @@ object FileTreePlugin:
 
   /** The dockable panel's title. */
   val PanelTitle: String = "Project"
+
+  /** The View-menu provider's id and label. */
+  val ViewId: String = "aide.files.view"
+  val ViewTitle: String = "File Tree"
 
   /** The icon a directory node renders: the system folder symbol. */
   val DirectoryIcon: String = "folder"
