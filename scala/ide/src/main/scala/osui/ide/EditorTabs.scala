@@ -97,6 +97,31 @@ final class EditorTabs private[ide] (
   private[ide] def selectIndex(index: Int): Unit = synchronized:
     if index >= 0 && index < tabs.length then selectTab(index)
 
+  /** Remove an editor from this window without disposing its widgets. */
+  private[ide] def removeForTransfer(editor: FileEditor): Boolean = synchronized:
+    val index = tabs.indexOf(editor)
+    if index < 0 then false
+    else
+      editor.hidePopup()
+      tabs.remove(index)
+      stack.remove(editor.textArea)
+      relabel()
+      if tabs.isEmpty then
+        stack.selectedIndex = 0
+        window.refreshTitle()
+      else
+        selectTab(math.min(index, tabs.length - 1))
+      true
+
+  /** Adopt an editor transferred from another window and select it. */
+  private[ide] def acceptTransfer(editor: FileEditor): Unit = synchronized:
+    window.showEditors()
+    stack.add(editor.textArea)
+    tabs += editor
+    editor.onChanged = () => relabel()
+    relabel()
+    selectTab(tabs.length - 1)
+
   /** Open a new untitled tab and make it the active one. */
   def openNew(): FileEditor = synchronized:
     val editor = newTab()

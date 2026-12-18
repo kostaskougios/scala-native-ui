@@ -463,6 +463,32 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       w1.panelStack.children should not contain (output.content.get)
       w2.panelStack.children should contain (output.content.get)
 
+  it should "move an editor tab dropped on a panel-only window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      val file = Files.createTempFile("aide-move-tab", ".txt")
+      Files.writeString(file, "initial", StandardCharsets.UTF_8)
+      val editor = source.editorTabs.openOrFocus(file)
+      editor.text = "unsaved edit"
+
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      app.detachPanel(output)
+      val target = app.windows.last
+      target.rightPane.isVisible shouldBe false
+
+      Ui.simulateWindowDrop(target.window, app.editorDragPayload(editor))
+
+      editor.window shouldBe target
+      editor.text shouldBe "unsaved edit"
+      editor.isDirty shouldBe true
+      source.editorTabs.editors should not contain editor
+      target.editorTabs.active shouldBe Some(editor)
+      target.rightPane.isVisible shouldBe true
+      target.editorTabs.stack.children should contain (editor.textArea)
+      target.window.children should contain (editor.popup)
+
   it should "ignore a window drop it cannot resolve" in:
     startApp()
     onUi:
@@ -479,6 +505,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // An empty payload (what the placeholder's strip carries) names
       // nothing: nothing moves.
       Ui.simulateWindowDrop(w2.window, "")
+      output.window shouldBe Some(w1)
+      Ui.simulateWindowDrop(w2.window, s"${IdeApp.TabPayloadPrefix}invalid")
       output.window shouldBe Some(w1)
 
       // A drop on the window the panel already lives in is a no-op.

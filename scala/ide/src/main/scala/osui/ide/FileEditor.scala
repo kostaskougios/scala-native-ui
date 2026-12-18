@@ -4,11 +4,13 @@ import osui.common.KeyEvent
 import osui.common.Rectangle
 import osui.ui.Alert
 import osui.ui.ListBox
+import osui.ui.Reparent
 import osui.ui.TextArea
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicLong
 import scala.util.Failure
 import scala.util.Success
 import scala.util.Try
@@ -42,10 +44,12 @@ import scala.util.Try
  * key is bound to, then the key falls through to the text area.
  */
 final class FileEditor private[ide] (
-    private[ide] val window: IdeWindow,
+    private[ide] var window: IdeWindow,
     private[ide] val area: TextArea,
     private[ide] val popup: ListBox
 ):
+  private[ide] val id: Long = FileEditor.nextId()
+
   /**
    * The text area the editor is built on — what a plugin attaches its own
    * context menu to (an editor action's right-click entry), or reads the raw
@@ -361,6 +365,12 @@ final class FileEditor private[ide] (
       popupOpen = false
       popup.setVisible(false)
 
+  private[ide] def relocateTo(target: IdeWindow): Unit =
+    window.window.remove(popup)
+    Reparent.moveTo(popup, target.window)
+    target.window.add(popup)
+    window = target
+
   /**
    * The word being typed immediately before `caret` — the run of letters,
    * digits, `_` and `-` — as its start offset and the word itself.
@@ -375,3 +385,7 @@ final class FileEditor private[ide] (
   private def describe(t: Throwable): String =
     val msg = t.getMessage
     if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
+
+object FileEditor:
+  private val idCounter = new AtomicLong(0L)
+  private[ide] def nextId(): Long = idCounter.incrementAndGet()

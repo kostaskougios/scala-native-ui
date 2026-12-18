@@ -811,14 +811,34 @@ final class IdeApp private[ide] () extends IdeHost:
     openPanelWindow(panel)
 
   /**
-   * A panel drag was dropped on `win`: the panel the payload names moves into
-   * it — when the payload names a registered panel that is not already there.
-   * Drops the host cannot resolve (unknown or empty payloads) are ignored.
+   * A draggable surface was dropped on `win`: a panel id or a tab payload
+   * identifies the existing surface to move. Unknown and empty payloads are
+   * ignored.
    */
   private[ide] def panelDropped(win: IdeWindow, payload: String): Unit =
-    val panel = synchronized(panelList.find(_.id == payload))
-    panel.foreach: p =>
-      if !p.window.contains(win) then movePanel(p, win)
+    if payload.startsWith(IdeApp.TabPayloadPrefix) then
+      payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.foreach: id =>
+        windows.iterator
+          .flatMap(_.editorTabs.editors)
+          .find(_.id == id)
+          .foreach(moveEditor(_, win))
+    else
+      val panel = synchronized(panelList.find(_.id == payload))
+      panel.foreach: p =>
+        if !p.window.contains(win) then movePanel(p, win)
+
+  /** Move an existing editor and its widgets into `target` without reopening it. */
+  private[ide] def moveEditor(editor: FileEditor, target: IdeWindow): Unit =
+    val source = editor.window
+    if (source ne target) && source.editorTabs.removeForTransfer(editor) then
+      editor.relocateTo(target)
+      target.editorTabs.acceptTransfer(editor)
+      skinTab(target, editor)
+      rebuildMoveMenus()
+
+  /** The window-drop payload that identifies an open editor tab. */
+  private[ide] def editorDragPayload(editor: FileEditor): String =
+    s"${IdeApp.TabPayloadPrefix}${editor.id}"
 
   /**
    * Sync every window's drag strip with the panel its stack currently shows:
@@ -958,6 +978,8 @@ final class IdeApp private[ide] () extends IdeHost:
     if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
 
 object IdeApp:
+  private[ide] val TabPayloadPrefix = "aide-tab:"
+
   private[ide] final case class WindowTab(
       path: Option[String],
       text: Option[String],

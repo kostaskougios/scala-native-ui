@@ -145,8 +145,8 @@ final class IdeWindow private[ide] (
   // The host routes the close: panels move out before the window goes away.
   window.onClose(() => app.windowClosed(this))
 
-  // A panel drag dropped on this window moves the panel the payload names
-  // into it (the host ignores drops it cannot resolve).
+  // A supported surface dropped on this window is transferred by the host;
+  // unsupported payloads are ignored.
   window.onDrop(payload => app.panelDropped(this, payload))
 
   // --- window pass-throughs --------------------------------------------------
@@ -189,6 +189,12 @@ final class IdeWindow private[ide] (
   private[ide] def showPanelsOnly(): Unit =
     rightPane.setVisible(false)
     split.dividerPosition = math.max(1, window.bounds.width - 1)
+
+  /** Expand the editor area when a document tab is moved into a panel-only window. */
+  private[ide] def showEditors(): Unit =
+    if !rightPane.isVisible then
+      rightPane.setVisible(true)
+      split.dividerPosition = IdeWindow.LeftPaneArea.width
 
   /** Editor card bounds within the right pane, below its tab strip. */
   private[ide] def editorArea: Rectangle =
