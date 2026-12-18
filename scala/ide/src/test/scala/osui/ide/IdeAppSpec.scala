@@ -288,6 +288,19 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
       win.title shouldBe s"${file.getFileName} — AIDE"
 
+  it should "route clicks through the nested editor layout at every tab height" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      win.editorTabs.openNew()
+
+      val strip = win.editorTabs.strip
+      for y <- 0 until IdeWindow.TabHeight do
+        val next = if strip.selectedIndex == 0 then 1 else 0
+        strip.bridge.nSimulateTabStripMouseDown(strip.nativeHandle, next, y)
+        withClue(s"at local y=$y: ")(strip.selectedIndex shouldBe next)
+
   it should "close a tab and select its neighbour" in:
     startApp()
     onUi:

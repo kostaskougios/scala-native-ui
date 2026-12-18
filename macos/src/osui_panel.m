@@ -42,6 +42,30 @@
 
 @end
 
+@interface OsuiPanelContentView : NSView
+@end
+
+@implementation OsuiPanelContentView
+
+// Panel children use the toolkit's bottom-left-origin rectangle coordinates.
+- (BOOL)isFlipped {
+  return NO;
+}
+
+@end
+
+@interface OsuiPanelBox : NSBox
+@end
+
+@implementation OsuiPanelBox
+
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+  [super resizeSubviewsWithOldSize:oldSize];
+  [self.contentView setFrame:self.bounds];
+}
+
+@end
+
 // The target for the panel / group box with the given handle, or NULL. Must be
 // called on the main thread (the dictionary is main-thread only), which is
 // always the case inside an osui_on_main block.
@@ -68,12 +92,20 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobj
   osui_on_main(^{
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
-      box = [[NSBox alloc] initWithFrame:frame];
+      box = [[OsuiPanelBox alloc] initWithFrame:frame];
       // A plain panel: a box without a titled border. The title is cleared
       // like the group box's — a box that keeps the toolkit's default title
       // would draw that stray label over its top edge.
       [box setBoxType:NSBoxSecondary];
       [box setTitle:@""];
+      [box setTitlePosition:NSNoTitle];
+      [box setContentViewMargins:NSZeroSize];
+      OsuiPanelContentView *content =
+          [[OsuiPanelContentView alloc] initWithFrame:[box bounds]];
+      [box setContentView:content];
+      [content setFrame:[box bounds]];
+      [content setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+      [content release];
 
       OsuiBoxTarget *target =
           [[OsuiBoxTarget alloc] initWithHandle:(jlong)(intptr_t)box];

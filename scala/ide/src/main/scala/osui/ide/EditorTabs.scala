@@ -41,20 +41,20 @@ final class EditorTabs private[ide] (
 
   // --- layout ---------------------------------------------------------------
 
-  /** The tab strip: the open documents' names, pinned to the pane's top edge. */
-  private[ide] val strip: TabStrip =
-    val t = TabStrip.create(Nil, window.rightPane, IdeWindow.TabArea)
-    // The strip follows the pane's width and stays pinned to its top edge —
-    // the same mask the drag strip carries.
-    Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
-    t
-
   /** The stack of editor cards below the strip; it fills what is left. */
   private[ide] val stack: Stack =
     val s = Stack.create(window.rightPane, IdeWindow.EditorArea)
     // The stack fills the right pane and follows its resize.
     Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
     s
+
+  /** The tab strip, added after the stack so it stays frontmost for clicks. */
+  private[ide] val strip: TabStrip =
+    val t = TabStrip.create(Nil, window.rightPane, IdeWindow.TabArea)
+    // The strip follows the pane's width and stays pinned to its top edge —
+    // the same mask the drag strip carries.
+    Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
+    t
 
   // A window with no open tab shows a placeholder card, so the stack is never
   // empty (an empty stack shows nothing at all) — the same pattern the panel

@@ -257,6 +257,37 @@ class TabStripSpec extends AnyFlatSpec with Matchers:
       fired.get() shouldBe 0
       strip.selectedIndex shouldBe 2
 
+  it should "route hit-testing in its strip bounds to the tab view" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tab Hit Test", 320, 240)
+      val strip = TabStrip.create(
+        Seq("Alpha", "Beta"),
+        win,
+        Rectangle(20, 20, 240, 28)
+      )
+      win.open()
+
+      strip.bridge.nTabStripHitTestIsSelf(strip.nativeHandle, 230, 0) shouldBe true
+      strip.bridge.nTabStripHitTestIsSelf(strip.nativeHandle, 230, 27) shouldBe true
+      strip.bridge.nTabStripHitTestIsSelf(strip.nativeHandle, 230, 30) shouldBe false
+
+  it should "select a tab from anywhere vertically in its strip" in:
+    startApp()
+    onUi:
+      val win = Window.create("Tab Mouse Test", 320, 240)
+      val strip = TabStrip.create(
+        Seq("Alpha", "Beta"),
+        win,
+        Rectangle(20, 20, 240, 28)
+      )
+      win.open()
+
+      for y <- 0 until 28 do
+        val next = if strip.selectedIndex == 0 then 1 else 0
+        strip.bridge.nSimulateTabStripMouseDown(strip.nativeHandle, next, y)
+        withClue(s"at local y=$y: ")(strip.selectedIndex shouldBe next)
+
   it should "notify every registered listener exactly once" in:
     startApp()
     onUi:

@@ -574,6 +574,12 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetSelectionChangedCal
  * through the real delegate/callback path (test helper). */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripSelect(JNIEnv *env, jobject thiz,
     jlong handle, jint index);
+/* Test whether a local point is routed to the tab view by window hit-testing. */
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTabStripHitTestIsSelf(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y);
+/* Simulate a mouse-down on an item at a local y coordinate (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripMouseDown(JNIEnv *env,
+    jobject thiz, jlong handle, jint index, jint y);
 
 /* ---- table / grid (multi-column NSTableView) ---- */
 /* The handle is the NSTableView; geometry and visibility live on the

@@ -106,6 +106,35 @@
   return YES;
 }
 
+// NSTabView may hit-test its private subviews instead of itself. Route hits
+// within the strip to the tab view so its native mouse handler sees the pick.
+// Include a 1-point edge tolerance because AppKit can report boundary clicks
+// exactly at the frame edge, which NSPointInRect excludes.
+- (NSView *)hitTest:(NSPoint)point {
+  NSRect hitFrame = NSInsetRect(self.frame, 0.0, -1.0);
+  return NSPointInRect(point, hitFrame) ? self : nil;
+}
+
+// A compact tab strip can clip the vertical part of NSTabView's native tab
+// hit area. Keep AppKit's horizontal item boundaries, but extend each item's
+// hit area through the strip's height.
+- (void)mouseDown:(NSEvent *)event {
+  NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  NSTabViewItem *item = [self tabViewItemAtPoint:point];
+  if (!item) {
+    NSRect bounds = self.bounds;
+    for (CGFloat y = NSMinY(bounds); y < NSMaxY(bounds); y += 1.0) {
+      item = [self tabViewItemAtPoint:NSMakePoint(point.x, y)];
+      if (item) break;
+    }
+  }
+  if (item) {
+    [self selectTabViewItem:item];
+    return;
+  }
+  [super mouseDown:event];
+}
+
 @end
 
 // The target for the tab strip with the given handle, or NULL. Must be called
@@ -443,5 +472,67 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripSelect(JNIEnv 
         [tabView selectTabViewItemAtIndex:index];
       }
     }
+  });
+}
+
+JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTabStripHitTestIsSelf(JNIEnv *env,
+    jobject thiz, jlong handle, jint x, jint y) {
+  (void)env;
+  (void)thiz;
+  NSTabView *tabView = (NSTabView *)(intptr_t)handle;
+  if (!tabView) return JNI_FALSE;
+
+  __block BOOL isSelf = NO;
+  osui_on_main(^{
+    NSView *root = [[tabView window] contentView];
+    if (!root) return;
+    NSPoint localPoint = NSMakePoint((CGFloat)x, (CGFloat)y);
+    NSPoint rootPoint = [tabView convertPoint:localPoint toView:root];
+    isSelf = [root hitTest:rootPoint] == tabView;
+  });
+  return (jboolean)isSelf;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripMouseDown(JNIEnv *env,
+    jobject thiz, jlong handle, jint index, jint y) {
+  (void)env;
+  (void)thiz;
+  NSTabView *tabView = (NSTabView *)(intptr_t)handle;
+  if (!tabView) return;
+
+  osui_on_main(^{
+    NSRect bounds = tabView.bounds;
+    if (index < 0 || index >= tabView.numberOfTabViewItems) return;
+
+    CGFloat x = NSNotFound;
+    for (CGFloat candidateX = NSMinX(bounds);
+         candidateX < NSMaxX(bounds) && x == NSNotFound;
+         candidateX += 1.0) {
+      for (CGFloat candidateY = NSMinY(bounds);
+           candidateY < NSMaxY(bounds);
+           candidateY += 1.0) {
+        NSTabViewItem *item =
+            [tabView tabViewItemAtPoint:NSMakePoint(candidateX, candidateY)];
+        if (item && [tabView indexOfTabViewItem:item] == index) {
+          x = candidateX;
+          break;
+        }
+      }
+    }
+    if (x == NSNotFound) return;
+
+    NSWindow *window = [tabView window];
+    NSPoint location = [tabView convertPoint:NSMakePoint(x, y) toView:nil];
+    NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown
+                                        location:location
+                                   modifierFlags:0
+                                       timestamp:[NSDate timeIntervalSinceReferenceDate]
+                                    windowNumber:window ? [window windowNumber] : 0
+                                         context:nil
+                                     eventNumber:0
+                                      clickCount:1
+                                        pressure:1.0];
+    if (window) [window sendEvent:event];
+    else [tabView mouseDown:event];
   });
 }

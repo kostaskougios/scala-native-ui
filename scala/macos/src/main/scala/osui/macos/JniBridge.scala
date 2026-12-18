@@ -578,6 +578,10 @@ class JniBridge:
    * For tests.
    */
   @native def nSimulateTabStripSelect(handle: Long, index: Int): Unit
+  /** Whether a local point is routed to the tab view by the window hit-test. */
+  @native def nTabStripHitTestIsSelf(handle: Long, x: Int, y: Int): Boolean
+  /** Simulate a mouse-down on an item at a local y coordinate; for tests. */
+  @native def nSimulateTabStripMouseDown(handle: Long, index: Int, y: Int): Unit
 
   // ---- table / grid (multi-column NSTableView) ----
   // The table is the list box's foundation generalized to several columns:
