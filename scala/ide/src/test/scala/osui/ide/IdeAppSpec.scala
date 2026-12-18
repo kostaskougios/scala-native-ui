@@ -5,8 +5,12 @@ import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
 import osui.common.Subscription
+import osui.ui.Button
+import osui.ui.Dialog
+import osui.ui.MenuItem
 import osui.ui.RadioMenuItem
 import osui.ui.TextArea
+import osui.ui.TextField
 import osui.ui.Ui
 
 import java.nio.charset.StandardCharsets
@@ -732,6 +736,19 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
   private def markedThemes(app: IdeApp): Seq[String] =
     themeItemsOf(app).filter(_.selected).map(_.title)
 
+  private def newThemeMenuItemOf(app: IdeApp): MenuItem =
+    app.themesMenu.get.items.collectFirst {
+      case item: MenuItem if item.title == IdeApp.NewThemeTitle => item
+    }.get
+
+  private def dialogTextField(dialog: Dialog): TextField =
+    dialog.children.collectFirst { case field: TextField => field }.get
+
+  private def dialogButton(dialog: Dialog, title: String): Button =
+    dialog.children.collectFirst {
+      case button: Button if button.text == title => button
+    }.get
+
   "Themes menu" should "list the built-ins under View with the active one marked" in:
     startApp()
     onUi:
@@ -743,6 +760,82 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       // the system theme is the one in force — and the one marked.
       themeItemsOf(app).map(_.title) shouldBe Seq("System", "Light", "Dark")
       markedThemes(app) shouldBe Seq("System")
+      app.themesMenu.get.items.last.title shouldBe IdeApp.NewThemeTitle
+
+  it should "report empty names and missing theme stores in the creation dialog" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      app.openWindow()
+
+      Ui.simulateMenuItemClick(newThemeMenuItemOf(app))
+      val dialog = app.themeCreationDialog.get
+      dialog.isVisible shouldBe true
+
+      Ui.simulateTextFieldEdit(dialogTextField(dialog), "  ")
+      Ui.simulateClick(dialogButton(dialog, IdeApp.NewThemeCreateTitle))
+      val output =
+        app.panels.find(_.id == IdeApp.OutputPanelId).get.content.get.asInstanceOf[TextArea]
+      output.text should include("theme creation: the name is empty")
+      dialog.isVisible shouldBe true
+
+      Ui.simulateTextFieldEdit(dialogTextField(dialog), "Ocean")
+      Ui.simulateClick(dialogButton(dialog, IdeApp.NewThemeCreateTitle))
+      output.text should include("theme creation: no theme store is registered")
+      dialog.isVisible shouldBe true
+
+      Ui.simulateClick(dialogButton(dialog, IdeApp.NewThemeCancelTitle))
+      app.themeCreationDialog shouldBe empty
+
+  it should "create a theme file, open it in a tab and refresh the menu" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val settings = new TestSettings
+      settings.set("theme", "light")
+      app.registerSettings(settings)
+
+      val dir = Files.createTempDirectory("aide-new-theme")
+      var discovered = Seq.empty[Theme]
+      var createdPath = Option.empty[Path]
+      var templateUsed = Option.empty[Theme]
+      var createCalls = 0
+      app.registerThemeStore(new ThemeStore:
+        override def themes: Seq[Theme] = discovered
+        override def createTheme(displayName: String, template: Theme): Option[Path] =
+          createCalls += 1
+          val path = dir.resolve("ocean-blue.yaml")
+          Files.writeString(path, "displayName: Ocean Blue\n", StandardCharsets.UTF_8)
+          discovered :+= Theme(
+            "ocean-blue",
+            displayName,
+            template.appearance,
+            template.background,
+            template.foreground
+          )
+          templateUsed = Some(template)
+          createdPath = Some(path)
+          Some(path)
+      )
+      val win = app.openWindow()
+
+      Ui.simulateMenuItemClick(newThemeMenuItemOf(app))
+      val dialog = app.themeCreationDialog.get
+      Ui.simulateClick(dialogButton(dialog, IdeApp.NewThemeCreateTitle))
+      createCalls shouldBe 0
+      dialog.isVisible shouldBe true
+      Ui.simulateTextFieldEdit(dialogTextField(dialog), "Ocean Blue")
+      Ui.simulateClick(dialogButton(dialog, IdeApp.NewThemeCreateTitle))
+
+      createdPath shouldBe defined
+      Files.exists(createdPath.get) shouldBe true
+      templateUsed shouldBe Some(Theme.Light)
+      win.editorTabs.active.flatMap(_.path) shouldBe createdPath
+      win.editorTabs.active.map(_.text) shouldBe Some("displayName: Ocean Blue\n")
+      themeItemsOf(app).map(_.title) should contain ("Ocean Blue")
+      app.themesMenu.get.items.count(_.title == IdeApp.NewThemeTitle) shouldBe 1
+      app.settings.get("theme") shouldBe Some("light")
+      app.themeCreationDialog shouldBe empty
 
   it should "write the key and re-skin the windows when one is picked" in:
     startApp()

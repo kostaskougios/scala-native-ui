@@ -16,7 +16,7 @@ appearance and switches between named themes stored under
 pass is pending). **§2 — tabbed editors** is implemented: every opened file
 holds a tab of its own — its text area, dirty flag, configuration and popup —
 with the strip's selection switching documents and the theme re-skinning every
-tab live. **§3 — New Theme…** is planned.
+tab live. **§3 — New Theme…** is implemented.
 
 ## Architecture at a glance
 
@@ -172,9 +172,9 @@ editing turns the theme store into something the IDE can grow on its own.
 
 ### 3.1 Asking for the name (`ide` core)
 
-- [ ] A *New Theme…* line — separated from the theme radio group — in the
+- [x] A *New Theme…* line — separated from the theme radio group — in the
   Themes submenu.
-- [ ] The name is asked in a dialog — the git plugin's commit dialog's shape:
+- [x] The name is asked in a dialog — the git plugin's commit dialog's shape:
   a modeless `Dialog` carrying a label, a text field and Create / Cancel
   buttons; an empty name is reported, never a file.
 
@@ -188,19 +188,19 @@ editing turns the theme store into something the IDE can grow on its own.
   (lower-cased, punctuation folded to `-`), made unique against the existing
   theme files and the built-ins, and the palette is seeded from the theme in
   force — hand-editable YAML that reads back through the store's own parser.
-- [ ] With no theme store registered (no settings plugin), the line reports
+- [x] With no theme store registered (no settings plugin), the line reports
   the failure to the output panel instead of crashing.
 
 ### 3.3 Opening it for customisation (`ide` core)
 
-- [ ] The created file opens in the editor — a tab of its own, per §2 — and
+- [x] The created file opens in the editor — a tab of its own, per §2 — and
   the Themes menu re-lists so the new theme shows up; the `theme` settings
   key is not written: the user picks the theme once it reads right.
 
 ### 3.4 Checks
 
-- [ ] Specs: creating a theme writes a file the store discovers and the menu
+- [x] Specs: creating a theme writes a file the store discovers and the menu
   lists, the editor holds it, a duplicate name gets a unique id, and a
   missing store is reported.
-- [ ] End-to-end: *New Theme…* → name → the YAML opens in a tab → edit the
+- [x] End-to-end: *New Theme…* → name → the YAML opens in a tab → edit the
   colours → save → pick the theme from the menu → the IDE re-skins.

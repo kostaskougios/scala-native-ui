@@ -8,14 +8,19 @@ import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiMenu
 import osui.common.UiMenuBar
+import osui.common.UiMenuItem
 import osui.common.UiMenuRadioGroup
 import osui.common.UiRadioMenuItem
 import osui.ui.Alert
+import osui.ui.Button
 import osui.ui.ContextMenu
+import osui.ui.Dialog
+import osui.ui.Label
 import osui.ui.Menu
 import osui.ui.MenuBar
 import osui.ui.MenuItem
 import osui.ui.TextArea
+import osui.ui.TextField
 import osui.ui.Ui
 import osui.ui.Window
 
@@ -89,6 +94,16 @@ final class IdeApp private[ide] () extends IdeHost:
 
   /** Theme id → its radio item, for marking the active one. */
   private var themeItems: Map[String, UiRadioMenuItem] = Map.empty
+
+  /** Theme ids in the radio group's item order. */
+  private var themeIds = Seq.empty[String]
+
+  /** The separator and action that follow the theme radio items. */
+  private var themeSeparator: Option[UiMenuItem] = None
+  private var newThemeItem: Option[UiMenuItem] = None
+
+  /** The open modeless theme creation dialog, if one is showing. */
+  private var themeCreationDialogRef: Option[Dialog] = None
 
   /** The thread theme re-skins run on. The settings listener fires on the
     * store's timer thread — under the store's own lock — so a re-skin that
@@ -503,22 +518,37 @@ final class IdeApp private[ide] () extends IdeHost:
    */
   private[ide] def themesMenu: Option[UiMenu] = synchronized(themeMenu)
 
+  /** The open New Theme dialog, package-visible for integration checks. */
+  private[ide] def themeCreationDialog: Option[Dialog] =
+    synchronized(themeCreationDialogRef)
+
   /**
    * Re-list the themes in the Themes submenu: the old members go, the themes
    * in force are added as radio items with the active one marked, and picking
    * one writes the `theme` settings key. Rebuilt when the theme list moves —
-   * a theme store registering, say.
+   * a theme store registering. Themes created through the menu are appended
+   * without replacing the existing radio items.
    *
    * The snapshot is taken under the host's monitor; the native writes run
    * outside it — a re-list must never hold the monitor across a call that
    * marshals onto the main queue.
    */
   private def rebuildThemeMenu(): Unit =
-    val snapshot = synchronized((themeMenu, themeList, activeTheme))
+    val snapshot = synchronized:
+      (
+        themeMenu,
+        themeList,
+        activeTheme,
+        themeItems.values.toSeq,
+        themeSeparator,
+        newThemeItem
+      )
     snapshot match
-      case (Some(menu), listed, active) =>
+      case (Some(menu), listed, active, oldItems, oldSeparator, oldNewItem) =>
         // The previous members go first, then the themes in force.
-        synchronized(themeItems.values.toSeq).foreach(menu.removeItem)
+        oldItems.foreach(menu.removeItem)
+        oldSeparator.foreach(menu.removeItem)
+        oldNewItem.foreach(menu.removeItem)
         val group = menu.addRadioGroup()
         val ids = listed.map(_.id)
         val items =
@@ -527,12 +557,100 @@ final class IdeApp private[ide] () extends IdeHost:
         // reaches the host the same way a file edit does, and the re-skin
         // rides that path — every theme change takes the one route.
         group.onSelectionChanged: evt =>
-          if evt.selectedIndex >= 0 && evt.selectedIndex < ids.size then
-            chooseTheme(ids(evt.selectedIndex))
+          val currentIds = synchronized(themeIds)
+          if evt.selectedIndex >= 0 && evt.selectedIndex < currentIds.size then
+            chooseTheme(currentIds(evt.selectedIndex))
+        val separator = menu.addSeparator()
+        val createItem = menu.addItem(IdeApp.NewThemeTitle)
+        createItem.onAction(_ => showThemeCreationDialog())
         synchronized:
           themeGroup = Some(group)
+          themeIds = ids
           themeItems = items.map((t, item) => (t.id, item)).toMap
+          themeSeparator = Some(separator)
+          newThemeItem = Some(createItem)
       case _ => ()
+
+  /** Append themes added by a successful creation without replacing the menu. */
+  private def appendNewThemes(): Unit =
+    val snapshot = synchronized:
+      (themeMenu, themeGroup, themeItems.keySet, themeList, activeTheme.id)
+    snapshot match
+      case (Some(menu), Some(group), existingIds, listed, activeId) =>
+        val added = listed.filterNot(t => existingIds.contains(t.id))
+        val newItems = added.map: theme =>
+          theme.id -> menu.addRadioItem(theme.displayName, group, theme.id == activeId)
+        synchronized:
+          themeItems = themeItems ++ newItems
+          themeIds = themeIds ++ added.map(_.id)
+      case _ => ()
+
+  private def showThemeCreationDialog(): Unit =
+    val existing = synchronized(themeCreationDialogRef)
+    if existing.exists(_.isVisible) then
+      existing.foreach(_.open())
+    else
+      val dialog = Dialog.create(IdeApp.NewThemeDialogTitle, 440, 190)
+      val label = Label.create(
+        IdeApp.NewThemeNameLabel,
+        dialog,
+        Rectangle(20, 140, 400, 24)
+      )
+      val field = TextField.create(
+        "",
+        dialog,
+        Rectangle(20, 100, 400, 28),
+        placeholder = IdeApp.NewThemeNamePlaceholder
+      )
+      val create = Button.create(
+        IdeApp.NewThemeCreateTitle,
+        dialog,
+        Rectangle(20, 28, 130, 36)
+      )
+      val cancel = Button.create(
+        IdeApp.NewThemeCancelTitle,
+        dialog,
+        Rectangle(160, 28, 130, 36)
+      )
+      dialog.add(label)
+      dialog.add(field)
+      dialog.add(create)
+      dialog.add(cancel)
+      create.onAction(_ => createTheme(field.text, dialog))
+      cancel.onAction(_ => dismissThemeCreationDialog(dialog, IdeApp.CancelCode))
+      synchronized:
+        themeCreationDialogRef = Some(dialog)
+      dialog.open()
+
+  private def createTheme(name: String, dialog: Dialog): Unit =
+    Option(name).map(_.trim).filter(_.nonEmpty) match
+      case None =>
+        reportError("theme creation: the name is empty")
+      case Some(displayName) =>
+        synchronized(themeStoreRef) match
+          case None =>
+            reportError("theme creation: no theme store is registered")
+          case Some(store) =>
+            val created =
+              try Right(store.createTheme(displayName, activeTheme))
+              catch case t if NonFatal(t) => Left(t)
+            created match
+              case Left(error) =>
+                reportError(s"theme creation failed: ${describe(error)}")
+              case Right(None) =>
+                reportError(s"theme creation failed for '$displayName'")
+              case Right(Some(path)) =>
+                dismissThemeCreationDialog(dialog, IdeApp.CreatedCode)
+                appendNewThemes()
+                openFile(path)
+
+  private def dismissThemeCreationDialog(dialog: Dialog, code: Int): Unit =
+    dialog.dismiss(code)
+    synchronized:
+      if themeCreationDialogRef.contains(dialog) then themeCreationDialogRef = None
+    val disposer = new Thread(() => dialog.dispose(), "aide-theme-dialog-dispose")
+    disposer.setDaemon(true)
+    disposer.start()
 
   /**
    * The user picked a theme: write the `theme` settings key so the choice
@@ -788,6 +906,15 @@ final class IdeApp private[ide] () extends IdeHost:
     if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
 
 object IdeApp:
+  private[ide] val NewThemeTitle = "New Theme…"
+  private[ide] val NewThemeDialogTitle = "New Theme"
+  private[ide] val NewThemeNameLabel = "Theme name:"
+  private[ide] val NewThemeNamePlaceholder = "Theme name"
+  private[ide] val NewThemeCreateTitle = "Create"
+  private[ide] val NewThemeCancelTitle = "Cancel"
+  private[ide] val CreatedCode = 0
+  private[ide] val CancelCode = 1
+
   /** Boot the host: menus, commands, output panel, then the plugins. */
   def boot(): IdeApp = new IdeApp()
 
