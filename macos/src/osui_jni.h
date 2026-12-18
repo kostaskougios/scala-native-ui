@@ -60,7 +60,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSurfaceDragEndSetCallback(JNIE
  * routing the drop through the same callback the real drop reaches. For
  * tests. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env, jobject thiz,
-    jlong handle, jstring data);
+    jlong handle, jstring data, jint x, jint y);
 
 /* ---- window geometry, z-order and activation ---- */
 /* Writes {x, y, width, height} into the 4-element jintArray `out`. */

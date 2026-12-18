@@ -35,6 +35,9 @@ final class IdePanel(
   /** The window the panel is docked in, if any. */
   private[ide] var window: Option[IdeWindow] = None
 
+  /** The split pane the panel is shown in, if any. */
+  private[ide] var pane: Option[WorkspacePane] = None
+
   /**
     * A hook the plugin sets to decorate the panel's context menu: the
     * plugin's own items (e.g. New File) are added before the window manager's

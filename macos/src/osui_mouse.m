@@ -114,13 +114,19 @@ static jint osui_event_button(NSEventType type) {
 @implementation OsuiSimulatedDrag {
   NSString *_data;
   NSString *_type;
+  NSPoint _location;
 }
 
 - (instancetype)initWithData:(NSString *)data type:(NSString *)type {
+  return [self initWithData:data type:type location:NSZeroPoint];
+}
+
+- (instancetype)initWithData:(NSString *)data type:(NSString *)type location:(NSPoint)location {
   self = [super init];
   if (self) {
     _data = [data copy];
     _type = [type copy];
+    _location = location;
   }
   return self;
 }
@@ -139,6 +145,10 @@ static jint osui_event_button(NSEventType type) {
   [pb declareTypes:@[type] owner:nil];
   [pb setString:(_data ?: @"") forType:type];
   return pb;
+}
+
+- (NSPoint)draggingLocation {
+  return _location;
 }
 
 @end

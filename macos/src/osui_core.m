@@ -1310,7 +1310,7 @@ void osui_fire_surface_drag_end(jlong handle, NSString *payload) {
 // under the lock, the methodID is taken from the callback's INTERFACE (one
 // cached method serves every window), and the payload rides as a jstring
 // built from the NSString the drop view read off the drag pasteboard.
-void osui_fire_window_drop(jlong handle, NSString *data) {
+void osui_fire_window_drop(jlong handle, NSString *data, jint x, jint y) {
   if (g_vm == NULL) return;
 
   jobject cb = NULL;
@@ -1329,19 +1329,18 @@ void osui_fire_window_drop(jlong handle, NSString *data) {
     attached = 1;
   }
 
-  // The signature is (JLjava/lang/String;)V — the window handle and the
-  // dropped payload's text.
-  static jmethodID windowDropMethod = NULL;   // WindowDropCallback.onDrop(JLjava/lang/String;)V
+  // The signature carries the payload and its content-area drop location.
+  static jmethodID windowDropMethod = NULL;
   if (windowDropMethod == NULL) {
     jclass decl = (*je)->FindClass(je, "osui/macos/WindowDropCallback");
     if (decl)
       windowDropMethod = (*je)->GetMethodID(je, decl, "onDrop",
-          "(JLjava/lang/String;)V");
+          "(JLjava/lang/String;II)V");
   }
 
   if (windowDropMethod != NULL) {
     jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
-    (*je)->CallVoidMethod(je, cb, windowDropMethod, (jlong)handle, jData);
+    (*je)->CallVoidMethod(je, cb, windowDropMethod, (jlong)handle, jData, x, y);
     if ((*je)->ExceptionCheck(je)) {
       (*je)->ExceptionDescribe(je);
       (*je)->ExceptionClear(je);

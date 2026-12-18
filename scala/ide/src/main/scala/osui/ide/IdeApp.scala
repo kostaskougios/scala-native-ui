@@ -3,6 +3,7 @@ package osui.ide
 import osui.common.Appearance
 import osui.common.Rectangle
 import osui.common.Rgb
+import osui.common.SplitOrientation
 import osui.common.Subscription
 import osui.common.UiComponent
 import osui.common.UiContainer
@@ -187,8 +188,7 @@ final class IdeApp private[ide] () extends IdeHost:
       override def id: String = IdeApp.EditorViewId
       override def title: String = IdeApp.EditorViewTitle
       override def open(host: IdeHost, window: IdeWindow): Unit =
-        window.showEditors()
-        val editor = window.editorTabs.openNew()
+        val editor = window.editorTabsForActivePane.openNew()
         skinTab(window, editor)
     )
 
@@ -257,6 +257,10 @@ final class IdeApp private[ide] () extends IdeHost:
     windowMenu = Some(window)
     commandItem(window, "New Empty Window", "window.newEmpty")
     window.addSeparator()
+    commandItem(window, "Split Horizontally", "window.splitHorizontal")
+    commandItem(window, "Split Vertically", "window.splitVertical")
+    commandItem(window, "Remove Split", "window.removeSplit")
+    window.addSeparator()
     rebuildWindowMenu()
 
   /**
@@ -296,11 +300,20 @@ final class IdeApp private[ide] () extends IdeHost:
   private def registerCommands(): Unit =
     registry.register("file.new", () =>
       activeWindow match
-        case Some(win) => skinTab(win, win.editorTabs.openNew())
+        case Some(win) => skinTab(win, win.editorTabsForActivePane.openNew())
         case None      => openWindow()
     )
     registry.register("window.new", () => openWindow())
     registry.register("window.newEmpty", () => openEmptyWindow())
+    registry.register(
+      "window.splitHorizontal",
+      () => activeWindow.foreach(_.splitActive(SplitOrientation.Horizontal))
+    )
+    registry.register(
+      "window.splitVertical",
+      () => activeWindow.foreach(_.splitActive(SplitOrientation.Vertical))
+    )
+    registry.register("window.removeSplit", () => activeWindow.foreach(_.removeActiveSplit()))
     registry.register("file.open", () => activeWindow.foreach(_.fileChooser.showChooser()))
     registry.register(
       "project.open",
@@ -308,15 +321,16 @@ final class IdeApp private[ide] () extends IdeHost:
     )
     registry.register("file.close", () =>
       activeWindow.foreach: win =>
-        win.editorTabs.active.foreach: ed =>
-          if !ed.isDirty || ed.confirmDiscard() then win.editorTabs.close(ed)
+        win.activeEditorTabs.foreach: tabs =>
+          tabs.active.foreach: ed =>
+            if !ed.isDirty || ed.confirmDiscard() then tabs.close(ed)
     )
     registry.register("file.save", () => activeEditor.foreach(_.save()))
     registry.register("file.saveAs", () =>
       activeWindow.foreach: win =>
         // An existing path pre-fills the save panel's name field.
         win.saveChooser.path =
-          win.editorTabs.active.flatMap(_.path).map(_.toString).getOrElse("")
+          win.activeEditorTabs.flatMap(_.active).flatMap(_.path).map(_.toString).getOrElse("")
         win.saveChooser.showChooser()
     )
     registry.register("window.close", () => activeWindow.foreach(_.close()))
@@ -344,7 +358,7 @@ final class IdeApp private[ide] () extends IdeHost:
       // Dock every panel that has no window yet — the output panel, the file
       // tree, whatever plugins have registered.
       panelList.toSeq.foreach: panel =>
-        if panel.window.isEmpty then placePanel(panel, win)
+        if panel.window.isEmpty then placePanel(panel, win, win.panes.head)
     win.open()
     // A new window opens with one untitled document — the empty editor every
     // window carried before the tabs.
@@ -357,7 +371,7 @@ final class IdeApp private[ide] () extends IdeHost:
 
   /** Open a blank destination window without default panels or an editor tab. */
   private def openEmptyWindow(): IdeWindow =
-    val win = createWindow()
+    val win = createWindow(singlePane = true)
     win.open()
     applyTheme(activeTheme)
     win
@@ -368,7 +382,7 @@ final class IdeApp private[ide] () extends IdeHost:
    * editor; the selected panel is the window's only surface.
    */
   private def openPanelWindow(panel: IdePanel): IdeWindow =
-    val win = createWindow()
+    val win = createWindow(singlePane = true)
     win.showPanelsOnly()
     movePanel(panel, win)
     win.open()
@@ -376,14 +390,15 @@ final class IdeApp private[ide] () extends IdeHost:
     win
 
   /** Create and register an empty window with the standard IDE chrome. */
-  private def createWindow(): IdeWindow =
+  private def createWindow(singlePane: Boolean = false): IdeWindow =
     val win = synchronized:
       windowCounter += 1
       val title = if windowCounter == 1 then "AIDE" else s"AIDE $windowCounter"
       val w = new IdeWindow(
         Window.create(title, IdeWindow.WindowWidth, IdeWindow.WindowHeight),
         this,
-        windowCounter
+        windowCounter,
+        if singlePane then 1 else 2
       )
       windowList += w
       w
@@ -394,10 +409,13 @@ final class IdeApp private[ide] () extends IdeHost:
     if !synchronized(panelList.contains(panel)) then
       reportError(s"cannot show unregistered panel '${panel.id}'")
     else
-      if !panel.window.contains(win) then movePanel(panel, win)
+      val target = win.activePane
+      if !panel.pane.contains(target) then movePanel(panel, win, target)
       panel.content.foreach: content =>
-        val index = win.panelStack.children.indexOf(content)
-        if index >= 0 then win.panelStack.selectedIndex = index
+        val stack = target.panelStack
+        val index = stack.children.indexOf(content)
+        if index >= 0 then stack.selectedIndex = index
+      target.activatePanels()
       syncPanelTabs()
 
   /**
@@ -416,7 +434,7 @@ final class IdeApp private[ide] () extends IdeHost:
           if layout.panelsOnly then win.showPanelsOnly()
           layout.panelIds.foreach: id =>
             synchronized(panelList.find(_.id == id)) match
-              case Some(panel) => placePanel(panel, win)
+              case Some(panel) => placePanel(panel, win, win.panes.head)
               case None        => reportError(s"saved panel is unavailable: $id")
           layout.tabs.foreach: tab =>
             val editor = tab.path match
@@ -432,7 +450,8 @@ final class IdeApp private[ide] () extends IdeHost:
           if !layout.panelsOnly then win.split.dividerPosition = layout.dividerPosition
           win
       synchronized:
-        panelList.filter(_.window.isEmpty).foreach(panel => placePanel(panel, restored.head))
+        panelList.filter(_.window.isEmpty).foreach: panel =>
+          placePanel(panel, restored.head, restored.head.panes.head)
       applyTheme(activeTheme)
 
   /**
@@ -446,22 +465,23 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       val idx = windowList.indexWhere(_ eq win)
       if idx >= 0 then windowList.remove(idx)
-      val editors = win.editorTabs.editors
+      val editors = win.editorGroups.flatMap(_.editors)
       val target = windowList.toSeq.headOption
       editors.foreach: editor =>
-        win.editorTabs.removeForTransfer(editor)
+        win.editorTabsFor(editor).foreach(_.removeForTransfer(editor))
         target.foreach: survivor =>
           editor.relocateTo(survivor)
-          survivor.editorTabs.acceptTransfer(editor)
+          survivor.editorTabsForActivePane.acceptTransfer(editor)
           skinTab(survivor, editor)
       panelList.toSeq.foreach: panel =>
         if panel.window.contains(win) then
           // Detach from the dying window's stack first, so the window's
           // disposal cascade does not release a panel that moved out.
-          panel.content.foreach(c => win.panelStack.remove(c))
+          panel.pane.foreach(pane => panel.content.foreach(c => pane.panelStack.remove(c)))
           panel.window = None
+          panel.pane = None
           windowList.toSeq.headOption match
-            case Some(target) => placePanel(panel, target)
+            case Some(target) => placePanel(panel, target, target.panes.head)
             case None =>
               // No window left to move it into: the content is detached and
               // disposed here — the factory rebuilds it when a window opens
@@ -509,7 +529,7 @@ final class IdeApp private[ide] () extends IdeHost:
     setProject(Paths.get(path))
 
   private[ide] def saveAsChosen(win: IdeWindow, path: String): Unit =
-    win.editorTabs.active.foreach(_.saveAs(Paths.get(path)))
+    win.activeEditorTabs.flatMap(_.active).foreach(_.saveAs(Paths.get(path)))
 
   // --- settings (IdeHost) ------------------------------------------------------------------
 
@@ -589,13 +609,12 @@ final class IdeApp private[ide] () extends IdeHost:
     windows.foreach: win =>
       win.window.appearance = theme.appearance
       val (bg, fg) = paletteFor(win, theme)
-      win.editorTabs.strip.setPalette(bg, fg)
-      // A re-skin reaches every tab of the window — each open document draws
-      // with the palette, not just one editor per window.
-      win.editorTabs.editors.foreach: ed =>
-        ed.textArea.backgroundColor = bg
-        ed.textArea.foregroundColor = fg
-        ed.rehighlight()
+      win.editorGroups.foreach: tabs =>
+        tabs.strip.setPalette(bg, fg)
+        tabs.editors.foreach: ed =>
+          ed.textArea.backgroundColor = bg
+          ed.textArea.foregroundColor = fg
+          ed.rehighlight()
     applyThemeToOutput(theme)
     // The Themes menu's mark follows the theme in force, so a change made
     // outside the menu (a settings-file edit) moves it too.
@@ -617,7 +636,12 @@ final class IdeApp private[ide] () extends IdeHost:
    * that cannot be read leaves no tab behind, and nothing to skin.
    */
   private def openInTab(win: IdeWindow, path: Path): Unit =
-    val editor = win.editorTabs.openOrFocus(path)
+    openInTab(win, path, win.activePane)
+
+  private def openInTab(win: IdeWindow, path: Path, sourcePane: WorkspacePane): Unit =
+    val tabs =
+      win.editorGroups.find(_.hasFile(path)).getOrElse(win.nearestEditorTabs(sourcePane))
+    val editor = tabs.openOrFocus(path)
     if editor.path.isDefined then skinTab(win, editor)
 
   /**
@@ -827,7 +851,7 @@ final class IdeApp private[ide] () extends IdeHost:
     else synchronized(fileEditorConfigs.get(name.substring(dot + 1).toLowerCase))
 
   override def activeEditor: Option[FileEditor] =
-    activeWindow.flatMap(_.editorTabs.active)
+    activeWindow.flatMap(_.activeEditorTabs.flatMap(_.active))
 
   override def openFile(path: Path): Unit =
     activeWindow match
@@ -837,7 +861,12 @@ final class IdeApp private[ide] () extends IdeHost:
         openInTab(win, path)
         // The fresh window's initial untitled tab steps aside: this open was
         // about the file, not a new document.
-        win.editorTabs.removeUntitled()
+        win.activeEditorTabs.foreach(_.removeUntitled())
+
+  override def openFile(path: Path, sourcePanel: IdePanel): Unit =
+    (sourcePanel.window, sourcePanel.pane) match
+      case (Some(win), Some(pane)) => openInTab(win, path, pane)
+      case _                      => openFile(path)
 
   private def normalizeExtension(extension: String): String =
     val e = extension.trim.toLowerCase
@@ -853,41 +882,58 @@ final class IdeApp private[ide] () extends IdeHost:
         panelList += panel
         surfaceRegistry.register(panel)
         activeWindow.foreach: win =>
-          if panel.window.isEmpty then placePanel(panel, win)
+          if panel.window.isEmpty then placePanel(panel, win, win.panes.head)
     rebuildMoveMenus()
 
   /**
-   * Place `panel` in `win`'s stack: the content widget is built by the panel's
-   * factory the first time (a panel outlives the window it was created in),
-   * then adopted as the stack's newest card and selected.
+   * Place `panel` in a pane's panel group, building its content on first use
+   * and adopting it as the group's newest card.
    */
   private[ide] def placePanel(panel: IdePanel, win: IdeWindow): Unit =
+    placePanel(panel, win, win.panes.head)
+
+  private[ide] def placePanel(panel: IdePanel, win: IdeWindow, pane: WorkspacePane): Unit =
     synchronized:
+      val stack = pane.panelStack
       val content = panel.content match
         case Some(c) => c
         case None =>
-          val c = panel.factory(win.panelStack)
+          val c = panel.factory(stack)
           panel.content = Some(c)
           c
-      win.panelStack.add(content)
+      stack.add(content)
       // The stack does not select what it adopts; the new card is the one
       // shown, so select it explicitly.
-      win.panelStack.selectedIndex = win.panelStack.children.length - 1
+      stack.selectedIndex = stack.children.length - 1
       panel.window = Some(win)
+      panel.pane = Some(pane)
+      pane.activatePanels()
     syncPanelTabs()
 
-  /** Move `panel` from its current window into `target`. */
+  /** Move `panel` to a specific pane, preserving its content widget. */
   private[ide] def movePanel(panel: IdePanel, target: IdeWindow): Unit =
+    movePanel(panel, target, target.panes.head)
+
+  private[ide] def movePanel(
+      panel: IdePanel,
+      target: IdeWindow,
+      targetPane: WorkspacePane
+  ): Unit =
     val source = panel.window
+    val sourcePane = panel.pane
+    if sourcePane.contains(targetPane) then
+      targetPane.activatePanels()
+      return
     synchronized:
-      source.foreach: old =>
-        val selected = old.panelStack.selectedIndex
-        panel.content.foreach(c => old.panelStack.remove(c))
-        if old.panelStack.children.nonEmpty && old.panelStack.selectedIndex < 0 then
-          old.panelStack.selectedIndex =
-            math.max(0, math.min(selected, old.panelStack.children.length - 1))
+      sourcePane.foreach: oldPane =>
+        val stack = oldPane.panelStack
+        val selected = stack.selectedIndex
+        panel.content.foreach(c => stack.remove(c))
+        if stack.children.nonEmpty && stack.selectedIndex < 0 then
+          stack.selectedIndex = math.max(0, math.min(selected, stack.children.length - 1))
         panel.window = None
-      placePanel(panel, target)
+        panel.pane = None
+      placePanel(panel, target, targetPane)
     target.reconcileSurfacePresentation()
     source.foreach(_.reconcileSurfacePresentation())
     rebuildMoveMenus()
@@ -904,10 +950,10 @@ final class IdeApp private[ide] () extends IdeHost:
     if payload.startsWith(IdeApp.TabPayloadPrefix) then
       payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.flatMap: id =>
         synchronized(windows.iterator
-          .flatMap(_.editorTabs.editors)
+          .flatMap(_.editorGroups.flatMap(_.editors))
           .find(_.id == id))
           .map: editor =>
-            val win = createWindow()
+            val win = createWindow(singlePane = true)
             moveEditor(editor, win)
             win.open()
             applyTheme(activeTheme)
@@ -921,38 +967,55 @@ final class IdeApp private[ide] () extends IdeHost:
    * identifies the existing surface to move. Unknown and empty payloads are
    * ignored.
    */
-  private[ide] def panelDropped(win: IdeWindow, payload: String): Unit =
+  private[ide] def panelDropped(win: IdeWindow, payload: String, x: Int, y: Int): Unit =
+    val targetPane = win.paneAt(x, y)
     if payload.startsWith(IdeApp.TabPayloadPrefix) then
       payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.foreach: id =>
         windows.iterator
-          .flatMap(_.editorTabs.editors)
+          .flatMap(_.editorGroups.flatMap(_.editors))
           .find(_.id == id)
-          .foreach(moveEditor(_, win))
+          .foreach(moveEditor(_, win, targetPane))
     else
       val panel = synchronized(panelList.find(_.id == payload))
       panel.foreach: p =>
-        if !p.window.contains(win) then movePanel(p, win)
+        if !p.pane.contains(targetPane) then movePanel(p, win, targetPane)
+        else targetPane.activatePanels()
 
-  /** Move an existing editor and its widgets into `target` without reopening it. */
+  /** Move an existing editor and its widgets into a pane without reopening it. */
   private[ide] def moveEditor(editor: FileEditor, target: IdeWindow): Unit =
+    moveEditor(editor, target, target.activePane)
+
+  private[ide] def moveEditor(
+      editor: FileEditor,
+      target: IdeWindow,
+      targetPane: WorkspacePane
+  ): Unit =
     val source = editor.window
-    if (source ne target) && source.editorTabs.removeForTransfer(editor) then
-      editor.relocateTo(target)
-      target.editorTabs.acceptTransfer(editor)
-      skinTab(target, editor)
-      rebuildMoveMenus()
+    source.editorTabsFor(editor).foreach: sourceTabs =>
+      if (source ne target) || (sourceTabs.pane ne targetPane) then
+        if sourceTabs.removeForTransfer(editor) then
+          editor.relocateTo(target)
+          targetPane.ensureEditorTabs().acceptTransfer(editor)
+          skinTab(target, editor)
+          rebuildMoveMenus()
 
   /** The window-drop payload that identifies an open editor tab. */
   private[ide] def editorDragPayload(editor: FileEditor): String =
     s"${IdeApp.TabPayloadPrefix}${editor.id}"
 
-  /** Select the panel tab the user picked in `win`. */
+  /** Select a panel tab in the pane the user picked. */
   private[ide] def selectPanel(win: IdeWindow, index: Int): Unit =
-    val id = win.panelTabs.dragPayloads.lift(index)
+    selectPanel(win, win.panes.head, index)
+
+  private[ide] def selectPanel(win: IdeWindow, pane: WorkspacePane, index: Int): Unit =
+    val tabs = pane.panelTabs
+    val stack = pane.panelStack
+    val id = tabs.dragPayloads.lift(index)
     id.flatMap(id => synchronized(panelList.find(_.id == id))).foreach: panel =>
       panel.content.foreach: content =>
-        val cardIndex = win.panelStack.children.indexOf(content)
-        if cardIndex >= 0 then win.panelStack.selectedIndex = cardIndex
+        val cardIndex = stack.children.indexOf(content)
+        if cardIndex >= 0 then stack.selectedIndex = cardIndex
+    pane.activatePanels()
 
   /**
    * Keep each panel tab aligned with its stack card. Every tab carries the
@@ -960,25 +1023,27 @@ final class IdeApp private[ide] () extends IdeHost:
    */
   private[ide] def syncPanelTabs(): Unit =
     windows.foreach: win =>
-      val children = win.panelStack.children
-      val (docked, selectedId) = synchronized:
-        val byContent = panelList
-          .filter(_.window.contains(win))
-          .flatMap(panel => panel.content.map(_ -> panel))
-          .toMap
-        val ordered = children.flatMap(byContent.get)
-        val selected =
-          win.panelStack.selectedIndex match
-            case i if i >= 0 && i < children.length =>
-              byContent.get(children(i)).map(_.surfaceId)
-            case _ => None
-        (ordered, selected)
-      val labels = docked.map(_.title)
-      if !labels.sameElements(win.panelTabs.tabs) then win.panelTabs.setTabs(labels)
-      win.panelTabs.setDragPayloads(docked.map(_.surfaceId))
-      selectedId.foreach: id =>
-        val index = docked.indexWhere(_.surfaceId == id)
-        if index >= 0 then win.panelTabs.selectedIndex = index
+      win.panes.foreach: pane =>
+        pane.panelGroup.foreach: group =>
+          val children = group.stack.children
+          val (docked, selectedId) = synchronized:
+            val byContent = panelList
+              .filter(_.pane.contains(pane))
+              .flatMap(panel => panel.content.map(_ -> panel))
+              .toMap
+            val ordered = children.flatMap(byContent.get)
+            val selected =
+              group.stack.selectedIndex match
+                case i if i >= 0 && i < children.length =>
+                  byContent.get(children(i)).map(_.surfaceId)
+                case _ => None
+            (ordered, selected)
+          val labels = docked.map(_.title)
+          if !labels.sameElements(group.panelTabs.tabs) then group.panelTabs.setTabs(labels)
+          group.panelTabs.setDragPayloads(docked.map(_.surfaceId))
+          selectedId.foreach: id =>
+            val index = docked.indexWhere(_.surfaceId == id)
+            if index >= 0 then group.panelTabs.selectedIndex = index
 
   /**
    * Rebuild every placed panel's context menu: the plugin's own items first

@@ -475,7 +475,7 @@ void osui_fire_focus(jlong handle, jboolean focused);
 void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
     jint clickCount, jint modifiers, jint kind);
 void osui_fire_drop(jlong handle, NSString *data);
-void osui_fire_window_drop(jlong handle, NSString *data);
+void osui_fire_window_drop(jlong handle, NSString *data, jint x, jint y);
 
 // The custom drag type IDE surfaces carry: the window's drop view registers
 // for it and the drag writer writes the surface payload onto it. Shared by the
@@ -527,6 +527,7 @@ NSString *osui_surface_drag_type(void);
 // module is compiled without ARC).
 @interface OsuiSimulatedDrag : NSObject
 - (instancetype)initWithData:(NSString *)data type:(NSString *)type;
+- (instancetype)initWithData:(NSString *)data type:(NSString *)type location:(NSPoint)location;
 @end
 
 // The timer's target: owns the GCD dispatch source. Kept alive by the

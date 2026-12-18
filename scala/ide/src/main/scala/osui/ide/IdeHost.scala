@@ -135,6 +135,12 @@ trait IdeHost:
    */
   def openFile(path: Path): Unit
 
+  /**
+   * Open a file activated from `sourcePanel`, choosing the nearest editor view
+   * in that panel's window. Hosts without pane support fall back to `openFile`.
+   */
+  def openFile(path: Path, sourcePanel: IdePanel): Unit = openFile(path)
+
   // --- panels --------------------------------------------------------------
 
   /** Every registered panel, docked or not, in registration order. */

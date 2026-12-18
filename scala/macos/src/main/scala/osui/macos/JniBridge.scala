@@ -70,7 +70,7 @@ class JniBridge:
    * routing the drop through the same callback the real drop reaches. For
    * tests.
    */
-  @native def nSimulateWindowDrop(handle: Long, data: String): Unit
+  @native def nSimulateWindowDrop(handle: Long, data: String, x: Int, y: Int): Unit
 
   /** Writes {x, y, width, height} into the supplied array. */
   @native def nWindowGetBounds(handle: Long, out: Array[Int]): Unit
@@ -1938,7 +1938,7 @@ trait WindowCloseCallback:
  * window handle the drop landed on and the dropped payload's text.
  */
 trait WindowDropCallback:
-  def onDrop(handle: Long, data: String): Unit
+  def onDrop(handle: Long, data: String, x: Int, y: Int): Unit
 
 /** Scala-side contract invoked when an IDE surface drag leaves the IDE. */
 trait SurfaceDragEndCallback:

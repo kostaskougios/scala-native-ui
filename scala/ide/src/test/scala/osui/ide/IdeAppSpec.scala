@@ -5,6 +5,7 @@ import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
+import osui.common.SplitOrientation
 import osui.common.Subscription
 import osui.common.VerticalAlignment
 import osui.ui.Button
@@ -158,6 +159,64 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.commands.run("window.new") shouldBe true
       app.windows.last.editorTabs.count shouldBe 1
       app.windows should contain (source)
+
+  it should "split the active pane in either orientation and remove a split" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val newEmpty = app.menu("Window").get.items
+        .find(_.title == "New Empty Window")
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(newEmpty)
+      val win = app.windows.last
+      win.paneCount shouldBe 1
+
+      val splitHorizontal = app.menu("Window").get.items
+        .find(_.title == "Split Horizontally")
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(splitHorizontal)
+      win.paneCount shouldBe 2
+      win.splitNodes.last.orientation shouldBe SplitOrientation.Horizontal
+      app.commands.run("window.splitVertical") shouldBe true
+      win.paneCount shouldBe 3
+      win.splitNodes.last.orientation shouldBe SplitOrientation.Vertical
+      app.commands.run("window.removeSplit") shouldBe true
+      win.paneCount shouldBe 2
+      win.splitNodes.last.orientation shouldBe SplitOrientation.Horizontal
+
+  it should "drop panels into the split pane under the pointer" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      win.setActivePane(win.panes.head)
+      win.splitActive(SplitOrientation.Horizontal)
+      val target = win.panes.last
+      val (x, y) = win.paneCenter(target)
+
+      Ui.simulateWindowDrop(win.window, output.id, x, y)
+
+      output.pane shouldBe Some(target)
+      target.panelStack.children should contain (output.content.get)
+
+  it should "drop editor tabs into the split pane under the pointer" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val editor = win.editorTabs.active.get
+      win.setActivePane(win.editorTabs.pane)
+      win.splitActive(SplitOrientation.Vertical)
+      val target = win.panes.last
+      val (x, y) = win.paneCenter(target)
+
+      Ui.simulateWindowDrop(win.window, app.editorDragPayload(editor), x, y)
+
+      win.editorTabsFor(editor).map(_.pane) shouldBe Some(target)
+      target.editorTabs.map(_.editors).get shouldBe Seq(editor)
 
   it should "open a window and dock the output panel in it" in:
     startApp()
@@ -555,7 +614,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
 
       // The drop carries the panel's id — what a drag started on the strip
       // writes onto the drag pasteboard.
-      Ui.simulateWindowDrop(w2.window, IdeApp.OutputPanelId)
+      val (x, y) = w2.paneCenter(w2.panes.head)
+      Ui.simulateWindowDrop(w2.window, IdeApp.OutputPanelId, x, y)
 
       output.window shouldBe Some(w2)
       w1.panelStack.children should not contain (output.content.get)
@@ -610,7 +670,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       output.window shouldBe Some(w1)
 
       // A drop on the window the panel already lives in is a no-op.
-      Ui.simulateWindowDrop(w1.window, IdeApp.OutputPanelId)
+      val (x, y) = w1.paneCenter(output.pane.get)
+      Ui.simulateWindowDrop(w1.window, IdeApp.OutputPanelId, x, y)
       output.window shouldBe Some(w1)
       w1.panelStack.children should contain (output.content.get)
 

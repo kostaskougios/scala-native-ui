@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
+import osui.common.SplitOrientation
 import osui.common.VerticalAlignment
 import osui.ide.files.FileTreePlugin
 import osui.ui.MenuItem
@@ -135,7 +136,8 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       Ui.simulateMenuItemClick(item)
 
       panel.window shouldBe Some(second)
-      second.panelStack.children(second.panelStack.selectedIndex) shouldBe panel.content.get
+      panel.pane shouldBe Some(second.activePane)
+      second.activePane.panelStack.children should contain (panel.content.get)
 
   it should "resize the file tree with its IDE window" in:
     startApp()
@@ -186,6 +188,30 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       Ui.simulateTreeActivate(tree, 2)
       editorOf(win).path shouldBe Some(dir.resolve("alpha.txt"))
       editorOf(win).text shouldBe "alpha content"
+
+  it should "open a file in the editor nearest to the file tree pane" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+
+      val tree = projectTree(app)
+      win.splitActive(SplitOrientation.Vertical)
+      val targetPane = win.panes.last
+      win.setActivePane(targetPane)
+      win.editorTabsForActivePane.openNew()
+      val treePanel = app.panels.find(_.content.contains(tree)).get
+      app.showPanel(treePanel, win)
+
+      Ui.simulateTreeActivate(tree, 2)
+
+      targetPane.editorTabs.flatMap(_.active).map(_.path) shouldBe Some(
+        Some(dir.resolve("alpha.txt"))
+      )
+      win.editorTabs.active.flatMap(_.path) shouldBe None
+      targetPane.editorTabs.flatMap(_.active).map(_.text) shouldBe Some("alpha content")
 
   it should "create a new file in the project root when New File is activated" in:
     startApp()

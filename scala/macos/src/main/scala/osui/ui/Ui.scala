@@ -486,7 +486,12 @@ object Ui:
    * event loop. Intended for tests and examples.
    */
   def simulateWindowDrop(window: Window, data: String): Unit =
-    nativeBridge.nSimulateWindowDrop(window.nativeHandle, data)
+    val bounds = window.bounds
+    simulateWindowDrop(window, data, bounds.width / 2, bounds.height / 2)
+
+  /** Simulate a drop at a content-area point, in window-local coordinates. */
+  def simulateWindowDrop(window: Window, data: String, x: Int, y: Int): Unit =
+    nativeBridge.nSimulateWindowDrop(window.nativeHandle, data, x, y)
 
   /**
    * Run `body` inside a bootstrapped native session. `body` builds the UI and

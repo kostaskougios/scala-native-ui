@@ -1,0 +1,192 @@
+package osui.ide
+
+import osui.common.VerticalAlignment
+import osui.ui.Autoresize
+import osui.ui.Label
+import osui.ui.Panel
+import osui.ui.Stack
+import osui.ui.TabStrip
+
+import scala.collection.mutable
+
+/** One leaf in a window's recursive split layout. */
+private[ide] final class WorkspacePane(
+    val window: IdeWindow,
+    val component: Panel
+):
+  private val viewStack =
+    val stack = Stack.create(component, component.bounds)
+    Autoresize.set(stack, Autoresize.WidthSizable | Autoresize.HeightSizable)
+    stack
+
+  private val viewTabs =
+    val bounds = component.bounds
+    val tabs =
+      TabStrip.create(Nil, component, WorkspacePane.tabsArea(bounds.width, bounds.height))
+    tabs.verticalAlignment = VerticalAlignment.Center
+    Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
+    tabs.onSelectionChanged: event =>
+      viewStack.selectedIndex = event.selectedIndex
+      window.setActivePane(this)
+    tabs.setVisible(false)
+    tabs
+
+  private val emptyLabel = Label.create("Empty pane", viewStack, viewStack.bounds)
+  viewStack.add(emptyLabel)
+  viewStack.selectedIndex = 0
+
+  private final case class View(title: String, component: Panel)
+  private val views = mutable.ArrayBuffer.empty[View]
+  private var panelGroupRef: Option[PanelGroup] = None
+  private var editorTabsRef: Option[EditorTabs] = None
+
+  def panelGroup: Option[PanelGroup] = panelGroupRef
+  def editorTabs: Option[EditorTabs] = editorTabsRef
+  def panelStack: Stack = ensurePanelGroup().stack
+  def panelTabs: TabStrip = ensurePanelGroup().panelTabs
+
+  def ensurePanelGroup(): PanelGroup =
+    panelGroupRef.getOrElse:
+      val group = new PanelGroup(Panel.create(viewStack, viewStack.bounds))
+      panelGroupRef = Some(group)
+      addView("Panels", group.component)
+      group
+
+  def ensureEditorTabs(): EditorTabs =
+    editorTabsRef.getOrElse:
+      val host = Panel.create(viewStack, viewStack.bounds)
+      val tabs = new EditorTabs(window, this, host)
+      editorTabsRef = Some(tabs)
+      addView("Editor", host)
+      tabs
+
+  def activatePanels(): Unit =
+    panelGroupRef.foreach(group => selectView(group.component))
+    window.setActivePane(this)
+
+  def activateEditors(): Unit =
+    editorTabsRef.foreach: tabs =>
+      tabs.container.setVisible(true)
+      selectView(tabs.container)
+    window.editorViewActivated(this)
+
+  def retile(): Unit =
+    val bounds = component.bounds
+    val hasMultipleViews = views.length > 1
+    viewStack.setBounds(
+      if hasMultipleViews then contentArea
+      else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
+    )
+    viewTabs.setBounds(WorkspacePane.tabsArea(bounds.width, bounds.height))
+    views.foreach: view =>
+      view.component.setBounds(
+        if hasMultipleViews then contentArea
+        else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
+      )
+    panelGroupRef.foreach(_.retile())
+    editorTabsRef.foreach(_.retile())
+
+  def panels: Seq[IdePanel] =
+    panelGroupRef.toSeq.flatMap(_.panels)
+
+  def dispose(): Unit = component.dispose()
+
+  private def addView(title: String, view: Panel): Unit =
+    if viewStack.children.contains(emptyLabel) then viewStack.remove(emptyLabel)
+    viewStack.add(view)
+    views += View(title, view)
+    val multipleViews = views.length > 1
+    if multipleViews then
+      val area = contentArea
+      viewStack.setBounds(area)
+      viewTabs.setVisible(true)
+      views.foreach(_.component.setBounds(area))
+    val selected = views.length - 1
+    viewTabs.setTabs(views.map(_.title).toSeq)
+    viewStack.selectedIndex = selected
+    viewTabs.selectedIndex = selected
+    retile()
+    window.setActivePane(this)
+
+  private def selectView(view: Panel): Unit =
+    val index = views.indexWhere(_.component eq view)
+    if index >= 0 then
+      viewStack.selectedIndex = index
+      viewTabs.selectedIndex = index
+
+  private def contentArea =
+    val bounds = component.bounds
+    WorkspacePane.contentArea(bounds.width, bounds.height)
+
+  final class PanelGroup private[WorkspacePane] (val component: Panel):
+    val stack =
+      val bounds = component.bounds
+      val s = Stack.create(component, WorkspacePane.groupContentArea(bounds.width, bounds.height))
+      Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
+      s
+
+    val placeholder: Label =
+      val label = Label.create("No panel", stack, WorkspacePane.ContentArea)
+      stack.add(label)
+      stack.selectedIndex = 0
+      label
+
+    val panelTabs =
+      val bounds = component.bounds
+      val tabs = TabStrip.create(
+        Nil,
+        component,
+        WorkspacePane.groupTabsArea(bounds.width, bounds.height)
+      )
+      tabs.verticalAlignment = VerticalAlignment.Center
+      Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
+      tabs.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
+      tabs.onSelectionChanged(event =>
+        window.app.selectPanel(window, WorkspacePane.this, event.selectedIndex)
+      )
+      tabs
+
+    def panels: Seq[IdePanel] =
+      val content = stack.children.toSet
+      window.app.panels.filter: panel =>
+        panel.pane.contains(WorkspacePane.this) && panel.content.exists(content)
+
+    def retile(): Unit =
+      val bounds = component.bounds
+      stack.setBounds(WorkspacePane.groupContentArea(bounds.width, bounds.height))
+      panelTabs.setBounds(WorkspacePane.groupTabsArea(bounds.width, bounds.height))
+
+object WorkspacePane:
+  private[ide] val FullArea =
+    osui.common.Rectangle(0, 0, IdeWindow.WindowWidth, IdeWindow.WindowHeight)
+  private[ide] val ContentArea =
+    osui.common.Rectangle(0, 0, IdeWindow.WindowWidth, IdeWindow.WindowHeight - IdeWindow.StripHeight)
+  private[ide] val TabsArea =
+    osui.common.Rectangle(
+      0,
+      IdeWindow.WindowHeight - IdeWindow.StripHeight,
+      IdeWindow.WindowWidth,
+      IdeWindow.StripHeight
+    )
+
+  private[ide] def groupContentArea(width: Int, height: Int) =
+    osui.common.Rectangle(0, 0, width, math.max(0, height - IdeWindow.StripHeight))
+
+  private[ide] def groupTabsArea(width: Int, height: Int) =
+    osui.common.Rectangle(
+      0,
+      math.max(0, height - IdeWindow.StripHeight),
+      width,
+      IdeWindow.StripHeight
+    )
+
+  private[ide] def contentArea(width: Int, height: Int) =
+    osui.common.Rectangle(0, 0, width, math.max(0, height - IdeWindow.StripHeight))
+
+  private[ide] def tabsArea(width: Int, height: Int) =
+    osui.common.Rectangle(
+      0,
+      math.max(0, height - IdeWindow.StripHeight),
+      width,
+      IdeWindow.StripHeight
+    )

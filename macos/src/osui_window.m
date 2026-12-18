@@ -97,7 +97,8 @@
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
   NSString *data =
       [[sender draggingPasteboard] stringForType:osui_surface_drag_type()];
-  osui_fire_window_drop(self.windowHandle, data ?: @"");
+  NSPoint point = [self convertPoint:[sender draggingLocation] fromView:nil];
+  osui_fire_window_drop(self.windowHandle, data ?: @"", (jint)point.x, (jint)point.y);
   return YES;
 }
 
@@ -437,7 +438,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *
 // mouse drop helper uses), so the real handler — payload read and dispatch
 // included — is exercised rather than bypassed. For tests.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env, jobject thiz,
-    jlong handle, jstring data) {
+    jlong handle, jstring data, jint x, jint y) {
   (void)thiz;
   NSWindow *win = (NSWindow *)(intptr_t)handle;
   if (!win) return;
@@ -447,7 +448,9 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env
       NSView *content = [win contentView];
       if (![content isKindOfClass:[OsuiDropView class]]) return;
       OsuiSimulatedDrag *info =
-          [[OsuiSimulatedDrag alloc] initWithData:nsData type:osui_surface_drag_type()];
+          [[OsuiSimulatedDrag alloc] initWithData:nsData
+                                             type:osui_surface_drag_type()
+                                         location:NSMakePoint(x, y)];
       // The stand-in answers only the members the handler reads, so it is
       // passed as a plain id (the cast is compile-time only; the real drag
       // objects AppKit passes answer the whole protocol).

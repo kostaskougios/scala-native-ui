@@ -2,7 +2,7 @@ package osui.ide
 
 import osui.common.Rectangle
 import osui.common.SplitOrientation
-import osui.common.VerticalAlignment
+import osui.common.UiComponent
 import osui.ui.Autoresize
 import osui.ui.FileChooser
 import osui.ui.FolderChooser
@@ -14,121 +14,82 @@ import osui.ui.Stack
 import osui.ui.TabStrip
 import osui.ui.Window
 
+import scala.collection.mutable
+
 /**
- * An AIDE window — a native window whose content is a single [[SplitPane]]
- * filling it: the left pane carries labeled, draggable tabs for dockable
- * panels above the [[panelStack]], and the right pane carries [[editorTabs]] —
- * a tab strip above a stack of editor cards, one document per tab. Several
- * windows can be open at once, and surfaces move between their hosts by drag
- * and drop.
- *
- * The layout re-tiles itself: the split pane's autoresizing mask makes it
- * follow the window, the stacks' make them follow the divider and the panes,
- * and the tab strips keep them pinned to their pane's top edge — resizing the
- * window or dragging the divider needs no explicit re-layout.
- *
- * The window also carries the hidden choosers its menu commands drive — the
- * file chooser (Open File…), the folder chooser (Open Project…) and the save
- * chooser (Save As…) — created invisible and shown on demand as modal panels.
- *
- * A window is created by the host ([[IdeApp.openWindow]]); its close event is
- * routed back to the host, which moves the window's panels out before the
- * window goes away.
+ * An AIDE window whose content is a recursive tree of split panes. Each leaf
+ * can host panel views and an editor view; surfaces can be moved to any leaf.
  */
 final class IdeWindow private[ide] (
     val window: Window,
     private[ide] val app: IdeApp,
-    val id: Long
+    val id: Long,
+    initialPaneCount: Int = 2
 ):
-  // --- layout ---------------------------------------------------------------
+  require(initialPaneCount >= 1, "a window must have at least one pane")
 
-  /** The split pane dividing the window into the panel area and the editor. */
+  private sealed trait LayoutNode:
+    def component: UiComponent
+
+  private final case class PaneNode(pane: WorkspacePane) extends LayoutNode:
+    override def component: UiComponent = pane.component
+
+  private final class SplitNode(val split: SplitPane, var children: Vector[LayoutNode])
+      extends LayoutNode:
+    override def component: UiComponent = split
+
+  /** The root split fills the window; nested splits replace individual leaves. */
   private[ide] val split: SplitPane =
-    val s = SplitPane.create(window, IdeWindow.SplitArea, SplitOrientation.Horizontal)
-    // The split fills the window and follows its resize.
-    Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
-    s
+    val root = SplitPane.create(window, IdeWindow.SplitArea, SplitOrientation.Horizontal)
+    Autoresize.set(root, Autoresize.WidthSizable | Autoresize.HeightSizable)
+    root
 
-  /** The left pane: labeled, draggable panel tabs above the panel stack. */
-  private[ide] val leftPane: Panel = Panel.create(split, IdeWindow.LeftPaneArea)
+  private val rootNode = new SplitNode(split, Vector.empty)
+  private val paneList = mutable.ArrayBuffer.empty[WorkspacePane]
+  private var activePaneRef: WorkspacePane = null
+  private var panelsOnly = false
+  private lazy val hiddenEditorPane =
+    val pane = Panel.create(window, IdeWindow.ChooserArea)
+    pane.setVisible(false)
+    pane
 
-  /** The right pane: the tabbed editors. */
-  private[ide] val rightPane: Panel = Panel.create(split, IdeWindow.RightPaneArea)
+  private def createPaneComponent(parent: SplitPane, bounds: Rectangle): Panel =
+    val component = Panel.create(parent, bounds)
+    parent.add(component)
+    component
 
-  // Both panes are adopted before anything is built on them: re-tiling while a
-  // single pane is present balloons it to the full width, and the adoption
-  // re-tiles land the divider somewhere the panes do not agree on. Writing the
-  // position the layout asks for once both panes are in pins pane, divider and
-  // pane to the same numbers, so everything built below baselines a settled
-  // split instead of one whose width never settles.
-  split.add(leftPane)
-  split.add(rightPane)
-  split.dividerPosition = IdeWindow.LeftPaneArea.width
+  private def wrapPane(component: Panel): WorkspacePane =
+    val pane = new WorkspacePane(this, component)
+    paneList += pane
+    pane
 
-  /**
-   * Each docked panel has its own draggable tab. A tab can be dropped on
-   * another IDE window or torn off to create a dedicated window.
-   */
-  private[ide] val panelTabs: TabStrip =
-    val tabs = TabStrip.create(Nil, leftPane, IdeWindow.StripArea)
-    tabs.verticalAlignment = VerticalAlignment.Center
-    Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
-    tabs.onDragEndedOutside(payload => app.tearOffSurface(payload))
-    tabs.onSelectionChanged(evt => app.selectPanel(this, evt.selectedIndex))
-    tabs
+  private val initialPanelComponent = createPaneComponent(split, IdeWindow.LeftPaneArea)
+  private val initialEditorComponent =
+    if initialPaneCount > 1 then
+      Some(createPaneComponent(split, IdeWindow.RightPaneArea))
+    else None
+  if initialPaneCount > 1 then split.dividerPosition = IdeWindow.LeftPaneArea.width
 
-  /** The stack hosting this window's docked panels, below the strip. */
-  val panelStack: Stack =
-    val s = Stack.create(leftPane, IdeWindow.PanelArea)
-    // Creating the stack moves the divider a few points off the settled
-    // position (probe-verified); re-writing it after the creation puts the
-    // pane back where it was, so the stack's mask below baselines a pane and
-    // a stack that agree and keep agreeing as the window resizes.
-    split.dividerPosition = IdeWindow.LeftPaneArea.width
-    // The stack fills the left pane and follows the divider.
-    Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
-    s
+  private val initialPanelPane =
+    val pane = wrapPane(initialPanelComponent)
+    rootNode.children :+= PaneNode(pane)
+    pane
 
-  // A window with no panel of its own shows a placeholder card, so the stack
-  // is never empty (an empty stack shows nothing at all). The label is built
-  // inside the stack and then adopted as a card — the stack's adoption gives it
-  // the fill mask that makes it a switchable card.
-  val placeholder: Label = Label.create("No panel", panelStack, IdeWindow.PanelArea)
-  panelStack.add(placeholder)
-  panelStack.selectedIndex = 0
+  private val initialEditorPane =
+    initialEditorComponent.map: component =>
+      val pane = wrapPane(component)
+      rootNode.children :+= PaneNode(pane)
+      pane
 
-  /**
-   * This window's tabbed editors: the tab strip pinned to the right pane's top
-   * edge above the stack of editor cards — one [[FileEditor]] per tab, each
-   * with its own text area, dirty flag, file type configuration and
-   * autocomplete popup. The host opens the window's first untitled document
-   * ([[IdeApp.openWindow]]); the tabs are the documents the window shows.
-   */
-  val editorTabs: EditorTabs =
-    val tabs = new EditorTabs(this)
-    // Creating the stack moves the divider a few points off the settled
-    // position (the same probe-verified shift the panel stack's creation
-    // carries); re-writing it after the creation puts the pane back where it
-    // was, so everything built below baselines a settled split.
-    split.dividerPosition = IdeWindow.LeftPaneArea.width
-    tabs
+  initialPanelPane.ensurePanelGroup()
+  initialEditorPane.foreach(_.ensureEditorTabs())
+  private var primaryEditorPane = initialEditorPane
+  if initialPaneCount > 1 then split.dividerPosition = IdeWindow.LeftPaneArea.width
+  initialPanelPane.retile()
+  initialEditorPane.foreach(_.retile())
+  if activePaneRef == null then activePaneRef = initialEditorPane.getOrElse(initialPanelPane)
 
-  /** The window's own name, without an open file's name in front of it — what
-    * [[refreshTitle]] prefixes the file name to. */
   private val baseTitle: String = window.title
-
-  /**
-   * Re-derive the window's title from the active tab's open file: the file's
-   * name in front of the window's own name while the active tab holds one, the
-   * window's name alone when it does not — so the title bar always says what
-   * is being edited. The move menus name windows by their title, so they
-   * follow too.
-   */
-  private[ide] def refreshTitle(): Unit =
-    window.title = editorTabs.active.flatMap(_.path) match
-      case Some(file) => s"${file.getFileName} — $baseTitle"
-      case None       => baseTitle
-    app.rebuildMoveMenus()
 
   // The hidden choosers the menu commands drive; their picks route to the
   // host, which does the actual work (open a file, set the project, save as).
@@ -136,8 +97,6 @@ final class IdeWindow private[ide] (
   val folderChooser: FolderChooser = FolderChooser.create(window, IdeWindow.ChooserArea)
   val saveChooser: SaveChooser = SaveChooser.create(window, IdeWindow.ChooserArea)
 
-  // The choosers are buttons whose only job is to raise their modal panel;
-  // they stay out of the window until a menu command shows one.
   fileChooser.setVisible(false)
   folderChooser.setVisible(false)
   saveChooser.setVisible(false)
@@ -146,17 +105,79 @@ final class IdeWindow private[ide] (
   folderChooser.onFileChosen(e => app.projectChosen(this, e.path))
   saveChooser.onFileChosen(e => app.saveAsChosen(this, e.path))
 
-  // The host routes the close: panels move out before the window goes away.
   window.onClose(() => app.windowClosed(this))
+  window.onDrop((payload, x, y) => app.panelDropped(this, payload, x, y))
 
-  // A supported surface dropped on this window is transferred by the host;
-  // unsupported payloads are ignored.
-  window.onDrop(payload => app.panelDropped(this, payload))
+  /** All leaf panes in tree order. */
+  private[ide] def panes: Seq[WorkspacePane] = paneList.toSeq
 
-  // --- window pass-throughs --------------------------------------------------
+  /** The pane that split and View-menu actions operate on. */
+  private[ide] def activePane: WorkspacePane =
+    if activePaneRef == null then initialPanelPane else activePaneRef
+
+  private[ide] def setActivePane(pane: WorkspacePane): Unit =
+    if paneList.contains(pane) then
+      activePaneRef = pane
+
+  private[ide] def editorViewActivated(pane: WorkspacePane): Unit =
+    panelsOnly = false
+    setActivePane(pane)
+
+  /** Every editor-tab group in this window. */
+  private[ide] def editorGroups: Seq[EditorTabs] =
+    panes.flatMap(_.editorTabs)
+
+  /** The editor group in the active pane, or the first available group. */
+  private[ide] def activeEditorTabs: Option[EditorTabs] =
+    activePane.editorTabs.orElse(editorGroups.headOption)
+
+  private[ide] def editorTabsForActivePane: EditorTabs =
+    activePane.ensureEditorTabs()
+
+  private[ide] def nearestEditorTabs(pane: WorkspacePane): EditorTabs =
+    val nearest = editorGroups.minByOption: tabs =>
+      val (px, py) = paneCenter(pane)
+      val (tx, ty) = paneCenter(tabs.pane)
+      math.abs(px - tx) + math.abs(py - ty)
+    pane.editorTabs.orElse(nearest).getOrElse(pane.ensureEditorTabs())
+
+  /** The editor group that currently owns `editor`. */
+  private[ide] def editorTabsFor(editor: FileEditor): Option[EditorTabs] =
+    editorGroups.find(_.editors.contains(editor))
+
+  /** The original panel stack, retained as a convenience for host clients. */
+  def panelStack: Stack = initialPanelPane.panelStack
+
+  /** The original panel-tab strip, retained as a convenience for host clients. */
+  private[ide] def panelTabs: TabStrip = initialPanelPane.panelTabs
+
+  /** The panel stack's empty placeholder. */
+  def placeholder: Label = initialPanelPane.ensurePanelGroup().placeholder
+
+  /** The primary editor group; empty windows create it when first requested. */
+  def editorTabs: EditorTabs =
+    primaryEditorPane
+      .map(_.ensureEditorTabs())
+      .getOrElse(activePane.ensureEditorTabs())
+
+  /** Initial panel and editor leaves, retained for existing layout clients. */
+  private[ide] def leftPane: Panel = initialPanelPane.component
+  private[ide] def rightPane: Panel =
+    if panelsOnly then hiddenEditorPane
+    else primaryEditorPane
+      .flatMap(_.editorTabs)
+      .map(_.container)
+      .getOrElse(activePane.component)
 
   def title: String = window.title
-  def title_=(s: String): Unit = window.title = s
+  def title_=(value: String): Unit = window.title = value
+
+  /** The window's own name, without an open file's name in front of it. */
+  private[ide] def refreshTitle(): Unit =
+    window.title = activePane.editorTabs.flatMap(_.active).flatMap(_.path) match
+      case Some(file) => s"${file.getFileName} — $baseTitle"
+      case None       => baseTitle
+    app.rebuildMoveMenus()
 
   /** Show the window, centred and made key/frontmost if possible. */
   def open(): Unit = window.open()
@@ -182,47 +203,168 @@ final class IdeWindow private[ide] (
   /** The panels docked in this window, in placement order. */
   def panels: Seq[IdePanel] = app.panels.filter(_.window.contains(this))
 
-  /** The position of the split pane's divider, from the left edge. */
+  /** The root divider position, retained for older session files. */
   private[ide] def dividerPosition: Int = split.dividerPosition
 
-  /**
-   * Present this window as a panel-only host. The split's panel side fills
-   * the window and the editor side is hidden, so detaching a file tree does
-   * not manufacture a second editor workspace.
-   */
-  private[ide] def showPanelsOnly(): Unit =
-    rightPane.setVisible(false)
-    split.dividerPosition = math.max(1, window.bounds.width - 1)
+  /** Number of leaf panes in the recursive layout. */
+  private[ide] def paneCount: Int = paneList.length
 
-  /** Expand the editor area when a document tab is moved into a panel-only window. */
-  private[ide] def showEditors(): Unit =
-    if !rightPane.isVisible then
-      rightPane.setVisible(true)
-      split.dividerPosition = IdeWindow.LeftPaneArea.width
+  /** All split nodes, root first. */
+  private[ide] def splitNodes: Seq[SplitPane] =
+    def walk(node: LayoutNode): Seq[SplitPane] = node match
+      case _: PaneNode => Seq.empty
+      case branch: SplitNode => Seq(branch.split) ++ branch.children.flatMap(walk)
+    walk(rootNode)
 
-  /** Present only surfaces that remain in this window after a transfer or close. */
-  private[ide] def reconcileSurfacePresentation(): Unit =
-    if editorTabs.count == 0 && panels.nonEmpty then showPanelsOnly()
-    else if editorTabs.count == 0 || rightPane.isVisible then ()
-    else showEditors()
+  /** Split the active leaf, preserving its surfaces in the first child. */
+  private[ide] def splitActive(orientation: SplitOrientation): WorkspacePane =
+    val oldPane = activePane
+    val (parent, index) = parentOf(oldPane).getOrElse(
+      throw new IllegalStateException("active pane is not in the window layout")
+    )
+    val oldBounds = oldPane.component.bounds
+    val nested = SplitPane.create(parent.split, oldBounds, orientation)
+    parent.split.remove(oldPane.component)
+    parent.split.add(nested)
 
-  /** Editor card bounds within the right pane, below its tab strip. */
-  private[ide] def editorArea: Rectangle =
-    val pane = rightPane.bounds
-    Rectangle(0, 0, pane.width, math.max(0, pane.height - IdeWindow.TabHeight))
+    val childBounds = Rectangle(0, 0, math.max(1, oldBounds.width), math.max(1, oldBounds.height))
+    val firstComponent = createPaneComponent(nested, childBounds)
+    val secondComponent = createPaneComponent(nested, childBounds)
+    val dividerExtent =
+      if orientation == SplitOrientation.Horizontal then oldBounds.width else oldBounds.height
+    nested.dividerPosition = math.max(1, dividerExtent / 2)
+    val first = wrapPane(firstComponent)
+    val second = wrapPane(secondComponent)
 
-  /** Tab strip bounds within the right pane, pinned to its top edge. */
-  private[ide] def tabArea: Rectangle =
-    val pane = rightPane.bounds
-    Rectangle(
-      0,
-      math.max(0, pane.height - IdeWindow.TabHeight),
-      pane.width,
-      IdeWindow.TabHeight
+    val panels = app.panels.filter(_.pane.contains(oldPane))
+    val editors = oldPane.editorTabs.toSeq.flatMap(_.editors)
+    parent.children = parent.children.updated(index, new SplitNode(
+      nested,
+      Vector(PaneNode(first), PaneNode(second))
+    ))
+    panels.foreach(app.movePanel(_, this, first))
+    editors.foreach(app.moveEditor(_, this, first))
+    first.retile()
+    second.retile()
+    if primaryEditorPane.contains(oldPane) then primaryEditorPane = Some(first)
+    paneList -= oldPane
+    oldPane.dispose()
+    setActivePane(first)
+    first
+
+  /** Whether the active leaf belongs to a removable split. */
+  private[ide] def canRemoveActiveSplit: Boolean =
+    parentOf(activePane).exists(_._1.children.length > 1)
+
+  /** Collapse the active leaf's parent split, moving its surfaces to its sibling. */
+  private[ide] def removeActiveSplit(): Boolean =
+    parentOf(activePane) match
+      case Some((parent, index)) if parent.children.length > 1 =>
+        val removed = activePane
+        val siblingNode = parent.children(1 - index)
+        val siblingPane = leaves(siblingNode).head
+        app.panels.filter(_.pane.contains(removed)).foreach(app.movePanel(_, this, siblingPane))
+        removed.editorTabs.toSeq.flatMap(_.editors).foreach(app.moveEditor(_, this, siblingPane))
+
+        if parent eq rootNode then
+          parent.split.remove(removed.component)
+          parent.children = Vector(siblingNode)
+        else
+          val grandparent = parentOf(parent).map(_._1).getOrElse(
+            throw new IllegalStateException("split node is detached from the window layout")
+          )
+          parent.split.remove(removed.component)
+          parent.split.remove(siblingNode.component)
+          grandparent.split.remove(parent.split)
+          grandparent.split.add(siblingNode.component)
+          val at = grandparent.children.indexWhere(_ eq parent)
+          grandparent.children = grandparent.children.updated(at, siblingNode)
+          parent.children = Vector.empty
+          parent.split.dispose()
+
+        paneList -= removed
+        removed.dispose()
+        if primaryEditorPane.contains(removed) then primaryEditorPane = Some(siblingPane)
+        setActivePane(siblingPane)
+        true
+      case _ => false
+
+  /** Locate the leaf under a content-area drop point. */
+  private[ide] def paneAt(x: Int, y: Int): WorkspacePane =
+    def contains(bounds: Rectangle, px: Int, py: Int): Boolean =
+      px >= bounds.x && py >= bounds.y &&
+        px <= bounds.x + bounds.width && py <= bounds.y + bounds.height
+
+    def descend(node: LayoutNode, px: Int, py: Int): Option[WorkspacePane] = node match
+      case PaneNode(pane) =>
+        val bounds = pane.component.bounds
+        if contains(Rectangle(0, 0, bounds.width, bounds.height), px, py) then Some(pane)
+        else None
+      case branch: SplitNode =>
+        branch.children.iterator.flatMap: child =>
+          val bounds = child.component.bounds
+          if contains(bounds, px, py) then descend(child, px - bounds.x, py - bounds.y)
+          else None
+        .nextOption()
+
+    descend(rootNode, x, y).getOrElse(activePane)
+
+  private[ide] def paneCenter(pane: WorkspacePane): (Int, Int) =
+    def find(node: LayoutNode, originX: Int, originY: Int): Option[(Int, Int)] = node match
+      case PaneNode(found) if found eq pane =>
+        val bounds = found.component.bounds
+        Some((originX + bounds.width / 2, originY + bounds.height / 2))
+      case PaneNode(_) => None
+      case branch: SplitNode =>
+        branch.children.iterator.flatMap: child =>
+          val bounds = child.component.bounds
+          find(child, originX + bounds.x, originY + bounds.y)
+        .nextOption()
+    find(rootNode, 0, 0).getOrElse(
+      throw new IllegalArgumentException("pane is not in this window")
     )
 
+  private def leaves(node: LayoutNode): Seq[WorkspacePane] = node match
+    case PaneNode(pane) => Seq(pane)
+    case branch: SplitNode => branch.children.flatMap(leaves)
+
+  private def parentOf(pane: WorkspacePane): Option[(SplitNode, Int)] =
+    def find(parent: SplitNode): Option[(SplitNode, Int)] =
+      parent.children.zipWithIndex.iterator.flatMap: (child, index) =>
+        child match
+          case PaneNode(found) if found eq pane => Some(parent -> index)
+          case nested: SplitNode => find(nested)
+          case _ => None
+      .nextOption()
+    find(rootNode)
+
+  private def parentOf(node: SplitNode): Option[(SplitNode, Int)] =
+    def find(parent: SplitNode): Option[(SplitNode, Int)] =
+      parent.children.zipWithIndex.iterator.flatMap: (child, index) =>
+        child match
+          case found: SplitNode if found eq node => Some(parent -> index)
+          case nested: SplitNode => find(nested)
+          case _ => None
+      .nextOption()
+    find(rootNode)
+
+  /** Present a detached panel window without creating an editor view. */
+  private[ide] def showPanelsOnly(): Unit =
+    panelsOnly = true
+    activePane.activatePanels()
+    editorGroups.foreach(_.container.setVisible(false))
+
+  /** Reveal the active pane's editor view. */
+  private[ide] def showEditors(): Unit =
+    panelsOnly = false
+    activePane.ensureEditorTabs().pane.activateEditors()
+
+  /** Keep view selection sensible after a surface leaves a pane. */
+  private[ide] def reconcileSurfacePresentation(): Unit =
+    if paneCount == 1 && editorGroups.forall(_.count == 0) && panels.nonEmpty then showPanelsOnly()
+    else if editorGroups.exists(_.count > 0) then panelsOnly = false
+
   private[ide] def dispose(): Unit =
-    rightPane.dispose()
     split.dispose()
     window.dispose()
 
@@ -233,25 +375,25 @@ object IdeWindow:
   private[ide] val WindowWidth = 1000
   private[ide] val WindowHeight = 700
 
-  /** The panel-tab strip's height at the top of the panel area. */
+  /** The panel-tab strip's height at the top of a view. */
   private[ide] val StripHeight = 24
 
-  /** The tab strip's height at the top of the right pane. */
+  /** The tab strip's height at the top of an editor view. */
   private[ide] val TabHeight = 28
 
   /** The split pane's frame: it fills the window. */
   private[ide] val SplitArea = Rectangle(0, 0, WindowWidth, WindowHeight)
 
-  /** The left pane's frame inside the split: the panel area. */
+  /** The initial panel pane's frame. */
   private[ide] val LeftPaneArea = Rectangle(0, 0, 280, WindowHeight)
 
-  /** The right pane's frame inside the split: the tabbed editors. */
+  /** The initial editor pane's frame. */
   private[ide] val RightPaneArea = Rectangle(280, 0, WindowWidth - 280, WindowHeight)
 
-  /** The panel-tab strip's frame inside the left pane: pinned to its top edge. */
+  /** The panel-tab strip's initial frame. */
   private[ide] val StripArea = Rectangle(0, WindowHeight - StripHeight, 280, StripHeight)
 
-  /** The panel stack's frame inside the left pane, below the strip. */
+  /** The panel stack's initial frame. */
   private[ide] val PanelArea = Rectangle(0, 0, 280, WindowHeight - StripHeight)
 
   /** The choosers are buttons that never show; a token frame keeps them out

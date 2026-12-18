@@ -4,6 +4,7 @@ import osui.common.VerticalAlignment
 import osui.ui.Autoresize
 import osui.ui.Label
 import osui.ui.ListBox
+import osui.ui.Panel
 import osui.ui.Stack
 import osui.ui.TabStrip
 import osui.ui.TextArea
@@ -36,7 +37,9 @@ import scala.util.Try
  * native writes marshal themselves to the main queue.
  */
 final class EditorTabs private[ide] (
-    private[ide] val window: IdeWindow
+    private[ide] val window: IdeWindow,
+    private[ide] val pane: WorkspacePane,
+    private[ide] val container: Panel
 ):
   import EditorTabs.*
 
@@ -44,18 +47,17 @@ final class EditorTabs private[ide] (
 
   /** The stack of editor cards below the strip; it fills what is left. */
   private[ide] val stack: Stack =
-    val s = Stack.create(window.rightPane, window.editorArea)
-    // The stack fills the right pane and follows its resize.
+    val s = Stack.create(container, editorArea)
     Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
     s
 
   /** The tab strip, added after the stack so it stays frontmost for clicks. */
   private[ide] val strip: TabStrip =
-    val t = TabStrip.create(Nil, window.rightPane, window.tabArea)
+    val t = TabStrip.create(Nil, container, tabArea)
     t.setClosable(true)
     t.verticalAlignment = VerticalAlignment.Center
     // The strip follows the pane's width and stays pinned to its top edge —
-    // the same mask as the panel-tab strip.
+    // the same mask as the pane's view strip.
     Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
     t.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
     t
@@ -65,7 +67,7 @@ final class EditorTabs private[ide] (
   // stack follows. The label is built inside the stack and then adopted as a
   // card.
   private val placeholder: Label =
-    Label.create(PlaceholderText, stack, window.editorArea)
+    Label.create(PlaceholderText, stack, editorArea)
   stack.add(placeholder)
   stack.selectedIndex = 0
 
@@ -73,9 +75,34 @@ final class EditorTabs private[ide] (
     */
   private val tabs = mutable.ArrayBuffer.empty[FileEditor]
 
+  private def editorArea: osui.common.Rectangle =
+    val bounds = container.bounds
+    osui.common.Rectangle(
+      0,
+      0,
+      bounds.width,
+      math.max(0, bounds.height - IdeWindow.TabHeight)
+    )
+
+  private def tabArea: osui.common.Rectangle =
+    val bounds = container.bounds
+    osui.common.Rectangle(
+      0,
+      math.max(0, bounds.height - IdeWindow.TabHeight),
+      bounds.width,
+      IdeWindow.TabHeight
+    )
+
+  private[ide] def retile(): Unit =
+    val bounds = container.bounds
+    stack.setBounds(editorArea)
+    strip.setBounds(tabArea)
+
   // A user pick drives the card and the title; every programmatic selection
   // lands on the same path, a programmatic write being silent.
-  strip.onSelectionChanged(evt => selectTab(evt.selectedIndex))
+  strip.onSelectionChanged: evt =>
+    window.setActivePane(pane)
+    selectTab(evt.selectedIndex)
   strip.onCloseRequested: () =>
     active.foreach: editor =>
       if !editor.isDirty || editor.confirmDiscard() then close(editor)
@@ -94,6 +121,9 @@ final class EditorTabs private[ide] (
   /** The number of open tabs. */
   def count: Int = synchronized(tabs.length)
 
+  /** Whether this group already holds `path`. */
+  private[ide] def hasFile(path: Path): Boolean = synchronized(tabs.exists(holds(_, path)))
+
   /** Select a tab by saved index, leaving the current selection if invalid. */
   private[ide] def selectIndex(index: Int): Unit = synchronized:
     if index >= 0 && index < tabs.length then selectTab(index)
@@ -110,14 +140,13 @@ final class EditorTabs private[ide] (
       if tabs.isEmpty then
         stack.selectedIndex = 0
         window.refreshTitle()
-        window.reconcileSurfacePresentation()
       else
         selectTab(math.min(index, tabs.length - 1))
       true
 
   /** Adopt an editor transferred from another window and select it. */
   private[ide] def acceptTransfer(editor: FileEditor): Unit = synchronized:
-    window.showEditors()
+    pane.activateEditors()
     stack.add(editor.textArea)
     tabs += editor
     window.app.surfaceRegistry.register(editor)
@@ -127,6 +156,7 @@ final class EditorTabs private[ide] (
 
   /** Open a new untitled tab and make it the active one. */
   def openNew(): FileEditor = synchronized:
+    pane.activateEditors()
     val editor = newTab()
     tabs += editor
     relabel()
@@ -139,6 +169,7 @@ final class EditorTabs private[ide] (
    * leaves no tab behind.
    */
   def openOrFocus(path: Path): FileEditor = synchronized:
+    pane.activateEditors()
     tabs.find(holds(_, path)) match
       case Some(editor) =>
         selectTab(tabs.indexOf(editor))
@@ -190,7 +221,7 @@ final class EditorTabs private[ide] (
   private def newTab(): FileEditor =
     // The text area is created in the stack and adopted as its card: the
     // adoption is what gives it the fill mask and hides it until shown.
-    val area = TextArea.create("", stack, window.editorArea)
+    val area = TextArea.create("", stack, editorArea)
     stack.add(area)
     // The popup floats over the window (not over the cards), created after
     // the split so it stays frontmost when shown.
@@ -211,6 +242,7 @@ final class EditorTabs private[ide] (
     // new document.
     tabs.foreach(_.hidePopup())
     if index >= 0 && index < tabs.length then
+      window.setActivePane(pane)
       strip.selectedIndex = index
       stack.selectedIndex = index + 1
       window.refreshTitle()

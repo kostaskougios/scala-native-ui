@@ -118,7 +118,7 @@ final class FileTreePlugin extends IdePlugin:
       if isDirectory(path) then
         tree.foreach(t => t.setExpanded(index, !t.isExpanded(index)))
       else
-        host.foreach(_.openFile(path))
+        host.foreach(_.openFile(path, panel))
 
   /**
    * Fill `widget` with the open project's hierarchy — nothing when no project

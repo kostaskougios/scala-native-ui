@@ -171,18 +171,23 @@ final class Window private (
   // installed once, on the first registration (the same shape as the close
   // listener).
   /** Drop listeners keyed by subscription handle. */
-  private val dropListeners = new ConcurrentHashMap[Long, String => Unit]()
+  private val dropListeners =
+    new ConcurrentHashMap[Long, (String, Int, Int) => Unit]()
   private val dropListenerInstalled = new AtomicBoolean(false)
 
   /**
    * Register a surface-drop listener: the listener is invoked with the
    * dropped payload's text when an IDE surface lands on this window.
    */
-  def onDrop(listener: String => Unit): Subscription =
+  def onDrop(listener: (String, Int, Int) => Unit): Subscription =
     val sub = Subscription(subCounter.incrementAndGet())
     dropListeners.put(sub.handle, listener)
     installDropListenerIfNeeded()
     sub
+
+  /** Register a payload-only drop listener. */
+  def onDrop(listener: String => Unit): Subscription =
+    onDrop((data, _, _) => listener(data))
 
   /** Remove a previously registered panel-drop listener. */
   def offDrop(sub: Subscription): Unit =
@@ -197,9 +202,9 @@ final class Window private (
     val callback = new WindowDropCallback:
       // The native layer reports the drop on the AppKit main thread; the
       // handle filter keeps events from crossing between windows.
-      override def onDrop(handle: Long, data: String): Unit =
+      override def onDrop(handle: Long, data: String, x: Int, y: Int): Unit =
         if handle == nativeHandle then
-          dropListeners.forEach((_, l) => l(data))
+          dropListeners.forEach((_, l) => l(data, x, y))
     bridge.nWindowSetDropCallback(nativeHandle, callback)
 
   /** Await the window being closed, up to `timeoutMs`. Used by examples. */
