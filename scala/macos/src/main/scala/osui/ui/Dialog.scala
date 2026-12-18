@@ -52,6 +52,7 @@ final class Dialog private (
   // dialog's own native object — releasing the parent first would leave the
   // children's views pointing at a released superview.
   override def dispose(): Unit =
+    Dialog.untrack(this)
     kids.synchronized(kids.foreach(_.dispose()))
     super.dispose()
 
@@ -149,6 +150,20 @@ final class Dialog private (
     bridge.nDialogSetDismissCallback(nativeHandle, callback)
 
 object Dialog:
+  private val instances = scala.collection.mutable.LinkedHashMap.empty[Long, Dialog]
+
+  private[osui] def closeAllForTests(): Unit =
+    val dialogs = instances.synchronized:
+      val result = instances.values.toSeq
+      instances.clear()
+      result
+    dialogs.foreach: dialog =>
+      dialog.setVisible(false)
+      dialog.dispose()
+
+  private[ui] def untrack(dialog: Dialog): Unit =
+    instances.synchronized(instances.remove(dialog.id))
+
   /**
    * Create a dialog of the given size.
    *
@@ -161,4 +176,6 @@ object Dialog:
     val bridge = Ui.nativeBridge
     val (x, y) = if at == null then (0, 0) else (at.x, at.y)
     val handle = bridge.nDialogCreate(title, x, y, width, height)
-    new Dialog(handle, bridge, WidgetIds.next())
+    val dialog = new Dialog(handle, bridge, WidgetIds.next())
+    instances.synchronized(instances.update(dialog.id, dialog))
+    dialog

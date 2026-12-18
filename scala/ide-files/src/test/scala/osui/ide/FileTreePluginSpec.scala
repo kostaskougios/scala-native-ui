@@ -1,6 +1,7 @@
 package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
 import osui.common.VerticalAlignment
@@ -35,7 +36,11 @@ import scala.util.control.NonFatal
  * dedicated UI thread, as the host's own spec does. The plugin is discovered
  * through the service file on this module's test classpath.
  */
-class FileTreePluginSpec extends AnyFlatSpec with Matchers:
+class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try osui.ui.Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:

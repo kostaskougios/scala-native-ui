@@ -1,6 +1,7 @@
 package osui.ide.settings
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
@@ -21,7 +22,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.control.NonFatal
 
-class ThemeAuthoringSpec extends AnyFlatSpec with Matchers:
+class ThemeAuthoringSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try osui.ui.Window.closeAllForTests()
+    finally super.afterEach()
 
   private val ui = Executors.newSingleThreadExecutor(new ThreadFactory:
     override def newThread(r: Runnable): Thread =

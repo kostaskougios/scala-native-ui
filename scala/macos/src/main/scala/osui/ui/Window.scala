@@ -36,6 +36,7 @@ final class Window private (
   // container's own native object — releasing the parent first would leave
   // the children's views pointing at a released superview.
   override def dispose(): Unit =
+    Window.untrack(this)
     kids.synchronized(kids.foreach(_.dispose()))
     super.dispose()
 
@@ -219,10 +220,26 @@ final class Window private (
 
   private def notifyClosed(): Unit =
     if closeFired.compareAndSet(false, true) then
+      Window.untrack(this)
       closeListeners.forEach((_, l) => l())
       closedSignal.countDown()
 
 object Window:
+  private val instances = scala.collection.mutable.LinkedHashMap.empty[Long, Window]
+
+  private[osui] def closeAllForTests(): Unit =
+    val open = instances.synchronized:
+      val result = instances.values.toSeq
+      instances.clear()
+      result
+    open.foreach: window =>
+      window.close()
+      window.dispose()
+    Dialog.closeAllForTests()
+
+  private[ui] def untrack(window: Window): Unit =
+    instances.synchronized(instances.remove(window.id))
+
   /**
    * Create a window of the given size.
    *
@@ -233,4 +250,6 @@ object Window:
     val bridge = Ui.nativeBridge
     val (x, y) = if at == null then (0, 0) else (at.x, at.y)
     val handle = bridge.nWindowCreate(title, x, y, width, height)
-    new Window(handle, bridge)
+    val window = new Window(handle, bridge)
+    instances.synchronized(instances.update(handle, window))
+    window

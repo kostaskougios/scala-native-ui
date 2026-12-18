@@ -1,6 +1,7 @@
 package osui.ui
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
 
@@ -27,7 +28,11 @@ import scala.util.control.NonFatal
  * disposes everything it created: a disposed component leaves nothing native
  * behind, which is exactly what this suite is here to prove.
  */
-class DisposeSpec extends AnyFlatSpec with Matchers:
+class DisposeSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:

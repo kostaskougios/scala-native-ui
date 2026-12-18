@@ -1,6 +1,7 @@
 package osui.ui
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Point
 import osui.common.Rectangle
@@ -28,7 +29,11 @@ import scala.util.control.NonFatal
  * thread-safe; throwables are rethrown on the test thread so failures are
  * never silently swallowed.
  */
-class DialogSpec extends AnyFlatSpec with Matchers:
+class DialogSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:
@@ -119,6 +124,16 @@ class DialogSpec extends AnyFlatSpec with Matchers:
       b.y shouldBe 110
       b.width shouldBe 320
       b.height shouldBe 200
+
+  it should "dispose modeless dialogs during test cleanup" in:
+    startApp()
+    onUi:
+      val dialog = Dialog.create("Cleanup", 320, 200)
+      dialog.open()
+
+      Dialog.closeAllForTests()
+
+      dialog.isDisposed shouldBe true
 
   it should "report and change its visibility" in:
     startApp()

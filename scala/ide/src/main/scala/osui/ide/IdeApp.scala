@@ -344,6 +344,7 @@ final class IdeApp private[ide] () extends IdeHost:
       val restored =
         layouts.map: layout =>
           val win = createWindow()
+          if layout.panelsOnly then win.window.setBounds(layout.bounds)
           if layout.panelsOnly then win.showPanelsOnly()
           layout.panelIds.foreach: id =>
             synchronized(panelList.find(_.id == id)) match
@@ -360,7 +361,7 @@ final class IdeApp private[ide] () extends IdeHost:
           win.editorTabs.selectIndex(layout.selectedTab)
           win.open()
           win.window.setBounds(layout.bounds)
-          win.split.dividerPosition = layout.dividerPosition
+          if !layout.panelsOnly then win.split.dividerPosition = layout.dividerPosition
           win
       synchronized:
         panelList.filter(_.window.isEmpty).foreach(panel => placePanel(panel, restored.head))

@@ -98,6 +98,7 @@ private final class RecordingHost extends IdeHost:
   val ranCommands = mutable.ArrayBuffer.empty[String]
 
   val registry = CommandRegistry()
+  override val dockableSurfaces = new osui.ide.DockableSurfaceRegistry
 
   // --- the facets the plugin uses ------------------------------------------------
 

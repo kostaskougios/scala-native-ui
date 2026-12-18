@@ -218,7 +218,10 @@ final class IdeWindow private[ide] (
       IdeWindow.TabHeight
     )
 
-  private[ide] def dispose(): Unit = window.dispose()
+  private[ide] def dispose(): Unit =
+    rightPane.dispose()
+    split.dispose()
+    window.dispose()
 
   override def toString: String = s"IdeWindow($id, '${title}')"
 

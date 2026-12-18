@@ -1,6 +1,7 @@
 package osui.ui
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Point
@@ -25,7 +26,11 @@ import scala.util.control.NonFatal
  * dedicated daemon thread and any throwable is rethrown on the test thread so
  * failures are never silently swallowed.
  */
-class WindowSpec extends AnyFlatSpec with Matchers:
+class WindowSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:
@@ -238,6 +243,17 @@ class WindowSpec extends AnyFlatSpec with Matchers:
 
       hits.get() shouldBe 1
       win.isClosed shouldBe true
+
+  it should "close and dispose tracked windows during test cleanup" in:
+    startApp()
+    onUi:
+      val win = Window.create("Cleanup", 320, 200)
+      win.open()
+
+      Window.closeAllForTests()
+
+      win.isClosed shouldBe true
+      win.isDisposed shouldBe true
 
   it should "notify every close listener exactly once" in:
     startApp()

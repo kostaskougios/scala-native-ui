@@ -1,6 +1,7 @@
 package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Appearance
 import osui.common.Rgb
@@ -38,7 +39,11 @@ import scala.util.control.NonFatal
  * behaviour of the host — no modal chooser is driven (its panel is modal and
  * user-driven), but everything around it is.
  */
-class IdeAppSpec extends AnyFlatSpec with Matchers:
+class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try osui.ui.Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:

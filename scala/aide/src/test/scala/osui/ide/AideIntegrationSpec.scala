@@ -1,6 +1,7 @@
 package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ide.files.FileTreePlugin
 import osui.ide.git.GitPlugin
@@ -34,7 +35,11 @@ import scala.util.control.NonFatal
  * dedicated UI thread, as the host's own spec does. The settings plugin is
  * pointed at a fresh temp directory, so the real `~/.aide` is never touched.
  */
-class AideIntegrationSpec extends AnyFlatSpec with Matchers:
+class AideIntegrationSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try osui.ui.Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:

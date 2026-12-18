@@ -1,6 +1,7 @@
 package osui.ide
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ide.csv.CsvHighlighter
 import osui.ide.csv.CsvPlugin
@@ -25,7 +26,11 @@ import scala.util.control.NonFatal
  * AppKit is not thread-safe, so every native call is pinned onto one
  * dedicated UI thread, as the host's own spec does.
  */
-class CsvPluginSpec extends AnyFlatSpec with Matchers:
+class CsvPluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try osui.ui.Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:

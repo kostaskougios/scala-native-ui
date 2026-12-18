@@ -1,6 +1,7 @@
 package osui.ui
 
 import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
 import osui.common.VerticalAlignment
@@ -27,7 +28,11 @@ import scala.util.control.NonFatal
  * UI thread because AppKit is not thread-safe; throwables are rethrown on the
  * test thread so failures are never silently swallowed.
  */
-class TabStripSpec extends AnyFlatSpec with Matchers:
+class TabStripSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
+
+  override protected def afterEach(): Unit =
+    try Window.closeAllForTests()
+    finally super.afterEach()
 
   // One persistent UI thread for the whole suite.
   private val ui = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory:
