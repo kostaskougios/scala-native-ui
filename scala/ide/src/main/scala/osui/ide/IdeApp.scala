@@ -58,6 +58,8 @@ final class IdeApp private[ide] () extends IdeHost:
 
   private val bar: MenuBar = MenuBar.create()
   private val coreMenus = mutable.LinkedHashMap.empty[String, Menu]
+  private var windowMenu: Option[Menu] = None
+  private var windowMenuItems = Seq.empty[UiMenuItem]
 
   // --- commands --------------------------------------------------------------
 
@@ -209,6 +211,13 @@ final class IdeApp private[ide] () extends IdeHost:
     themeMenu = Some(view.addSubmenu("Themes"))
     rebuildThemeMenu()
 
+    val window = bar.addMenu("Window")
+    coreMenus += "Window" -> window
+    windowMenu = Some(window)
+    commandItem(window, "New Empty Window", "window.newEmpty")
+    window.addSeparator()
+    rebuildWindowMenu()
+
   /**
    * A File-menu line: activating it runs the command, and the command's binding
    * (once installed) becomes the item's key equivalent.
@@ -250,6 +259,7 @@ final class IdeApp private[ide] () extends IdeHost:
         case None      => openWindow()
     )
     registry.register("window.new", () => openWindow())
+    registry.register("window.newEmpty", () => openEmptyWindow())
     registry.register("file.open", () => activeWindow.foreach(_.fileChooser.showChooser()))
     registry.register(
       "project.open",
@@ -304,6 +314,13 @@ final class IdeApp private[ide] () extends IdeHost:
     applyTheme(activeTheme)
     win
 
+  /** Open a blank destination window without default panels or an editor tab. */
+  private def openEmptyWindow(): IdeWindow =
+    val win = createWindow()
+    win.open()
+    applyTheme(activeTheme)
+    win
+
   /**
    * Create a separate panel-only window for a detached panel. Unlike
    * [[openWindow]], this does not dock unrelated panels or open an untitled
@@ -328,8 +345,8 @@ final class IdeApp private[ide] () extends IdeHost:
         windowCounter
       )
       windowList += w
-      rebuildMoveMenus()
       w
+    rebuildMoveMenus()
     win
 
   /**
@@ -806,24 +823,25 @@ final class IdeApp private[ide] () extends IdeHost:
       // shown, so select it explicitly.
       win.panelStack.selectedIndex = win.panelStack.children.length - 1
       panel.window = Some(win)
-    // Every placement can change which card a window shows, so the drag
-    // strips are re-synced with the shown panels afterwards.
-    syncDragHandles()
+    syncPanelTabs()
 
   /** Move `panel` from its current window into `target`. */
   private[ide] def movePanel(panel: IdePanel, target: IdeWindow): Unit =
+    val source = panel.window
     synchronized:
-      panel.window.foreach: old =>
+      source.foreach: old =>
+        val selected = old.panelStack.selectedIndex
         panel.content.foreach(c => old.panelStack.remove(c))
+        if old.panelStack.children.nonEmpty && old.panelStack.selectedIndex < 0 then
+          old.panelStack.selectedIndex =
+            math.max(0, math.min(selected, old.panelStack.children.length - 1))
         panel.window = None
       placePanel(panel, target)
+    target.reconcileSurfacePresentation()
+    source.foreach(_.reconcileSurfacePresentation())
     rebuildMoveMenus()
 
-  /**
-   * Detach `panel` into a window of its own: a new window is opened (which
-   * docks every panel that has none), then the panel moves into it. The
-   * ordering works because the panel keeps its old window until the move.
-   */
+  /** Detach `panel` into a dedicated window, without moving unrelated panels. */
   private[ide] def detachPanel(panel: IdePanel): IdeWindow =
     openPanelWindow(panel)
 
@@ -877,26 +895,39 @@ final class IdeApp private[ide] () extends IdeHost:
   private[ide] def editorDragPayload(editor: FileEditor): String =
     s"${IdeApp.TabPayloadPrefix}${editor.id}"
 
+  /** Select the panel tab the user picked in `win`. */
+  private[ide] def selectPanel(win: IdeWindow, index: Int): Unit =
+    val id = win.panelTabs.dragPayloads.lift(index)
+    id.flatMap(id => synchronized(panelList.find(_.id == id))).foreach: panel =>
+      panel.content.foreach: content =>
+        val cardIndex = win.panelStack.children.indexOf(content)
+        if cardIndex >= 0 then win.panelStack.selectedIndex = cardIndex
+
   /**
-   * Sync every window's drag strip with the panel its stack currently shows:
-   * a drag started on the strip carries the shown panel's id, so a drop on
-   * another window knows which panel to move. A window whose shown card is
-   * not a panel's content (the placeholder) carries an empty payload, so its
-   * strip does not start drags.
+   * Keep each panel tab aligned with its stack card. Every tab carries the
+   * stable panel id, so any panel can be dragged independently of selection.
    */
-  private[ide] def syncDragHandles(): Unit =
-    synchronized:
-      windows.foreach: win =>
-        val kids = win.panelStack.children
-        val shown = win.panelStack.selectedIndex match
-          case i if i >= 0 && i < kids.length => Some(kids(i))
-          case _ => None
-        val payload =
-          shown
-            .flatMap(c => panelList.find(_.content.contains(c)))
-            .map(_.id)
-            .getOrElse("")
-        win.dragStrip.setDragPayload(payload)
+  private[ide] def syncPanelTabs(): Unit =
+    windows.foreach: win =>
+      val children = win.panelStack.children
+      val (docked, selectedId) = synchronized:
+        val byContent = panelList
+          .filter(_.window.contains(win))
+          .flatMap(panel => panel.content.map(_ -> panel))
+          .toMap
+        val ordered = children.flatMap(byContent.get)
+        val selected =
+          win.panelStack.selectedIndex match
+            case i if i >= 0 && i < children.length =>
+              byContent.get(children(i)).map(_.surfaceId)
+            case _ => None
+        (ordered, selected)
+      val labels = docked.map(_.title)
+      if !labels.sameElements(win.panelTabs.tabs) then win.panelTabs.setTabs(labels)
+      win.panelTabs.setDragPayloads(docked.map(_.surfaceId))
+      selectedId.foreach: id =>
+        val index = docked.indexWhere(_.surfaceId == id)
+        if index >= 0 then win.panelTabs.selectedIndex = index
 
   /**
    * Rebuild every placed panel's context menu: the plugin's own items first
@@ -924,6 +955,22 @@ final class IdeApp private[ide] () extends IdeHost:
             val item = menu.addItem(s"Move to ${win.title}")
             item.onAction(_ => movePanel(panel, win))
           content.contextMenu = Some(menu)
+    rebuildWindowMenu()
+
+  /** Refresh the Window menu's list of open windows, retaining its actions. */
+  private def rebuildWindowMenu(): Unit =
+    val (menu, wins, oldItems) = synchronized:
+      (windowMenu, windowList.toSeq, windowMenuItems)
+    menu.foreach: current =>
+      oldItems.foreach(current.removeItem)
+      val items = wins.map: win =>
+        val item = current.addItem(win.title)
+        item.onAction: _ =>
+          win.show()
+          win.activate()
+        item
+      synchronized:
+        windowMenuItems = items
 
   // --- output (IdeHost) ------------------------------------------------------------------------------
 

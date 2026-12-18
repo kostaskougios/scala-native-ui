@@ -96,8 +96,11 @@ static void osui_stack_add_card(NSStackView *stack, NSView *view) {
     if (card.superview) [card removeFromSuperview];
     [stack addSubview:card];
   }
-  // The card fills the stack and follows its resize through an autoresizing
-  // mask. Auto Layout is deliberately avoided: an arranged card needs required
+  // Reparented cards can arrive from a stack with different dimensions, so
+  // size the card for this stack before enabling autoresizing.
+  [card setFrame:[stack bounds]];
+  // The card follows subsequent stack resizes through an autoresizing mask.
+  // Auto Layout is deliberately avoided: an arranged card needs required
   // width/height constraints to fill the stack, and those constraints — on top
   // of the split pane's and the stack's own autoresizing masks — drag the
   // window frame into the constraint engine, which shrinks the window

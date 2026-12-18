@@ -199,6 +199,31 @@ class StackSpec extends AnyFlatSpec with Matchers:
       tree.bounds.width shouldBe 380
       tree.bounds.height shouldBe 260
 
+  it should "resize a card when it moves to a differently sized stack" in:
+    startApp()
+    onUi:
+      val win = Window.create("Stack Reparent Resize Test", 800, 500)
+      val source = Stack.create(win, Rectangle(10, 10, 280, 200))
+      val target = Stack.create(win, Rectangle(310, 10, 380, 260))
+      val tree = Tree.create(Nil, source, Rectangle(0, 0, 280, 200))
+
+      source.add(tree)
+      source.selectedIndex = 0
+      tree.bounds.width shouldBe 280
+      tree.isVisible shouldBe true
+
+      source.remove(tree)
+      target.add(tree)
+      target.selectedIndex = 0
+
+      tree.bounds.width shouldBe 380
+      tree.bounds.height shouldBe 260
+      tree.isVisible shouldBe true
+
+      target.setBounds(Rectangle(310, 10, 500, 320))
+      tree.bounds.width shouldBe 500
+      tree.bounds.height shouldBe 320
+
   it should "ignore an out-of-range index" in:
     startApp()
     onUi:

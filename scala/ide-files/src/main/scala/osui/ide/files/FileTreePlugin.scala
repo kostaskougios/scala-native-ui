@@ -23,11 +23,10 @@ import scala.util.control.NonFatal
  *
  * Activating a node is the open gesture: a file opens in the active window's
  * editor ([[IdeHost.openFile]]), a directory toggles its expansion. Right-clicking
- * the panel pops a context menu whose first lines are the create actions — New
- * File and New Directory, created in the selected node's directory (or the
- * project root when nothing is selected) — followed by the window manager's
- * "Move to …" lines. The window manager owns the menu; the plugin contributes
- * its items through a hook on the panel.
+ * panel's labeled tab can be dragged to another window or outside a window to
+ * detach it. Right-clicking the panel still offers New File and New Directory,
+ * created in the selected node's directory (or the project root when nothing
+ * is selected), followed by the window manager's move actions.
  *
  * The content follows the panel between windows: the factory builds it when
  * the panel is placed (filled from the project already open, if any), it

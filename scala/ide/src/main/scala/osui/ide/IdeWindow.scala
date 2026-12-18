@@ -2,29 +2,29 @@ package osui.ide
 
 import osui.common.Rectangle
 import osui.common.SplitOrientation
+import osui.common.VerticalAlignment
 import osui.ui.Autoresize
 import osui.ui.FileChooser
 import osui.ui.FolderChooser
 import osui.ui.Label
-import osui.ui.Mouse
 import osui.ui.Panel
 import osui.ui.SaveChooser
 import osui.ui.SplitPane
 import osui.ui.Stack
+import osui.ui.TabStrip
 import osui.ui.Window
 
 /**
  * An AIDE window — a native window whose content is a single [[SplitPane]]
- * filling it: the left pane carries the dockable panels (a drag strip on top,
- * the [[panelStack]] below), the right pane the [[editorTabs]] — a tab strip
- * above a stack of editor cards, one document per tab. Several windows can
- * be open at once, and a panel can be moved from one window's stack to
- * another's (see [[IdeApp.placePanel]]) — either through the panels' context
- * menus or by dragging the strip of a shown panel onto another window.
+ * filling it: the left pane carries labeled, draggable tabs for dockable
+ * panels above the [[panelStack]], and the right pane carries [[editorTabs]] —
+ * a tab strip above a stack of editor cards, one document per tab. Several
+ * windows can be open at once, and surfaces move between their hosts by drag
+ * and drop.
  *
  * The layout re-tiles itself: the split pane's autoresizing mask makes it
  * follow the window, the stacks' make them follow the divider and the panes,
- * and the strips' keep them pinned to their pane's top edge — resizing the
+ * and the tab strips keep them pinned to their pane's top edge — resizing the
  * window or dragging the divider needs no explicit re-layout.
  *
  * The window also carries the hidden choosers its menu commands drive — the
@@ -49,7 +49,7 @@ final class IdeWindow private[ide] (
     Autoresize.set(s, Autoresize.WidthSizable | Autoresize.HeightSizable)
     s
 
-  /** The left pane: the drag strip on top, the panel stack below it. */
+  /** The left pane: labeled, draggable panel tabs above the panel stack. */
   private[ide] val leftPane: Panel = Panel.create(split, IdeWindow.LeftPaneArea)
 
   /** The right pane: the tabbed editors. */
@@ -66,13 +66,16 @@ final class IdeWindow private[ide] (
   split.dividerPosition = IdeWindow.LeftPaneArea.width
 
   /**
-   * The drag strip: dragging it starts a session carrying the shown panel's
-   * id (the host keeps [[dragStrip]]'s payload in sync), so a drop on another
-   * window knows which panel to move. Pinned to the left pane's top edge.
+   * Each docked panel has its own draggable tab. A tab can be dropped on
+   * another IDE window or torn off to create a dedicated window.
    */
-  private[ide] val dragStrip: Mouse = Mouse.create(leftPane, IdeWindow.StripArea)
-  Autoresize.set(dragStrip, Autoresize.MinYMargin | Autoresize.WidthSizable)
-  dragStrip.onDragEndedOutside(payload => app.tearOffSurface(payload))
+  private[ide] val panelTabs: TabStrip =
+    val tabs = TabStrip.create(Nil, leftPane, IdeWindow.StripArea)
+    tabs.verticalAlignment = VerticalAlignment.Center
+    Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
+    tabs.onDragEndedOutside(payload => app.tearOffSurface(payload))
+    tabs.onSelectionChanged(evt => app.selectPanel(this, evt.selectedIndex))
+    tabs
 
   /** The stack hosting this window's docked panels, below the strip. */
   val panelStack: Stack =
@@ -230,7 +233,7 @@ object IdeWindow:
   private[ide] val WindowWidth = 1000
   private[ide] val WindowHeight = 700
 
-  /** The drag strip's height at the top of the panel area. */
+  /** The panel-tab strip's height at the top of the panel area. */
   private[ide] val StripHeight = 24
 
   /** The tab strip's height at the top of the right pane. */
@@ -245,7 +248,7 @@ object IdeWindow:
   /** The right pane's frame inside the split: the tabbed editors. */
   private[ide] val RightPaneArea = Rectangle(280, 0, WindowWidth - 280, WindowHeight)
 
-  /** The drag strip's frame inside the left pane: pinned to its top edge. */
+  /** The panel-tab strip's frame inside the left pane: pinned to its top edge. */
   private[ide] val StripArea = Rectangle(0, WindowHeight - StripHeight, 280, StripHeight)
 
   /** The panel stack's frame inside the left pane, below the strip. */

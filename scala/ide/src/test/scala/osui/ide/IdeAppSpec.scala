@@ -87,12 +87,15 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
 
       // The menu bar carries the application menu first, then File, Edit and
       // View; a plugin could hang more off.
-      app.menuBar.menus.map(_.title) should contain allOf ("AIDE", "File", "Edit", "View")
+      app.menuBar.menus.map(_.title) should contain allOf (
+        "AIDE", "File", "Edit", "View", "Window"
+      )
       app.menuBar.menus.map(_.title).head shouldBe "AIDE"
       app.menu("AIDE") shouldBe defined
       app.menu("File") shouldBe defined
       app.menu("Edit") shouldBe defined
       app.menu("View") shouldBe defined
+      app.menu("Window") shouldBe defined
       app.menu("Nope") shouldBe empty
 
       // The core commands and their default bindings are in place.
@@ -106,6 +109,38 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.panels.map(_.id) should contain (IdeApp.OutputPanelId)
       app.windows shouldBe empty
       app.project shouldBe empty
+
+  it should "create an empty window and activate windows from the Window menu" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      val menu = app.menu("Window").get
+      val newEmpty = menu.items
+        .find(_.title == "New Empty Window")
+        .get
+        .asInstanceOf[MenuItem]
+
+      Ui.simulateMenuItemClick(newEmpty)
+
+      val blank = app.windows.last
+      blank.editorTabs.count shouldBe 0
+      blank.panels shouldBe Seq.empty
+      blank.panelStack.selectedIndex shouldBe 0
+      menu.items.map(_.title) should contain (blank.title)
+
+      blank.hide()
+      val showBlank = menu.items
+        .find(_.title == blank.title)
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(showBlank)
+      blank.isVisible shouldBe true
+
+      // File > New Window retains its existing new-document behavior.
+      app.commands.run("window.new") shouldBe true
+      app.windows.last.editorTabs.count shouldBe 1
+      app.windows should contain (source)
 
   it should "open a window and dock the output panel in it" in:
     startApp()
@@ -562,23 +597,31 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       output.window shouldBe Some(w1)
       w1.panelStack.children should contain (output.content.get)
 
-  it should "sync the drag strips with the panel each window shows" in:
+  it should "provide draggable tabs for every panel in each window" in:
     startApp()
     onUi:
       val app = IdeApp.boot()
       val w1 = app.openWindow()
+      val extra = new IdePanel("extra-panel", "Extra", stack =>
+        osui.ui.Label.create("extra", stack, IdeWindow.PanelArea)
+      )
+      app.registerPanel(extra)
 
-      // The shown panel's id is what a drag started on the strip carries.
-      w1.dragStrip.dragPayload shouldBe IdeApp.OutputPanelId
+      w1.panelTabs.tabs shouldBe Seq("Output", "Extra")
+      w1.panelTabs.dragPayloads shouldBe Seq(IdeApp.OutputPanelId, "extra-panel")
+      app.selectPanel(w1, 0)
+      w1.panelStack.children(w1.panelStack.selectedIndex) shouldBe
+        app.panels.find(_.id == IdeApp.OutputPanelId).get.content.get
 
-      // Moving the panel leaves the old window showing its placeholder: its
-      // strip carries no payload and starts no drags.
+      // Moving a panel refreshes the tabs and keeps a remaining card selected.
       val w2 = app.openWindow()
       val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
       app.movePanel(output, w2)
 
-      w2.dragStrip.dragPayload shouldBe IdeApp.OutputPanelId
-      w1.dragStrip.dragPayload shouldBe ""
+      w2.panelTabs.tabs should contain ("Output")
+      w2.panelTabs.dragPayloads should contain (IdeApp.OutputPanelId)
+      w1.panelTabs.tabs shouldBe Seq("Extra")
+      w1.panelStack.selectedIndex should be >= 0
 
   it should "re-tile the layout when the window resizes" in:
     startApp()
@@ -599,13 +642,13 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       win.leftPane.bounds.height shouldBe 800
       win.rightPane.bounds.width should be > initialEditorBounds.width
       win.rightPane.bounds.height shouldBe 800
-      // ... the panel stack and drag strip follow the left pane ...
+      // ... the panel stack and panel tabs follow the left pane ...
       win.panelStack.bounds.width shouldBe win.leftPane.bounds.width
       win.panelStack.bounds.height shouldBe 800 - IdeWindow.StripHeight
-      win.dragStrip.bounds.width shouldBe win.leftPane.bounds.width
-      // ... and the strip stays pinned to the pane's top edge.
-      win.dragStrip.bounds.height shouldBe IdeWindow.StripHeight
-      win.dragStrip.bounds.y shouldBe
+      win.panelTabs.bounds.width shouldBe win.leftPane.bounds.width
+      // ... and the tabs stay pinned to the pane's top edge.
+      win.panelTabs.bounds.height shouldBe IdeWindow.StripHeight
+      win.panelTabs.bounds.y shouldBe
         win.leftPane.bounds.height - IdeWindow.StripHeight
       // The editor stack and its active text area fill the space below the
       // tab strip, which remains pinned to the right pane's top edge.
@@ -623,7 +666,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       val win = app.openWindow()
 
       // Dragging the divider re-tiles: the left pane (and with it the stack
-      // and the strip) takes the new position, the editor pane the rest.
+      // and the panel tabs) takes the new position, the editor pane the rest.
       win.split.dividerPosition = 350
 
       win.dividerPosition shouldBe 350
@@ -631,8 +674,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       win.panelStack.bounds.width shouldBe 350
       win.panelStack.bounds.height shouldBe
         IdeWindow.WindowHeight - IdeWindow.StripHeight
-      win.dragStrip.bounds.width shouldBe 350
-      win.dragStrip.bounds.y shouldBe
+      win.panelTabs.bounds.width shouldBe 350
+      win.panelTabs.bounds.y shouldBe
         IdeWindow.WindowHeight - IdeWindow.StripHeight
 
       // The right pane follows the divider too: the tab strip takes the new

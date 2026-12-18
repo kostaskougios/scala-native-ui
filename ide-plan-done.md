@@ -357,3 +357,17 @@ editing turns the theme store into something the IDE can grow on its own.
   missing store is reported.
 - [x] End-to-end: *New Theme…* → name → the YAML opens in a tab → edit the
   colours → save → pick the theme from the menu → the IDE re-skins.
+
+### Window management — draggable dockable surfaces
+
+- [x] Add a Window menu to create empty drop-target windows and activate open
+  windows, while preserving File → New Window's existing untitled-document
+  behavior.
+- [x] Give every dockable panel a labeled tab that selects and drags that
+  specific panel; keep editor tabs draggable and support drops on existing
+  windows or tear-off to a dedicated window.
+- [x] Keep the source stack showing a remaining card after a move, resize
+  reparented cards to the destination stack, and verify the file tree remains
+  visible and fills a newly created destination window.
+- [x] Specs: Window-menu creation/activation, panel-tab payloads, file-tree
+  drop into an empty window, and stack reparenting to different dimensions.

@@ -9,8 +9,9 @@ support — is a **plugin in its own sbt module**.
 Legend: `[x]` implemented, `[ ]` not yet implemented.
 
 Status: The module skeleton, IDE core, plugins, integration checks,
-user-reported fixes, themes, tabbed editors, theme authoring and flexible
-dockable windows are complete and archived in `ide-plan-done.md`.
+user-reported fixes, themes, tabbed editors, theme authoring, flexible
+dockable windows and window management are complete and archived in
+`ide-plan-done.md`.
 
 ## Architecture at a glance
 

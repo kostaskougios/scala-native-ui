@@ -6,6 +6,7 @@ import org.scalatest.matchers.should.Matchers
 import osui.common.Rectangle
 import osui.common.VerticalAlignment
 import osui.ide.files.FileTreePlugin
+import osui.ui.MenuItem
 import osui.ui.Tree
 import osui.ui.Ui
 
@@ -296,6 +297,40 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       val tree = projectTree(app)
       Ui.simulateTreeActivate(tree, 2)
       editorOf(w2).path shouldBe Some(app.project.get.resolve("alpha.txt"))
+
+  it should "keep the tree visible and sized when dropped into an empty window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      app.setProject(makeProject())
+      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      val tree = projectTree(app)
+
+      val createWindow = app.menu("Window").get.items
+        .find(_.title == "New Empty Window")
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(createWindow)
+      val target = app.windows.last
+      target.editorTabs.count shouldBe 0
+
+      Ui.simulateWindowDrop(target.window, panel.surfaceId)
+
+      panel.window shouldBe Some(target)
+      panel.content shouldBe Some(tree)
+      target.rightPane.isVisible shouldBe false
+      target.panelStack.children(target.panelStack.selectedIndex) shouldBe tree
+      tree.isVisible shouldBe true
+      tree.nodes should not be empty
+      tree.bounds.width shouldBe target.panelStack.bounds.width
+      tree.bounds.height shouldBe target.panelStack.bounds.height
+
+      // The source selects its remaining panel rather than leaving its stack
+      // with no visible card after the selected tree is removed.
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      source.panelStack.children(source.panelStack.selectedIndex) shouldBe
+        output.content.get
 
   it should "give every node its icon" in:
     startApp()
