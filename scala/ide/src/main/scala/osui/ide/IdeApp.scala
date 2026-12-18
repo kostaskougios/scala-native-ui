@@ -326,6 +326,40 @@ final class IdeApp private[ide] () extends IdeHost:
     win
 
   /**
+   * Rebuild the saved workspace after plugins have registered their panels.
+   * Panels not present in the saved layout (for example a newly installed
+   * plugin's panel) are placed in the first restored window.
+   */
+  private[ide] def restoreWindows(layouts: Seq[IdeApp.WindowLayout]): Unit =
+    if layouts.isEmpty then
+      openWindow()
+    else
+      val restored =
+        layouts.map: layout =>
+          val win = createWindow()
+          if layout.panelsOnly then win.showPanelsOnly()
+          layout.panelIds.foreach: id =>
+            synchronized(panelList.find(_.id == id)) match
+              case Some(panel) => placePanel(panel, win)
+              case None        => reportError(s"saved panel is unavailable: $id")
+          layout.tabs.foreach: tab =>
+            val editor = tab.path match
+              case Some(path) =>
+                val opened = win.editorTabs.openOrFocus(Paths.get(path))
+                if opened.path.isDefined then Some(opened) else None
+              case None => Some(win.editorTabs.openNew())
+            editor.foreach: ed =>
+              tab.text.foreach(ed.restoreText(_, tab.dirty))
+          win.editorTabs.selectIndex(layout.selectedTab)
+          win.open()
+          win.window.setBounds(layout.bounds)
+          win.split.dividerPosition = layout.dividerPosition
+          win
+      synchronized:
+        panelList.filter(_.window.isEmpty).foreach(panel => placePanel(panel, restored.head))
+      applyTheme(activeTheme)
+
+  /**
    * The window closed: its panels move out before it goes away — into another
    * window when one is left, otherwise dropped (their content dies with the
    * window and the factory rebuilds it when the next window opens). The
@@ -924,6 +958,21 @@ final class IdeApp private[ide] () extends IdeHost:
     if msg == null || msg.isEmpty then t.getClass.getSimpleName else msg
 
 object IdeApp:
+  private[ide] final case class WindowTab(
+      path: Option[String],
+      text: Option[String],
+      dirty: Boolean
+  )
+
+  private[ide] final case class WindowLayout(
+      bounds: Rectangle,
+      dividerPosition: Int,
+      panelIds: Seq[String],
+      tabs: Seq[WindowTab],
+      selectedTab: Int,
+      panelsOnly: Boolean
+  )
+
   private[ide] val NewThemeTitle = "New Theme…"
   private[ide] val NewThemeDialogTitle = "New Theme"
   private[ide] val NewThemeNameLabel = "Theme name:"

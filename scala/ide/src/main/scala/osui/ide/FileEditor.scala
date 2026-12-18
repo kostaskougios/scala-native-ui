@@ -105,6 +105,15 @@ final class FileEditor private[ide] (
     markDirty(true)
     rehighlight()
 
+  /** Restore a session snapshot without turning a clean document dirty. */
+  private[ide] def restoreText(s: String, isDirty: Boolean): Unit =
+    programmatic = true
+    try area.text = s
+    finally programmatic = false
+    dirty = isDirty
+    rehighlight()
+    fireChanged()
+
   /** The registered file type's name, when the open file has one. */
   def fileTypeName: Option[String] = config.map(_.fileTypeName)
 

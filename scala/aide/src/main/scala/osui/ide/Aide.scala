@@ -13,9 +13,9 @@ import java.io.ByteArrayOutputStream
  * loop only unwinds on Quit (or Cmd-Q), after which the plugins are unloaded.
  *
  * The session ([[Session]]) is the launcher's: it opens the project a command
- * line names, else the one remembered in `~/.aide`, and remembers every
- * project change back to that file. The core host knows nothing of it, so a
- * bare boot (a test, a plugin host) touches no session file.
+ * line names, else the one remembered in `~/.aide`, restores the saved window
+ * workspace, and saves it again on quit. The core host knows nothing of it, so
+ * a bare boot (a test, a plugin host) touches no session file.
  *
  * Run it with `sbt aide/run`; the JVM must carry `-XstartOnFirstThread` (the
  * build sets it), because AppKit's event loop runs on the process main thread.
@@ -45,7 +45,8 @@ object Aide:
       Ui.runAppInteractive:
         setAppIcon()
         app = IdeApp.boot()
-        app.openWindow()
         Session.start(app, args.toSeq)
     finally
-      if app != null then app.shutdown()
+      if app != null then
+        Session.saveWindowLayout(app)
+        app.shutdown()

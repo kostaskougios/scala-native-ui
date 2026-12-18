@@ -42,6 +42,14 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
 
 ## Remaining work
 
+- [x] Save and restore the complete window workspace on quit/relaunch:
+  - [x] Persist every IDE window's bounds, divider position, panel placement, editor tabs and
+    active tab, including unsaved document contents.
+  - [x] Restore saved windows only after plugins have registered their panels;
+    reopen saved project and files, skip stale files safely, and place newly
+    contributed panels in a sensible default window.
+  - [x] Add tests for multiple-window restoration, detached panels, tab order
+    and selection, dirty document recovery, and malformed/stale session data.
 - [ ] Implement flexible, detachable IDE windows. A window is a host for
   transferable UI surfaces rather than a fixed editor-plus-file-tree layout;
   each surface remains independently usable when moved.

@@ -93,6 +93,10 @@ final class EditorTabs private[ide] (
   /** The number of open tabs. */
   def count: Int = synchronized(tabs.length)
 
+  /** Select a tab by saved index, leaving the current selection if invalid. */
+  private[ide] def selectIndex(index: Int): Unit = synchronized:
+    if index >= 0 && index < tabs.length then selectTab(index)
+
   /** Open a new untitled tab and make it the active one. */
   def openNew(): FileEditor = synchronized:
     val editor = newTab()

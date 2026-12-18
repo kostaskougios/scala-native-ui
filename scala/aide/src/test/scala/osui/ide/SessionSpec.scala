@@ -3,6 +3,7 @@ package osui.ide
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import osui.ui.Ui
+import osui.common.Rectangle
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -141,3 +142,82 @@ class SessionSpec extends AnyFlatSpec with Matchers:
       Session.start(app, Seq.empty)
       app.project shouldBe empty
       Files.exists(Session.file) shouldBe false
+
+  it should "restore window bounds, detached panels, tabs and dirty buffers" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val first = Files.createTempFile("aide-session-first", ".txt")
+      val second = Files.createTempFile("aide-session-second", ".txt")
+      Files.writeString(first, "disk first", StandardCharsets.UTF_8)
+      Files.writeString(second, "disk second", StandardCharsets.UTF_8)
+
+      val original = IdeApp.boot()
+      val main = original.openWindow()
+      main.editorTabs.removeUntitled()
+      main.editorTabs.openOrFocus(first)
+      main.editorTabs.openOrFocus(second)
+      main.editorTabs.editors.head.text = "unsaved first"
+      main.editorTabs.selectIndex(0)
+      main.window.setBounds(Rectangle(40, 50, 1200, 800))
+      val mainBounds = main.window.bounds
+      val mainDivider = main.dividerPosition
+
+      val output = original.panels.find(_.id == IdeApp.OutputPanelId).get
+      original.detachPanel(output)
+      val detached = original.windows.last
+      detached.window.setBounds(Rectangle(100, 120, 640, 480))
+      val detachedBounds = detached.window.bounds
+      Session.saveWindowLayout(original)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      restored.windows should have length 2
+      val restoredMain = restored.windows.head
+      restoredMain.window.bounds shouldBe mainBounds
+      restoredMain.dividerPosition shouldBe mainDivider
+      restoredMain.editorTabs.editors.map(_.path) shouldBe Seq(Some(first), Some(second))
+      restoredMain.editorTabs.strip.selectedIndex shouldBe 0
+      restoredMain.editorTabs.editors.head.text shouldBe "unsaved first"
+      restoredMain.editorTabs.editors.head.isDirty shouldBe true
+
+      val restoredDetached = restored.windows.last
+      restoredDetached.window.bounds shouldBe detachedBounds
+      restoredDetached.rightPane.isVisible shouldBe false
+      restored.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.window) shouldBe
+        Some(restoredDetached)
+
+  it should "ignore malformed window-layout data and report the failure" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      Files.writeString(Session.windowLayoutFile, "window.count=not-a-number")
+      val app = IdeApp.boot()
+      Session.start(app, Seq.empty)
+      app.windows should have length 1
+      app.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.window) shouldBe
+        app.windows.headOption
+      app.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.content).get.text should
+        include ("could not restore window layout")
+
+  it should "skip saved tabs whose files no longer exist" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val file = Files.createTempFile("aide-session-stale-tab", ".txt")
+      Files.writeString(file, "temporary", StandardCharsets.UTF_8)
+
+      val original = IdeApp.boot()
+      val window = original.openWindow()
+      window.editorTabs.removeUntitled()
+      window.editorTabs.openOrFocus(file)
+      Session.saveWindowLayout(original)
+      Files.delete(file)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+      restored.windows should have length 1
+      restored.windows.head.editorTabs.count shouldBe 0
+      restored.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.content).get.text should
+        include ("could not open")
