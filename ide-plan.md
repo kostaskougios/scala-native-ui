@@ -64,7 +64,7 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
     preserves document and panel state.
     - [x] Route an editor-tab drop by stable editor id and transfer its live
       editor into the target window without reopening or losing dirty text.
-    - [ ] Start tab-strip drag sessions and produce the editor-tab payload.
+    - [x] Start tab-strip drag sessions and produce the editor-tab payload.
   - [ ] Support dragging a surface outside the IDE window to create a new
     window containing only the dragged surface; also allow subsequent drops
     into that window.

@@ -466,10 +466,10 @@ void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
 void osui_fire_drop(jlong handle, NSString *data);
 void osui_fire_window_drop(jlong handle, NSString *data);
 
-// The custom drag type panel drags carry: the window's drop view registers
-// for it and the drag writer writes the panel's id onto it. Shared by the
+// The custom drag type IDE surfaces carry: the window's drop view registers
+// for it and the drag writer writes the surface payload onto it. Shared by the
 // mouse (drag initiation) and window (drop target) translation units.
-NSString *osui_panel_drag_type(void);
+NSString *osui_surface_drag_type(void);
 
 // ---------------------------------------------------------------------------
 // Notification observer for one text field
@@ -511,7 +511,7 @@ NSString *osui_panel_drag_type(void);
 // The minimal NSDraggingInfo stand-in the simulate helpers drive the drop
 // handlers with: it answers the one member the handler reads — a pasteboard
 // carrying the payload. The pasteboard declares `type` (the string type for a
-// mouse drop, the panel-drag type for a window drop) and carries the payload
+// mouse drop, the surface-drag type for a window drop) and carries the payload
 // as its string. Created with alloc/init and released by the caller (this
 // module is compiled without ARC).
 @interface OsuiSimulatedDrag : NSObject

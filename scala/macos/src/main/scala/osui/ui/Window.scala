@@ -164,19 +164,18 @@ final class Window private (
   /** How many close listeners are attached. Primarily for tests. */
   def closeListenerCount: Int = closeListeners.size
 
-  // --- panel drop event ----------------------------------------------------
-  // The window's content view is the drop target for panel drags: a drag
-  // session started on a panel strip carries the panel's id on the custom
-  // panel-drag type, and a drop of that type on this window reaches the
-  // listeners below. The native callback is installed once, on the first
-  // registration (the same shape as the close listener).
+  // --- IDE surface drop event ----------------------------------------------
+  // A drag session carrying an IDE surface payload on the custom surface type
+  // can be dropped on this window's content view. The native callback is
+  // installed once, on the first registration (the same shape as the close
+  // listener).
   /** Drop listeners keyed by subscription handle. */
   private val dropListeners = new ConcurrentHashMap[Long, String => Unit]()
   private val dropListenerInstalled = new AtomicBoolean(false)
 
   /**
-   * Register a panel-drop listener: the listener is invoked with the dropped
-   * payload's text when a panel drag lands on this window.
+   * Register a surface-drop listener: the listener is invoked with the
+   * dropped payload's text when an IDE surface lands on this window.
    */
   def onDrop(listener: String => Unit): Subscription =
     val sub = Subscription(subCounter.incrementAndGet())

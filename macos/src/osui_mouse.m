@@ -48,7 +48,7 @@
 //
 // The component can also initiate a drag: a non-empty drag payload (set with
 // nMouseSetDragPayload) makes mouseDragged: begin an NSDraggingSession
-// carrying the payload on the panel-drag type instead of reporting the
+// carrying the payload on the surface-drag type instead of reporting the
 // gesture. The session is gated on the event's window number, so the
 // simulate helpers — which synthesise events with window number 0 — never
 // start one and keep reporting the gesture as before.
@@ -107,7 +107,7 @@ static jint osui_event_button(NSEventType type) {
 // reads — the pasteboard carrying the payload. AppKit's real drag objects
 // answer the rest of the protocol; this one answers what
 // performDragOperation: asks of it. The pasteboard declares `type` (the string
-// type for a mouse drop, the panel-drag type for a window drop) and carries
+// type for a mouse drop, the surface-drag type for a window drop) and carries
 // the payload as its string. Created with alloc/init and released by the
 // caller (this module is compiled without ARC). The @interface is declared in
 // osui_internal.h so the window translation unit can drive it too.
@@ -143,8 +143,8 @@ static jint osui_event_button(NSEventType type) {
 
 @end
 
-// The pasteboard writer a panel drag session carries its payload in: it
-// answers the two writable-types members with the panel-drag type and returns
+// The pasteboard writer a surface drag session carries its payload in: it
+// answers the two writable-types members with the surface-drag type and returns
 // the payload's text for it. The dragging item retains the writer and the
 // session retains the item (probe-verified), so the drag view releases its
 // creation refs once the session has begun. Created with alloc/init and
@@ -171,15 +171,15 @@ static jint osui_event_button(NSEventType type) {
 }
 
 - (NSArray<NSPasteboardType> *)writableTypes {
-  return @[osui_panel_drag_type()];
+  return @[osui_surface_drag_type()];
 }
 
 - (NSArray<NSPasteboardType> *)writableTypesForPasteboard:(NSPasteboard *)pb {
-  return @[osui_panel_drag_type()];
+  return @[osui_surface_drag_type()];
 }
 
 - (id)pasteboardPropertyListForType:(NSPasteboardType)type {
-  if ([type isEqualToString:osui_panel_drag_type()]) return _payload;
+  if ([type isEqualToString:osui_surface_drag_type()]) return _payload;
   return nil;
 }
 
@@ -243,7 +243,7 @@ static jint osui_event_button(NSEventType type) {
 }
 
 // Start the drag session: a dragging item carrying the payload on the
-// panel-drag type, begun with this event and this view as the source. The
+// surface-drag type, begun with this event and this view as the source. The
 // session retains the item and the item retains the writer (probe-verified),
 // so the creation refs balance here.
 - (void)beginDragSessionWithEvent:(NSEvent *)event {
@@ -594,7 +594,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateDrop(JNIEnv *env, jobj
 // ---------------------------------------------------------------------------
 // Mouse: the drag payload
 // ---------------------------------------------------------------------------
-// The payload a drag started on the view carries — what a panel drag session
+// The payload a drag started on the view carries — what a surface drag session
 // writes onto the drag pasteboard. Empty (the default) means drags are not
 // sessions: mouseDragged: only reports the gesture. Setting it makes the view
 // begin a drag session when a real drag event arrives (gated on the event's

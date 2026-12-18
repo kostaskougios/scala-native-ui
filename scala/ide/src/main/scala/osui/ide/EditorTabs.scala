@@ -227,6 +227,7 @@ final class EditorTabs private[ide] (
     * back. The selected tab is restored across a rewrite. */
   private def relabel(): Unit =
     val labels = tabs.map(labelOf).toSeq
+    strip.setDragPayloads(tabs.map(window.app.editorDragPayload).toSeq)
     if !labels.sameElements(strip.tabs) then
       val keep = strip.selectedIndex
       strip.setTabs(labels)

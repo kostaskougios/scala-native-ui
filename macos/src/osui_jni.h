@@ -46,13 +46,13 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv 
     jlong handle, jobject callback);
 
 /* ---- window panel-drop callback ---- */
-/* The window's content view is the drop target for panel drags: it registers
- * for the custom panel-drag type and reports the dropped payload's text from
+/* The window's content view is the drop target for IDE surface drags: it registers
+ * for the custom surface-drag type and reports the dropped payload's text from
  * performDragOperation:. `callback` is an osui/macos/WindowDropCallback; NULL
  * removes it. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback);
-/* Drops `data` onto the window as if the user dropped a panel drag on it,
+/* Drops `data` onto the window as if the user dropped an IDE surface on it,
  * routing the drop through the same callback the real drop reaches. For
  * tests. */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env, jobject thiz,
@@ -553,6 +553,9 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripGetPalette(JNIEnv *env
     jlong handle, jdoubleArray out);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, jobject thiz,
     jlong handle, jobjectArray tabs);
+/* Set one draggable payload per tab; empty payloads disable that tab's drag. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetDragPayloads(JNIEnv *env, jobject thiz,
+    jlong handle, jobjectArray payloads);
 /* Returns the current tab list as a java.lang.String[]. */
 JNIEXPORT jobjectArray JNICALL Java_osui_macos_JniBridge_nTabStripGetTabs(JNIEnv *env,
     jobject thiz, jlong handle);

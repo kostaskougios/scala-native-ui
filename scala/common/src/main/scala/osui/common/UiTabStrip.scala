@@ -20,6 +20,9 @@ trait UiTabStrip extends UiComponent:
   def tabs: Seq[String]
   def setTabs(tabs: Seq[String]): Unit
 
+  /** Set the drag payload associated with each tab, by tab index. */
+  def setDragPayloads(payloads: Seq[String]): Unit
+
   /** Vertical placement of each tab's label. */
   def verticalAlignment: VerticalAlignment
   def verticalAlignment_=(alignment: VerticalAlignment): Unit

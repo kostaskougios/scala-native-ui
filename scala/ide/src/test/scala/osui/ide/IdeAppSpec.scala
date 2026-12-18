@@ -472,6 +472,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       Files.writeString(file, "initial", StandardCharsets.UTF_8)
       val editor = source.editorTabs.openOrFocus(file)
       editor.text = "unsaved edit"
+      source.editorTabs.strip.dragPayloads should contain (app.editorDragPayload(editor))
 
       val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
       app.detachPanel(output)
@@ -488,6 +489,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       target.rightPane.isVisible shouldBe true
       target.editorTabs.stack.children should contain (editor.textArea)
       target.window.children should contain (editor.popup)
+      target.editorTabs.strip.dragPayloads should contain (app.editorDragPayload(editor))
 
   it should "ignore a window drop it cannot resolve" in:
     startApp()

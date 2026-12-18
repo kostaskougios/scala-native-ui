@@ -79,6 +79,40 @@
 
 @end
 
+@interface OsuiTabDragWriter : NSObject <NSPasteboardWriting>
+- (instancetype)initWithPayload:(NSString *)payload;
+@end
+
+@implementation OsuiTabDragWriter {
+  NSString *_payload;
+}
+
+- (instancetype)initWithPayload:(NSString *)payload {
+  self = [super init];
+  if (self) _payload = [payload copy];
+  return self;
+}
+
+- (void)dealloc {
+  [_payload release];
+  [super dealloc];
+}
+
+- (NSArray<NSPasteboardType> *)writableTypes {
+  return @[osui_surface_drag_type()];
+}
+
+- (NSArray<NSPasteboardType> *)writableTypesForPasteboard:(NSPasteboard *)pb {
+  (void)pb;
+  return @[osui_surface_drag_type()];
+}
+
+- (id)pasteboardPropertyListForType:(NSPasteboardType)type {
+  return [type isEqualToString:osui_surface_drag_type()] ? _payload : nil;
+}
+
+@end
+
 // ---------------------------------------------------------------------------
 // The tab view accepts the first mouse
 //
@@ -122,12 +156,14 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
   );
 }
 
-@interface OsuiTabView : NSTabView
+@interface OsuiTabView : NSTabView <NSDraggingSource>
 @property(nonatomic) BOOL showsCloseButtons;
 @property(nonatomic) BOOL userEnabled;
 @property(nonatomic) jint labelVerticalAlignment;
 @property(nonatomic, copy) NSColor *headerBackground;
 @property(nonatomic, copy) NSColor *headerForeground;
+@property(nonatomic, copy) NSArray<NSString *> *dragPayloads;
+@property(nonatomic) NSInteger pressedTabIndex;
 - (NSRect)frameForTabAtIndex:(NSInteger)index;
 @end
 
@@ -136,6 +172,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 - (void)dealloc {
   [_headerBackground release];
   [_headerForeground release];
+  [_dragPayloads release];
   [super dealloc];
 }
 
@@ -230,6 +267,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 // hit area. Keep AppKit's horizontal item boundaries, but extend each item's
 // hit area through the strip's height.
 - (void)mouseDown:(NSEvent *)event {
+  self.pressedTabIndex = -1;
   NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
   if (self.showsCloseButtons) {
     if (!self.userEnabled) return;
@@ -242,6 +280,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
         [self selectTabViewItemAtIndex:i];
         osui_fire_click((jlong)(intptr_t)self);
       } else {
+        self.pressedTabIndex = i;
         [self selectTabViewItemAtIndex:i];
       }
       return;
@@ -262,6 +301,30 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
     return;
   }
   [super mouseDown:event];
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+  NSInteger index = self.pressedTabIndex;
+  self.pressedTabIndex = -1;
+  if (!self.showsCloseButtons || !self.userEnabled ||
+      [event windowNumber] == 0 ||
+      index < 0 || index >= (NSInteger)self.dragPayloads.count) {
+    return;
+  }
+  NSString *payload = self.dragPayloads[(NSUInteger)index];
+  if (payload.length == 0) return;
+
+  OsuiTabDragWriter *writer = [[OsuiTabDragWriter alloc] initWithPayload:payload];
+  NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
+  [item setDraggingFrame:[self frameForTabAtIndex:index] contents:nil];
+  [self beginDraggingSessionWithItems:@[item] event:event source:self];
+  [writer release];
+  [item release];
+}
+
+- (NSDragOperation)draggingSession:(NSDraggingSession *)session
+    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+  return NSDragOperationMove;
 }
 
 @end
@@ -472,6 +535,25 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, j
   });
 
   [nsTabs release];   // balance the alloc above
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetDragPayloads(JNIEnv *env,
+    jobject thiz, jlong handle, jobjectArray payloads) {
+  (void)thiz;
+  osui_store_vm(env);
+  NSMutableArray *tmp = [NSMutableArray array];
+  jsize count = payloads ? (*env)->GetArrayLength(env, payloads) : 0;
+  for (jsize i = 0; i < count; i++) {
+    jstring element = (jstring)(*env)->GetObjectArrayElement(env, payloads, i);
+    [tmp addObject:osui_nsstring(env, element, "")];
+    if (element) (*env)->DeleteLocalRef(env, element);
+  }
+  NSArray *nsPayloads = [[NSArray alloc] initWithArray:tmp];
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (tabView) tabView.dragPayloads = nsPayloads;
+  });
+  [nsPayloads release];
 }
 
 // Returns the current tab list as a java.lang.String[]. The values are read on

@@ -66,9 +66,9 @@
 @end
 
 // ---------------------------------------------------------------------------
-// The window's content view doubles as the panel drop target
+// The window's content view doubles as the IDE surface drop target
 //
-// The window registers the custom panel-drag type on its content view; a drop
+// The window registers the custom surface-drag type on its content view; a drop
 // of that type reads the payload's text off the drag pasteboard and fires the
 // window's drop callback (osui_fire_window_drop). The type is separate from
 // the string type a mouse component registers for, so the two drop paths
@@ -83,7 +83,7 @@
 
 // Accept any drop of a registered type.
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
-  return NSDragOperationCopy;
+  return NSDragOperationCopy | NSDragOperationMove;
 }
 
 // ... and confirm the drop is allowed to proceed.
@@ -96,7 +96,7 @@
 // path (a stand-in driving this same handler) both land here.
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
   NSString *data =
-      [[sender draggingPasteboard] stringForType:osui_panel_drag_type()];
+      [[sender draggingPasteboard] stringForType:osui_surface_drag_type()];
   osui_fire_window_drop(self.windowHandle, data ?: @"");
   return YES;
 }
@@ -244,8 +244,8 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nAppStop(JNIEnv *env, jobject t
 // ---------------------------------------------------------------------------
 // The window's contentView is an OsuiDropView — a plain NSView "container"
 // (so several widgets can live inside one window instead of replacing each
-// other) that doubles as the panel drop target: it registers for the custom
-// panel-drag type and fires the window's drop callback when one lands.
+// other) that doubles as the surface drop target: it registers for the custom
+// surface-drag type and fires the window's drop callback when one lands.
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, jobject thiz,
     jstring title, jint x, jint y, jint w, jint h) {
   (void)thiz;
@@ -271,7 +271,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nWindowCreate(JNIEnv *env, job
       OsuiDropView *container = [[OsuiDropView alloc] initWithFrame:frame];
       container.windowHandle = (jlong)(intptr_t)win;
       container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-      [container registerForDraggedTypes:@[osui_panel_drag_type()]];
+      [container registerForDraggedTypes:@[osui_surface_drag_type()]];
       [win setContentView:container];
 
       OsuiWindowDelegate *del = [[OsuiWindowDelegate alloc]
@@ -390,7 +390,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetCloseCallback(JNIEnv 
 // ---------------------------------------------------------------------------
 // The same shape as the close registration: at most one registration per
 // native handle; a NULL callback removes it. The window's content view is the
-// drop target — it fires this callback when a panel drag lands on the window.
+// drop target — it fires this callback when an IDE surface lands on the window.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *env, jobject thiz,
     jlong handle, jobject callback) {
   (void)thiz;
@@ -431,8 +431,8 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nWindowSetDropCallback(JNIEnv *
   pthread_mutex_unlock(&g_lock);
 }
 
-// Drops `data` onto the window as if the user dropped a panel drag on it: a
-// minimal NSDraggingInfo stand-in carrying the payload on the panel-drag type
+// Drops `data` onto the window as if the user dropped an IDE surface on it: a
+// minimal NSDraggingInfo stand-in carrying the payload on the surface-drag type
 // drives the content view's real performDragOperation: (the same pattern the
 // mouse drop helper uses), so the real handler — payload read and dispatch
 // included — is exercised rather than bypassed. For tests.
@@ -447,7 +447,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateWindowDrop(JNIEnv *env
       NSView *content = [win contentView];
       if (![content isKindOfClass:[OsuiDropView class]]) return;
       OsuiSimulatedDrag *info =
-          [[OsuiSimulatedDrag alloc] initWithData:nsData type:osui_panel_drag_type()];
+          [[OsuiSimulatedDrag alloc] initWithData:nsData type:osui_surface_drag_type()];
       // The stand-in answers only the members the handler reads, so it is
       // passed as a plain id (the cast is compile-time only; the real drag
       // objects AppKit passes answer the whole protocol).

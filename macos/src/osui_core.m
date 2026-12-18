@@ -1221,13 +1221,13 @@ void osui_fire_drop(jlong handle, NSString *data) {
   if (attached) (*g_vm)->DetachCurrentThread(g_vm);
 }
 
-// The custom drag type panel drags carry. A string literal is a compile-time
+// The custom drag type IDE surfaces carry. A string literal is a compile-time
 // constant, so it is never released (the module's no-release convention).
-NSString *osui_panel_drag_type(void) {
-  return @"osui.panel.drag";
+NSString *osui_surface_drag_type(void) {
+  return @"osui.ide.surface.drag";
 }
 
-// Dispatch a panel drop to the Scala callback registered for `handle` (the
+// Dispatch a surface drop to the Scala callback registered for `handle` (the
 // window the drop landed on). Mirrors osui_fire_drop: the table lookup runs
 // under the lock, the methodID is taken from the callback's INTERFACE (one
 // cached method serves every window), and the payload rides as a jstring

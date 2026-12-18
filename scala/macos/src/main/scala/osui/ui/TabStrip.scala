@@ -88,6 +88,13 @@ final class TabStrip private (
   override def setTabs(tabs: Seq[String]): Unit =
     bridge.nTabStripSetTabs(nativeHandle, tabs.toArray)
 
+  private var dragPayloadsRef = Seq.empty[String]
+  override def setDragPayloads(payloads: Seq[String]): Unit =
+    dragPayloadsRef = payloads
+    bridge.nTabStripSetDragPayloads(nativeHandle, payloads.toArray)
+
+  private[osui] def dragPayloads: Seq[String] = dragPayloadsRef
+
   override def verticalAlignment: VerticalAlignment =
     VerticalAlignment.fromJni(bridge.nTabStripGetVerticalAlignment(nativeHandle))
   override def verticalAlignment_=(alignment: VerticalAlignment): Unit =

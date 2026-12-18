@@ -54,15 +54,15 @@ class JniBridge:
   @native def nWindowSetCloseCallback(handle: Long, callback: WindowCloseCallback): Unit
 
   /**
-   * Register a callback invoked when a panel drag is dropped on the window.
+   * Register a callback invoked when an IDE surface drag is dropped on the window.
    * The window's content view is the drop target: it registers for the custom
-   * panel-drag type and reports the dropped payload's text. Passing `null`
+   * surface-drag type and reports the dropped payload's text. Passing `null`
    * removes a previous registration.
    */
   @native def nWindowSetDropCallback(handle: Long, callback: WindowDropCallback): Unit
 
   /**
-   * Drop `data` onto the window as if the user dropped a panel drag on it,
+   * Drop `data` onto the window as if the user dropped an IDE surface on it,
    * routing the drop through the same callback the real drop reaches. For
    * tests.
    */
@@ -562,6 +562,7 @@ class JniBridge:
   /** Rebuilds the strip and selects the first tab (an empty list selects
     * nothing — a tab strip always shows exactly one tab). */
   @native def nTabStripSetTabs(handle: Long, tabs: Array[String]): Unit
+  @native def nTabStripSetDragPayloads(handle: Long, payloads: Array[String]): Unit
   @native def nTabStripGetTabs(handle: Long): Array[String]
   /** An out-of-range index is ignored; a tab strip cannot be deselected. */
   @native def nTabStripSetSelectedIndex(handle: Long, index: Int): Unit
@@ -1929,7 +1930,7 @@ trait WindowCloseCallback:
   def onClose(): Unit
 
 /**
- * Scala-side contract invoked when a panel drag is dropped on a window: the
+ * Scala-side contract invoked when an IDE surface is dropped on a window: the
  * window handle the drop landed on and the dropped payload's text.
  */
 trait WindowDropCallback:
