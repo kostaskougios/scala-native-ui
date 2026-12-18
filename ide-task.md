@@ -11,7 +11,6 @@ We are going to start with the basic IDE functionality:
 - Window(s). The IDE will have 1 window initially but it should be able to open multiple windows and move panels (i.e. the file manager panel or the errors panel) to different windows.
 - Settings: The ide will store settings in ~/.aide/settings.yaml in a yaml file, the user will be able to edit it and it will be auto-reloaded. Key bindings will be in keys.yaml and should be configurable.
 - The editor should be a powerful text editor that will support autocomplete, syntax highlighting and pluggable actions. Plugins will register file extensions and will register their action extensions in this editor.
-- File-manager tree labels and editor tab labels should be vertically centered through the shared UI bridge API.
 - Menu's. Plugins should be able to add their own menu's (but will do in special occasions) or even just submenus to existing IDE menus.
 
 The IDE should have
