@@ -188,7 +188,7 @@ final class IdeWindow private[ide] (
    */
   private[ide] def showPanelsOnly(): Unit =
     rightPane.setVisible(false)
-    split.dividerPosition = IdeWindow.WindowWidth - 1
+    split.dividerPosition = math.max(1, window.bounds.width - 1)
 
   /** Editor card bounds within the right pane, below its tab strip. */
   private[ide] def editorArea: Rectangle =
