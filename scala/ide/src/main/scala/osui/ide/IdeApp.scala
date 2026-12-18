@@ -281,6 +281,37 @@ final class IdeApp private[ide] () extends IdeHost:
   override def activeWindow: Option[IdeWindow] = windows.lastOption
 
   override def openWindow(): IdeWindow =
+    val win = createWindow()
+    synchronized:
+      // Dock every panel that has no window yet — the output panel, the file
+      // tree, whatever plugins have registered.
+      panelList.toSeq.foreach: panel =>
+        if panel.window.isEmpty then placePanel(panel, win)
+    win.open()
+    // A new window opens with one untitled document — the empty editor every
+    // window carried before the tabs.
+    win.editorTabs.openNew()
+    // The new window inherits the theme in force: its tabs — and the output
+    // area, when the output panel docked here — take the palette. Re-skinning
+    // every window is idempotent for the ones already drawn with it.
+    applyTheme(activeTheme)
+    win
+
+  /**
+   * Create a separate panel-only window for a detached panel. Unlike
+   * [[openWindow]], this does not dock unrelated panels or open an untitled
+   * editor; the selected panel is the window's only surface.
+   */
+  private def openPanelWindow(panel: IdePanel): IdeWindow =
+    val win = createWindow()
+    win.showPanelsOnly()
+    movePanel(panel, win)
+    win.open()
+    applyTheme(activeTheme)
+    win
+
+  /** Create and register an empty window with the standard IDE chrome. */
+  private def createWindow(): IdeWindow =
     val win = synchronized:
       windowCounter += 1
       val title = if windowCounter == 1 then "AIDE" else s"AIDE $windowCounter"
@@ -290,20 +321,8 @@ final class IdeApp private[ide] () extends IdeHost:
         windowCounter
       )
       windowList += w
-      // Dock every panel that has no window yet — the output panel, the file
-      // tree, whatever plugins have registered.
-      panelList.toSeq.foreach: panel =>
-        if panel.window.isEmpty then placePanel(panel, w)
       rebuildMoveMenus()
       w
-    win.open()
-    // A new window opens with one untitled document — the empty editor every
-    // window carried before the tabs.
-    win.editorTabs.openNew()
-    // The new window inherits the theme in force: its tabs — and the output
-    // area, when the output panel docked here — take the palette. Re-skinning
-    // every window is idempotent for the ones already drawn with it.
-    applyTheme(activeTheme)
     win
 
   /**
@@ -755,8 +774,7 @@ final class IdeApp private[ide] () extends IdeHost:
    * ordering works because the panel keeps its old window until the move.
    */
   private[ide] def detachPanel(panel: IdePanel): Unit =
-    val win = openWindow()
-    movePanel(panel, win)
+    openPanelWindow(panel)
 
   /**
    * A panel drag was dropped on `win`: the panel the payload names moves into

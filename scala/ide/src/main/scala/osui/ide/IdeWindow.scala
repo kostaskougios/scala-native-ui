@@ -181,6 +181,15 @@ final class IdeWindow private[ide] (
   /** The position of the split pane's divider, from the left edge. */
   private[ide] def dividerPosition: Int = split.dividerPosition
 
+  /**
+   * Present this window as a panel-only host. The split's panel side fills
+   * the window and the editor side is hidden, so detaching a file tree does
+   * not manufacture a second editor workspace.
+   */
+  private[ide] def showPanelsOnly(): Unit =
+    rightPane.setVisible(false)
+    split.dividerPosition = IdeWindow.WindowWidth - 1
+
   /** Editor card bounds within the right pane, below its tab strip. */
   private[ide] def editorArea: Rectangle =
     val pane = rightPane.bounds

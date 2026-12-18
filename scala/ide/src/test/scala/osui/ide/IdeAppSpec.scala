@@ -439,6 +439,9 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       app.windows should have length 2
       val w2 = app.windows.last
       output.window shouldBe Some(w2)
+      w2.rightPane.isVisible shouldBe false
+      w2.editorTabs.count shouldBe 0
+      w2.leftPane.bounds.width should be > 900
       w1.panelStack.children should not contain (output.content.get)
       w2.panelStack.children should contain (output.content.get)
 

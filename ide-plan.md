@@ -42,4 +42,27 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
 
 ## Remaining work
 
+- [ ] Implement flexible, detachable IDE windows. A window is a host for
+  transferable UI surfaces rather than a fixed editor-plus-file-tree layout;
+  each surface remains independently usable when moved.
+  - [ ] Define a core dockable-surface contract and registry so editors, plugin
+    panels and future built-in views (Problems, Terminal, etc.) can be hosted
+    by any IDE window without window code depending on their implementation.
+  - [ ] Give windows an appropriate presentation for their contents: a
+    detached file tree opens by itself, while a window receiving a document
+    tab can host that tab without creating a duplicate editor or panel.
+  - [ ] Make drag payloads identify a surface and its owner; dropping on a
+    window transfers that same surface, updates source/target layouts and
+    preserves document and panel state.
+  - [ ] Support dragging a surface outside the IDE window to create a new
+    window containing only the dragged surface; also allow subsequent drops
+    into that window.
+  - [ ] Define empty-window and close-window behavior: do not lose open
+    documents or registered panels, and do not leave empty placeholder panes
+    when a window hosts just one surface.
+  - [ ] Add focused tests for panel-only detach, tab transfer, mixed-surface
+    windows, tear-off window creation and window-close recovery; verify native
+    drag-and-drop on macOS.
+  - [x] Start implementation: a detached panel gets a panel-only window
+    instead of taking the normal editor-window path.
 - [ ] Perform a final visual pass across system, light and dark themes and the IDE surfaces; archive this item here when complete.
