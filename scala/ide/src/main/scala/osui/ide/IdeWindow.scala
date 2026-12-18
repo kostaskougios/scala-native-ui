@@ -221,6 +221,10 @@ final class IdeWindow private[ide] (
     panelsOnly = false
     setActivePane(pane)
 
+  private[ide] def editorGroupRemoved(pane: WorkspacePane): Unit =
+    if primaryEditorPane.contains(pane) then
+      primaryEditorPane = editorGroups.headOption.map(_.pane)
+
   /** Every editor-tab group in this window. */
   private[ide] def editorGroups: Seq[EditorTabs] =
     panes.flatMap(_.editorTabs)

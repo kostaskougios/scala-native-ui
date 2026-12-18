@@ -1,8 +1,8 @@
 package osui.ide
 
 /**
- * A view action contributed to View menu. The provider owns creating or
- * revealing its view in the window selected by the user.
+ * A view action contributed to View menu. Opening it may create a new view
+ * instance; the provider owns constructing that instance.
  */
 trait IdeViewProvider:
   /** Stable identifier, unique among the registered view providers. */
@@ -11,5 +11,8 @@ trait IdeViewProvider:
   /** The label shown in the View menu. */
   def title: String
 
-  /** Create or reveal this view in `window`. */
+  /** Create a new view instance in `window`. */
   def open(host: IdeHost, window: IdeWindow): Unit
+
+  /** Recreate a persisted panel instance, when this provider owns its id. */
+  def restorePanel(host: IdeHost, panelId: String): Option[IdePanel] = None

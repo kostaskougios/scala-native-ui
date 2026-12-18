@@ -15,6 +15,7 @@ trait DockableSurface:
 enum DockableSurfaceKind:
   case Panel
   case Editor
+  case EditorGroup
 
 /**
  * Registry of transferable surfaces. It keeps stable identities available to

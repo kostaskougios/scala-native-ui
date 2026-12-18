@@ -390,6 +390,35 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
       win.editorTabs.active.map(_.text) shouldBe Some("hello")
 
+  it should "synchronize edits between tabs holding the same file" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val first = app.openWindow()
+      val second = app.openWindow()
+      val file = Files.createTempFile("aide-shared-document", ".txt")
+      Files.writeString(file, "initial", StandardCharsets.UTF_8)
+
+      val left = first.editorTabs.openOrFocus(file)
+      val right = second.editorTabs.openOrFocus(file)
+      right.text shouldBe "initial"
+
+      Ui.simulateTextAreaEdit(left.textArea, "edited in first window")
+      right.text shouldBe "edited in first window"
+      right.isDirty shouldBe true
+
+      right.textArea.setSelection(right.text.length, right.text.length)
+      Ui.simulateTextAreaType(right.textArea, " from second window")
+      left.text shouldBe "edited in first window from second window"
+      right.text shouldBe "edited in first window from second window"
+      left.isDirty shouldBe true
+
+      right.save() shouldBe true
+      left.isDirty shouldBe false
+      right.isDirty shouldBe false
+      Files.readString(file, StandardCharsets.UTF_8) shouldBe
+        "edited in first window from second window"
+
   it should "switch documents with the strip's selection" in:
     startApp()
     onUi:
@@ -649,6 +678,59 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       target.window.children should contain (editor.popup)
       target.editorTabs.strip.dragPayloads should contain (app.editorDragPayload(editor))
 
+  it should "move a whole editor view when its view tab is dropped on another window" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      val firstFile = Files.createTempFile("aide-move-editor-group-1", ".txt")
+      val secondFile = Files.createTempFile("aide-move-editor-group-2", ".txt")
+      Files.writeString(firstFile, "one", StandardCharsets.UTF_8)
+      Files.writeString(secondFile, "two", StandardCharsets.UTF_8)
+      val tabs = source.editorTabs
+      val firstEditor = tabs.openOrFocus(firstFile)
+      val secondEditor = tabs.openOrFocus(secondFile)
+      tabs.editors should have length 3 // Includes the window's initial untitled tab.
+      val editorsBefore = tabs.editors
+      val editorPane = tabs.pane
+      editorPane.viewTabStrip.isVisible shouldBe true
+      editorPane.viewTabStrip.tabs should contain ("Editor")
+      editorPane.viewTabStrip.dragPayloads should contain (tabs.surfaceId)
+
+      val output = app.panels.find(_.id == IdeApp.OutputPanelId).get
+      val target = app.detachPanel(output)
+      Ui.simulateWindowDrop(target.window, tabs.surfaceId)
+
+      tabs.editors shouldBe empty
+      tabs.pane.editorTabs shouldBe empty
+      tabs.pane.viewTabStrip.isVisible shouldBe false
+      target.editorTabs.editors shouldBe editorsBefore
+      target.editorTabs.editors should contain allOf (firstEditor, secondEditor)
+      target.editorTabs.count shouldBe 3
+      firstEditor.window shouldBe target
+      secondEditor.window shouldBe target
+      target.editorTabs.active shouldBe Some(secondEditor)
+      target.rightPane.isVisible shouldBe true
+
+  it should "tear off the entire editor view with all its tabs" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val source = app.openWindow()
+      val tabs = source.editorTabs
+      val file = Files.createTempFile("aide-tearoff-editor-group", ".txt")
+      Files.writeString(file, "content", StandardCharsets.UTF_8)
+      val editor = tabs.openOrFocus(file)
+      val count = tabs.count
+
+      val target = app.tearOffSurface(tabs.surfaceId).get
+
+      tabs.editors shouldBe empty
+      tabs.pane.editorTabs shouldBe empty
+      target.editorTabs.count shouldBe count
+      target.editorTabs.editors should contain (editor)
+      editor.window shouldBe target
+
   it should "ignore a window drop it cannot resolve" in:
     startApp()
     onUi:
@@ -719,21 +801,23 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       win.leftPane.bounds.width shouldBe win.dividerPosition
       win.leftPane.bounds.height shouldBe 800
       win.rightPane.bounds.width should be > initialEditorBounds.width
-      win.rightPane.bounds.height shouldBe 800
+      win.rightPane.bounds.height shouldBe 800 - IdeWindow.StripHeight
       // ... the panel stack and panel tabs follow the left pane ...
       win.panelStack.bounds.width shouldBe win.leftPane.bounds.width
-      win.panelStack.bounds.height shouldBe 800 - IdeWindow.StripHeight
+      win.panelStack.bounds.height shouldBe 800 - 2 * IdeWindow.StripHeight
       win.panelTabs.bounds.width shouldBe win.leftPane.bounds.width
       // ... and the tabs stay pinned to the pane's top edge.
       win.panelTabs.bounds.height shouldBe IdeWindow.StripHeight
       win.panelTabs.bounds.y shouldBe
-        win.leftPane.bounds.height - IdeWindow.StripHeight
+        win.leftPane.bounds.height - 2 * IdeWindow.StripHeight
       // The editor stack and its active text area fill the space below the
-      // tab strip, which remains pinned to the right pane's top edge.
+      // editor tab strip and the draggable Editor view header.
       win.editorTabs.strip.bounds.width shouldBe win.rightPane.bounds.width
-      win.editorTabs.strip.bounds.y shouldBe 800 - IdeWindow.TabHeight
+      win.editorTabs.strip.bounds.y shouldBe
+        win.rightPane.bounds.height - IdeWindow.TabHeight
       win.editorTabs.stack.bounds.width shouldBe win.rightPane.bounds.width
-      win.editorTabs.stack.bounds.height shouldBe 800 - IdeWindow.TabHeight
+      win.editorTabs.stack.bounds.height shouldBe
+        win.rightPane.bounds.height - IdeWindow.TabHeight
       editorOf(win).textArea.bounds.width should be > initialEditorBounds.width
       editorOf(win).textArea.bounds.height should be > initialEditorBounds.height
 
@@ -751,20 +835,20 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       win.leftPane.bounds.width shouldBe 350
       win.panelStack.bounds.width shouldBe 350
       win.panelStack.bounds.height shouldBe
-        IdeWindow.WindowHeight - IdeWindow.StripHeight
+        IdeWindow.WindowHeight - 2 * IdeWindow.StripHeight
       win.panelTabs.bounds.width shouldBe 350
       win.panelTabs.bounds.y shouldBe
-        IdeWindow.WindowHeight - IdeWindow.StripHeight
+        IdeWindow.WindowHeight - 2 * IdeWindow.StripHeight
 
       // The right pane follows the divider too: the tab strip takes the new
       // width and stays pinned to the pane's top edge, the stack of cards the
       // height left below it.
       win.editorTabs.strip.bounds.width shouldBe win.rightPane.bounds.width
       win.editorTabs.strip.bounds.y shouldBe
-        IdeWindow.WindowHeight - IdeWindow.TabHeight
+        IdeWindow.WindowHeight - IdeWindow.StripHeight - IdeWindow.TabHeight
       win.editorTabs.stack.bounds.width shouldBe win.rightPane.bounds.width
       win.editorTabs.stack.bounds.height shouldBe
-        IdeWindow.WindowHeight - IdeWindow.TabHeight
+        IdeWindow.WindowHeight - IdeWindow.StripHeight - IdeWindow.TabHeight
 
   // --- theming -----------------------------------------------------------------
 

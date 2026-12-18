@@ -119,14 +119,14 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       panel.window shouldBe Some(win)
       panel.content.get shouldBe a [Tree]
 
-  it should "register and reveal the File Tree view in the active window" in:
+  it should "open an independent File Tree view in the active window" in:
     startApp()
     onUi:
       val app = IdeApp.boot()
       val first = app.openWindow()
       val second = app.openWindow()
-      val panel = app.panels.find(_.id == FileTreePlugin.PanelId).get
-      panel.window shouldBe Some(first)
+      val original = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      original.window shouldBe Some(first)
       app.menu("View").get.items.map(_.title) should contain (FileTreePlugin.ViewTitle)
       val item = app.menu("View").get.items
         .find(_.title == FileTreePlugin.ViewTitle)
@@ -135,9 +135,45 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
 
       Ui.simulateMenuItemClick(item)
 
-      panel.window shouldBe Some(second)
-      panel.pane shouldBe Some(second.activePane)
-      second.activePane.panelStack.children should contain (panel.content.get)
+      val secondTree = app.panels.find(p => p.id != original.id && p.title == "Project").get
+      secondTree.window shouldBe Some(second)
+      secondTree.pane shouldBe Some(second.activePane)
+      second.activePane.panelStack.children should contain (secondTree.content.get)
+      original.window shouldBe Some(first)
+
+  it should "open repeated file trees as independent movable instances" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val first = app.openWindow()
+      val second = app.openWindow()
+      val third = app.openWindow()
+      app.setProject(makeProject())
+      val original = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      val originalTree = original.content.get.asInstanceOf[Tree]
+      originalTree.isExpanded(1) shouldBe false
+
+      val item = app.menu("View").get.items
+        .find(_.title == FileTreePlugin.ViewTitle)
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(item)
+      val secondTreePanel = app.panels.filter(_.id.startsWith(FileTreePlugin.PanelId)).last
+      secondTreePanel.window shouldBe Some(third)
+      val secondTree = secondTreePanel.content.get.asInstanceOf[Tree]
+      Ui.simulateTreeActivate(secondTree, 1)
+      secondTree.isExpanded(1) shouldBe true
+      originalTree.isExpanded(1) shouldBe false
+
+      Ui.simulateMenuItemClick(item)
+      val thirdTreePanel = app.panels.filter(_.id.startsWith(FileTreePlugin.PanelId)).last
+      thirdTreePanel.window shouldBe Some(third)
+      thirdTreePanel.id should not be secondTreePanel.id
+      app.panels.count(_.id.startsWith(FileTreePlugin.PanelId)) shouldBe 3
+
+      app.movePanel(secondTreePanel, second)
+      secondTreePanel.window shouldBe Some(second)
+      first.panels should contain (original)
 
   it should "resize the file tree with its IDE window" in:
     startApp()
@@ -424,6 +460,46 @@ class FileTreePluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
       tree.nodes.map(_.label) should contain("late.txt")
 
       // Stop the watch so its timer does not outlive the test.
+      app.closeProject()
+
+  it should "refresh every tree when a nested directory changes" in:
+    startApp()
+    System.setProperty("aide.files.poll", "3600000")
+    onUi:
+      val app = IdeApp.boot()
+      val first = app.openWindow()
+      val second = app.openWindow()
+      val dir = makeProject()
+      app.setProject(dir)
+      val item = app.menu("View").get.items
+        .find(_.title == FileTreePlugin.ViewTitle)
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(item)
+
+      val trees = app.panels
+        .filter(_.id.startsWith(FileTreePlugin.PanelId))
+        .flatMap(_.content.collect { case tree: Tree => tree })
+      trees should have length 2
+      trees.head.setExpanded(1, true)
+      trees.head.selectedIndex = 1
+      val lateFile = dir.resolve("notes").resolve("late.txt")
+      Files.writeString(lateFile, "", StandardCharsets.UTF_8)
+
+      val plugin = app.plugins.find(_.id == FileTreePlugin.PluginId).get
+        .asInstanceOf[FileTreePlugin]
+      plugin.check()
+
+      trees.foreach(tree => tree.nodes.map(_.label) should contain ("late.txt"))
+      trees.head.isExpanded(1) shouldBe true
+      trees.head.selectedIndex shouldBe 1
+      trees.last.isExpanded(1) shouldBe false
+      trees.last.selectedIndex shouldBe -1
+      app.panels.find(_.content.contains(trees.head)).flatMap(_.window) shouldBe Some(first)
+      app.panels.find(_.content.contains(trees.last)).flatMap(_.window) shouldBe Some(second)
+      Files.delete(lateFile)
+      plugin.check()
+      trees.foreach(tree => tree.nodes.map(_.label) should not contain "late.txt")
       app.closeProject()
 
   it should "refresh the tree when the root folder changes, on a real tick" in:

@@ -3,6 +3,8 @@ package osui.ide
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
+import osui.ide.files.FileTreePlugin
+import osui.ui.MenuItem
 import osui.ui.Ui
 import osui.common.Rectangle
 import osui.common.SplitOrientation
@@ -239,6 +241,64 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       restoredMain.editorGroups.find(_.hasFile(second)).get.active.get.text shouldBe "disk second"
       restored.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.pane) shouldBe
         restoredMain.panes.lastOption
+
+  it should "restore multiple file-tree instances to their saved windows" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val original = IdeApp.boot()
+      val first = original.openWindow()
+      val second = original.openWindow()
+      val view = original.menu("View").get.items
+        .find(_.title == FileTreePlugin.ViewTitle)
+        .get
+        .asInstanceOf[MenuItem]
+      Ui.simulateMenuItemClick(view)
+
+      val trees = original.panels.filter(_.id.startsWith(FileTreePlugin.PanelId))
+      trees.map(_.window) shouldBe Seq(Some(first), Some(second))
+      Session.saveWindowLayout(original)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      val restoredTrees = restored.panels
+        .filter(_.id.startsWith(FileTreePlugin.PanelId))
+        .sortBy(_.id)
+      restoredTrees.map(_.id) shouldBe trees.map(_.id).sortBy(identity)
+      restoredTrees.map(_.window.map(_.id)) shouldBe Seq(
+        Some(restored.windows.head.id),
+        Some(restored.windows.last.id)
+      )
+
+  it should "restore same-file editors as a shared document" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val file = Files.createTempFile("aide-session-shared", ".txt")
+      Files.writeString(file, "on disk", StandardCharsets.UTF_8)
+      val original = IdeApp.boot()
+      val first = original.openWindow()
+      val second = original.openWindow()
+      val left = first.editorTabs.openOrFocus(file)
+      val right = second.editorTabs.openOrFocus(file)
+      left.text = "unsaved shared text"
+      right.text shouldBe "unsaved shared text"
+      Session.saveWindowLayout(original)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      val restoredLeft = restored.windows.head.editorGroups.flatMap(_.editors)
+        .find(_.path.contains(file)).get
+      val restoredRight = restored.windows.last.editorGroups.flatMap(_.editors)
+        .find(_.path.contains(file)).get
+      restoredLeft.text shouldBe "unsaved shared text"
+      restoredRight.text shouldBe "unsaved shared text"
+      restoredRight.isDirty shouldBe true
+
+      Ui.simulateTextAreaEdit(restoredRight.textArea, "edited after restore")
+      restoredLeft.text shouldBe "edited after restore"
 
   it should "restore layouts written before recursive workspace persistence" in:
     startApp()

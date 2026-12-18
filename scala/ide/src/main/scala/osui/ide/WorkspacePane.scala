@@ -25,6 +25,7 @@ private[ide] final class WorkspacePane(
       TabStrip.create(Nil, component, WorkspacePane.tabsArea(bounds.width, bounds.height))
     tabs.verticalAlignment = VerticalAlignment.Center
     Autoresize.set(tabs, Autoresize.MinYMargin | Autoresize.WidthSizable)
+    tabs.onDragEndedOutside(payload => window.app.tearOffSurface(payload))
     tabs.onSelectionChanged: event =>
       viewStack.selectedIndex = event.selectedIndex
       window.setActivePane(this)
@@ -42,6 +43,7 @@ private[ide] final class WorkspacePane(
 
   def panelGroup: Option[PanelGroup] = panelGroupRef
   def editorTabs: Option[EditorTabs] = editorTabsRef
+  private[ide] def viewTabStrip: TabStrip = viewTabs
   def hasPanelGroup: Boolean = panelGroupRef.nonEmpty
   def selectedView: Option[String] = views.lift(viewStack.selectedIndex).map(_.title)
   def panelStack: Stack = ensurePanelGroup().stack
@@ -59,6 +61,7 @@ private[ide] final class WorkspacePane(
       val host = Panel.create(viewStack, viewStack.bounds)
       val tabs = new EditorTabs(window, this, host)
       editorTabsRef = Some(tabs)
+      window.app.surfaceRegistry.register(tabs)
       addView("Editor", host)
       tabs
 
@@ -80,15 +83,15 @@ private[ide] final class WorkspacePane(
 
   def retile(): Unit =
     val bounds = component.bounds
-    val hasMultipleViews = views.length > 1
+    val hasViews = views.nonEmpty
     viewStack.setBounds(
-      if hasMultipleViews then contentArea
+      if hasViews then contentArea
       else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
     )
     viewTabs.setBounds(WorkspacePane.tabsArea(bounds.width, bounds.height))
     views.foreach: view =>
       view.component.setBounds(
-        if hasMultipleViews then contentArea
+        if hasViews then contentArea
         else osui.common.Rectangle(0, 0, bounds.width, bounds.height)
       )
     panelGroupRef.foreach(_.retile())
@@ -97,24 +100,61 @@ private[ide] final class WorkspacePane(
   def panels: Seq[IdePanel] =
     panelGroupRef.toSeq.flatMap(_.panels)
 
-  def dispose(): Unit = component.dispose()
+  def dispose(): Unit =
+    editorTabsRef.foreach(tabs => window.app.surfaceRegistry.unregister(tabs.surfaceId))
+    component.dispose()
+
+  private[ide] def removeEditorTabs(tabs: EditorTabs): Unit =
+    if editorTabsRef.contains(tabs) && tabs.count == 0 then
+      val removedIndex = views.indexWhere(_.component eq tabs.container)
+      val previousSelection = viewStack.selectedIndex
+      viewStack.remove(tabs.container)
+      if removedIndex >= 0 then views.remove(removedIndex)
+      editorTabsRef = None
+      window.app.surfaceRegistry.unregister(tabs.surfaceId)
+      tabs.disposeEmpty()
+      if views.isEmpty then
+        viewStack.add(emptyLabel)
+        viewStack.selectedIndex = 0
+        viewTabs.setTabs(Nil)
+        viewTabs.setDragPayloads(Nil)
+        viewTabs.setVisible(false)
+      else
+        val selected =
+          if previousSelection == removedIndex then math.min(removedIndex, views.length - 1)
+          else if previousSelection > removedIndex then previousSelection - 1
+          else previousSelection
+        viewTabs.setTabs(views.map(_.title).toSeq)
+        viewTabs.setDragPayloads(viewPayloads)
+        viewStack.selectedIndex = selected
+        viewTabs.selectedIndex = selected
+      retile()
+      window.editorGroupRemoved(this)
 
   private def addView(title: String, view: Panel): Unit =
     if viewStack.children.contains(emptyLabel) then viewStack.remove(emptyLabel)
     viewStack.add(view)
     views += View(title, view)
-    val multipleViews = views.length > 1
-    if multipleViews then
+    if views.nonEmpty then
       val area = contentArea
       viewStack.setBounds(area)
       viewTabs.setVisible(true)
       views.foreach(_.component.setBounds(area))
     val selected = views.length - 1
     viewTabs.setTabs(views.map(_.title).toSeq)
+    viewTabs.setDragPayloads(viewPayloads)
     viewStack.selectedIndex = selected
     viewTabs.selectedIndex = selected
     retile()
     window.setActivePane(this)
+
+  private def viewPayloads: Seq[String] =
+    views.iterator.map: view =>
+      editorTabsRef
+        .filter(_.container eq view.component)
+        .map(_.surfaceId)
+        .getOrElse("")
+    .toSeq
 
   private def selectView(view: Panel): Unit =
     val index = views.indexWhere(_.component eq view)

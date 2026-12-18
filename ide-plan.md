@@ -11,8 +11,9 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 Status: The module skeleton, IDE core, plugins, integration checks,
 user-reported fixes, themes, tabbed editors, theme authoring, flexible
 dockable windows and window management are complete and archived in
-`ide-plan-done.md`. Flexible workspace views, recursive splits, and session
-persistence are complete below.
+`ide-plan-done.md`. Flexible workspace views, recursive splits, session
+persistence, multi-instance movable views, filesystem refresh and shared
+documents are complete below.
 
 ## Architecture at a glance
 
@@ -54,3 +55,28 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
 - [x] Persist and restore each window's split topology, orientations, divider
   positions, view instances and editor state; retain compatibility with saved
   layouts from before recursive splits.
+
+## Multi-instance movable views and shared documents
+
+The workspace should treat each visible component as an independent instance:
+opening a File Tree in another window creates another tree rather than moving
+the only one, and an Editor view can be moved as a complete tab group instead
+of only moving one editor tab. Every instance remains draggable between panes
+and windows, or can be torn off into its own window. File trees follow recursive
+filesystem changes, and editors holding the same normalized path share live
+text and dirty state.
+
+- [x] Make View-menu providers create independent instances, with unique
+  surface identities, rather than implicitly revealing/moving a singleton.
+- [x] Allow the complete Editor view (its full tab group) to be dragged to a
+  pane/window and torn off; retain per-tab dragging as a separate operation.
+- [x] Allow multiple file-tree instances to coexist across windows and keep
+  each instance's selection and expansion state independent.
+- [x] Watch the entire project tree for nested additions/removals and refresh
+  every open tree instance, not only when the project root's timestamp changes.
+- [x] Synchronize text and dirty state between open editor tabs for the same
+  normalized file path, without recursive change notifications.
+- [x] Restore and reconcile multiple view instances and shared documents with
+  saved workspace layouts, including stable instance identity.
+- [x] Add focused tests for multi-window repeated views, whole-editor-group
+  drag/drop, nested filesystem changes, and same-file editing synchronization.

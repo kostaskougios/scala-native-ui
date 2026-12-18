@@ -113,6 +113,7 @@ final class FileEditor private[ide] (
     finally programmatic = false
     markDirty(true)
     rehighlight()
+    window.app.documentChanged(this)
 
   /** Restore a session snapshot without turning a clean document dirty. */
   private[ide] def restoreText(s: String, isDirty: Boolean): Unit =
@@ -131,18 +132,23 @@ final class FileEditor private[ide] (
    * the editor is left as it was.
    */
   def loadFile(file: Path): Unit =
-    Try(Files.readString(file, StandardCharsets.UTF_8)) match
-      case Success(content) =>
+    val shared = window.app.editorForPath(file, this).map(editor => (editor.text, editor.isDirty))
+    val loaded = shared match
+      case Some(document) => Success(document)
+      case None => Try(Files.readString(file, StandardCharsets.UTF_8)).map(_ -> false)
+    loaded match
+      case Success((content, wasDirty)) =>
         programmatic = true
         try
           area.text = content
           filePath = Some(file)
-          dirty = false
+          dirty = wasDirty
         finally programmatic = false
         config = window.app.editorConfig(file)
         hidePopup()
         rehighlight()
         window.refreshTitle()
+        window.app.documentChanged(this)
         // The document moved to a new file: the tab label follows.
         fireChanged()
       case Failure(t) =>
@@ -158,6 +164,7 @@ final class FileEditor private[ide] (
         Try(Files.writeString(file, area.text, StandardCharsets.UTF_8)) match
           case Success(_) =>
             markDirty(false)
+            window.app.documentChanged(this)
             window.app.reportInfo(s"saved $file")
             true
           case Failure(t) =>
@@ -177,6 +184,7 @@ final class FileEditor private[ide] (
         config = window.app.editorConfig(file)
         rehighlight()
         window.refreshTitle()
+        window.app.documentChanged(this)
         window.app.reportInfo(s"saved $file")
         // The document moved to a new file: the tab label follows.
         fireChanged()
@@ -285,6 +293,19 @@ final class FileEditor private[ide] (
       if popupOpen then updatePopup()
       else maybeTriggerPopup()
       rehighlight()
+      window.app.documentChanged(this)
+
+  /** Apply a sibling editor's document state without publishing it again. */
+  private[ide] def synchronizeTextFromPeer(value: String, isDirty: Boolean): Unit =
+    if text != value || dirty != isDirty then
+      programmatic = true
+      try
+        if text != value then area.text = value
+      finally programmatic = false
+      dirty = isDirty
+      hidePopup()
+      rehighlight()
+      fireChanged()
 
   /** Show the popup when the character just typed is a trigger character. */
   private def maybeTriggerPopup(): Unit =

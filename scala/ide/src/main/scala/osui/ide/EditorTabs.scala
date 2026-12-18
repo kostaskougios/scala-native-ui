@@ -10,6 +10,7 @@ import osui.ui.TabStrip
 import osui.ui.TextArea
 
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicLong
 import scala.collection.mutable
 import scala.util.Try
 
@@ -40,8 +41,13 @@ final class EditorTabs private[ide] (
     private[ide] val window: IdeWindow,
     private[ide] val pane: WorkspacePane,
     private[ide] val container: Panel
-):
+) extends DockableSurface:
   import EditorTabs.*
+
+  private[ide] val groupId: Long = EditorTabs.nextGroupId()
+  override def surfaceId: String = s"${IdeApp.EditorGroupPayloadPrefix}$groupId"
+  override def surfaceTitle: String = "Editor"
+  override def surfaceKind: DockableSurfaceKind = DockableSurfaceKind.EditorGroup
 
   // --- layout ---------------------------------------------------------------
 
@@ -214,6 +220,11 @@ final class EditorTabs private[ide] (
   def removeUntitled(): Unit = synchronized:
     tabs.find(ed => ed.path.isEmpty && !ed.isDirty).foreach(close)
 
+  /** Dispose this group after every editor card has been transferred out. */
+  private[ide] def disposeEmpty(): Unit = synchronized:
+    require(tabs.isEmpty, "an editor group can only be disposed after its tabs move")
+    container.dispose()
+
   // --- internals ---------------------------------------------------------------
 
   /** Build a tab's widgets — the text area and the autocomplete popup —
@@ -257,7 +268,7 @@ final class EditorTabs private[ide] (
     editor.path.exists(normalized(_) == normalized(path))
 
   private def normalized(path: Path): Path =
-    Try(path.toAbsolutePath.normalize).getOrElse(path)
+    Try(path.toRealPath()).getOrElse(Try(path.toAbsolutePath.normalize).getOrElse(path))
 
   /** Re-derive the strip's labels from the open documents, rewriting the list
     * only when a label actually moved — replacing the list re-selects its
@@ -278,6 +289,9 @@ final class EditorTabs private[ide] (
     if editor.isDirty then s"$DirtyMarker $name" else name
 
 object EditorTabs:
+  private val groupIdCounter = new AtomicLong(0L)
+  private[ide] def nextGroupId(): Long = groupIdCounter.incrementAndGet()
+
   /** The label the placeholder card carries while no tab is open. */
   private[ide] val PlaceholderText = "No file open"
 

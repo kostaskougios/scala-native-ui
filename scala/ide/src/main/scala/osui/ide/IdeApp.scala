@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /**
@@ -389,6 +390,23 @@ final class IdeApp private[ide] () extends IdeHost:
     applyTheme(activeTheme)
     win
 
+  private def panelForRestore(id: String): Option[IdePanel] =
+    synchronized(panelList.find(_.id == id)).orElse:
+      val providers = synchronized(viewProviders.values.toSeq)
+      val restored = providers.iterator
+        .flatMap(_.restorePanel(this, id))
+        .nextOption()
+      restored.flatMap: panel =>
+        if panel.id != id then
+          reportError(s"view provider restored '$id' as '${panel.id}'")
+          None
+        else
+          synchronized:
+            panelList += panel
+            surfaceRegistry.register(panel)
+          rebuildMoveMenus()
+          Some(panel)
+
   /** Create and register an empty window with the standard IDE chrome. */
   private def createWindow(singlePane: Boolean = false): IdeWindow =
     val win = synchronized:
@@ -443,7 +461,7 @@ final class IdeApp private[ide] () extends IdeHost:
               require(panes.length == paneStates.length, "saved pane state does not match its split tree")
               panes.zip(paneStates).foreach: (pane, state) =>
                 state.panelIds.foreach: id =>
-                  synchronized(panelList.find(_.id == id)) match
+                  panelForRestore(id) match
                     case Some(panel) => placePanel(panel, win, pane)
                     case None        => reportError(s"saved panel is unavailable: $id")
               panes.zip(paneStates).foreach: (pane, state) =>
@@ -455,7 +473,7 @@ final class IdeApp private[ide] () extends IdeHost:
             case None =>
               if layout.panelsOnly then win.showPanelsOnly()
               layout.panelIds.foreach: id =>
-                synchronized(panelList.find(_.id == id)) match
+                panelForRestore(id) match
                   case Some(panel) => placePanel(panel, win, win.panes.head)
                   case None        => reportError(s"saved panel is unavailable: $id")
               layout.tabs.foreach: tab =>
@@ -875,6 +893,30 @@ final class IdeApp private[ide] () extends IdeHost:
   override def activeEditor: Option[FileEditor] =
     activeWindow.flatMap(_.activeEditorTabs.flatMap(_.active))
 
+  /** Find another open editor for `path`, preferring its current in-memory text. */
+  private[ide] def editorForPath(path: Path, excluding: FileEditor): Option[FileEditor] =
+    val key = normalizedDocumentPath(path)
+    windows.iterator
+      .flatMap(_.editorGroups.iterator.flatMap(_.editors.iterator))
+      .find: editor =>
+        (editor ne excluding) &&
+          editor.path.exists(existing => normalizedDocumentPath(existing) == key)
+
+  /** Publish a document edit to every other tab that holds the same file. */
+  private[ide] def documentChanged(source: FileEditor): Unit =
+    source.path.foreach: path =>
+      val key = normalizedDocumentPath(path)
+      val peers = windows.iterator
+        .flatMap(_.editorGroups.iterator.flatMap(_.editors.iterator))
+        .filter: editor =>
+          (editor ne source) &&
+            editor.path.exists(existing => normalizedDocumentPath(existing) == key)
+        .toSeq
+      peers.foreach(_.synchronizeTextFromPeer(source.text, source.isDirty))
+
+  private def normalizedDocumentPath(path: Path): Path =
+    Try(path.toRealPath()).getOrElse(Try(path.toAbsolutePath.normalize).getOrElse(path))
+
   override def openFile(path: Path): Unit =
     activeWindow match
       case Some(win) => openInTab(win, path)
@@ -969,7 +1011,15 @@ final class IdeApp private[ide] () extends IdeHost:
    * host path used when a native drag ends outside an existing IDE window.
    */
   private[ide] def tearOffSurface(payload: String): Option[IdeWindow] =
-    if payload.startsWith(IdeApp.TabPayloadPrefix) then
+    if payload.startsWith(IdeApp.EditorGroupPayloadPrefix) then
+      synchronized(surfaceRegistry.find(payload).collect { case tabs: EditorTabs => tabs })
+        .map: tabs =>
+          val win = createWindow(singlePane = true)
+          moveEditorGroup(tabs, win, win.panes.head)
+          win.open()
+          applyTheme(activeTheme)
+          win
+    else if payload.startsWith(IdeApp.TabPayloadPrefix) then
       payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.flatMap: id =>
         synchronized(windows.iterator
           .flatMap(_.editorGroups.flatMap(_.editors))
@@ -991,7 +1041,10 @@ final class IdeApp private[ide] () extends IdeHost:
    */
   private[ide] def panelDropped(win: IdeWindow, payload: String, x: Int, y: Int): Unit =
     val targetPane = win.paneAt(x, y)
-    if payload.startsWith(IdeApp.TabPayloadPrefix) then
+    if payload.startsWith(IdeApp.EditorGroupPayloadPrefix) then
+      synchronized(surfaceRegistry.find(payload).collect { case tabs: EditorTabs => tabs })
+        .foreach(moveEditorGroup(_, win, targetPane))
+    else if payload.startsWith(IdeApp.TabPayloadPrefix) then
       payload.stripPrefix(IdeApp.TabPayloadPrefix).toLongOption.foreach: id =>
         windows.iterator
           .flatMap(_.editorGroups.flatMap(_.editors))
@@ -1020,6 +1073,24 @@ final class IdeApp private[ide] () extends IdeHost:
           targetPane.ensureEditorTabs().acceptTransfer(editor)
           skinTab(target, editor)
           rebuildMoveMenus()
+
+  /** Move every tab in an editor view as one draggable surface. */
+  private[ide] def moveEditorGroup(
+      sourceTabs: EditorTabs,
+      target: IdeWindow,
+      targetPane: WorkspacePane
+  ): Unit =
+    if (sourceTabs.pane ne targetPane) then
+      val editors = sourceTabs.editors
+      if editors.nonEmpty then
+        val destination = targetPane.ensureEditorTabs()
+        editors.foreach: editor =>
+          if sourceTabs.removeForTransfer(editor) then
+            editor.relocateTo(target)
+            destination.acceptTransfer(editor)
+            skinTab(target, editor)
+        sourceTabs.pane.removeEditorTabs(sourceTabs)
+        rebuildMoveMenus()
 
   /** The window-drop payload that identifies an open editor tab. */
   private[ide] def editorDragPayload(editor: FileEditor): String =
@@ -1201,6 +1272,7 @@ final class IdeApp private[ide] () extends IdeHost:
 
 object IdeApp:
   private[ide] val TabPayloadPrefix = "aide-tab:"
+  private[ide] val EditorGroupPayloadPrefix = "aide-editor-group:"
 
   private[ide] final case class WindowTab(
       path: Option[String],

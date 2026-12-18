@@ -14,6 +14,7 @@ import osui.ui.Tree
 
 import java.nio.file.Files
 import java.nio.file.Path
+import scala.collection.mutable
 import scala.util.control.NonFatal
 
 /**
@@ -23,61 +24,57 @@ import scala.util.control.NonFatal
  *
  * Activating a node is the open gesture: a file opens in the active window's
  * editor ([[IdeHost.openFile]]), a directory toggles its expansion.
- * The View menu reveals the project tree in the active window. Its labeled
+ * The View menu opens another project tree in the active window. Its labeled
  * panel tab can be dragged to another window or outside a window to detach it.
  * Right-clicking the panel still offers New File and New Directory, created in
  * the selected node's directory (or the project root when nothing is selected),
  * followed by the window manager's move actions.
  *
- * The content follows the panel between windows: the factory builds it when
- * the panel is placed (filled from the project already open, if any), it
- * survives a move, and it is dropped when the last window closes — the factory
- * builds a fresh one, filled from the project again, when a window opens.
+ * Each View-menu action creates an independent panel and tree, so the project
+ * can be browsed in several windows at once. A tree follows its panel between
+ * windows, retaining its own selection and expansion state.
  *
- * The plugin also watches the project root folder: a [[UiTimer]] polls its
- * modification time and the tree refreshes when the folder changes under the
- * IDE (a file added or removed elsewhere), so the panel stays in step without a
- * restart. The watch follows the project — it is re-pointed when the project
- * changes and stopped when the project closes or the plugin unloads.
+ * The plugin polls a recursive project-tree snapshot, so changes in nested
+ * directories refresh every open tree, not only changes to the root folder.
  */
 final class FileTreePlugin extends IdePlugin:
 
   override def id: String = FileTreePlugin.PluginId
   override def name: String = FileTreePlugin.PluginName
 
-  private val panel =
-    new IdePanel(FileTreePlugin.PanelId, FileTreePlugin.PanelTitle, createContent)
-
   private var host: Option[IdeHost] = None
 
-  /** The tree widget, once the panel's content has been built. */
-  private var tree: Option[Tree] = None
+  private final class TreeInstance(val id: String):
+    var tree: Option[Tree] = None
+    var paths: Vector[Path] = Vector.empty
+    lazy val panel: IdePanel =
+      new IdePanel(id, FileTreePlugin.PanelTitle, stack => createContent(this, stack))
 
-  /** The paths parallel to the tree's nodes: node `i` is `paths(i)`. */
-  private var paths: Vector[Path] = Vector.empty
+  private val instances = mutable.ArrayBuffer.empty[TreeInstance]
+  private var instanceCounter = 0L
 
-  // --- the root-folder watch ---------------------------------------------------
+  // --- the project-tree watch ---------------------------------------------------
 
   /** The poll timer, once the watch has been started. */
   private var watch: Option[UiTimer] = None
 
-  /** The root folder the watch polls, and the modification time it last saw. */
+  /** The root folder and recursive tree snapshot last observed by the poll. */
   private var watchedRoot: Option[Path] = None
-  private var lastMtime: Option[Long] = None
+  private var lastSnapshot: Option[(Seq[TreeNode], Vector[Path], Vector[Boolean])] = None
 
   override def onLoad(host: IdeHost): Unit =
     this.host = Some(host)
-    panel.setContextMenuHook: menu =>
-      val newFileItem = menu.addItem("New File")
-      newFileItem.onAction(_ => createFile())
-      val newDirItem = menu.addItem("New Directory")
-      newDirItem.onAction(_ => createDirectory())
-    host.registerPanel(panel)
+    val initial = createInstance(FileTreePlugin.PanelId)
+    host.registerPanel(initial.panel)
     host.registerView(new osui.ide.IdeViewProvider:
       override def id: String = FileTreePlugin.ViewId
       override def title: String = FileTreePlugin.ViewTitle
       override def open(host: IdeHost, window: IdeWindow): Unit =
-        host.showPanel(panel, window)
+        val instance = createInstance(nextInstanceId())
+        host.registerPanel(instance.panel)
+        host.showPanel(instance.panel, window)
+      override def restorePanel(host: IdeHost, panelId: String): Option[IdePanel] =
+        restoreInstance(panelId)
     )
     host.onProjectChanged: root =>
       refresh()
@@ -88,18 +85,42 @@ final class FileTreePlugin extends IdePlugin:
   override def onUnload(): Unit =
     stopWatch()
     host = None
-    tree = None
-    paths = Vector.empty
+    instances.foreach: instance =>
+      instance.tree = None
+      instance.paths = Vector.empty
+    instances.clear()
+
+  private def createInstance(id: String): TreeInstance =
+    val instance = new TreeInstance(id)
+    instance.panel.setContextMenuHook: menu =>
+      val newFileItem = menu.addItem("New File")
+      newFileItem.onAction(_ => createFile(instance))
+      val newDirItem = menu.addItem("New Directory")
+      newDirItem.onAction(_ => createDirectory(instance))
+    instances += instance
+    instance
+
+  private def nextInstanceId(): String =
+    instanceCounter += 1
+    s"${FileTreePlugin.PanelId}-$instanceCounter"
+
+  private def restoreInstance(id: String): Option[IdePanel] =
+    val prefix = s"${FileTreePlugin.PanelId}-"
+    if id.startsWith(prefix) then
+      id.stripPrefix(prefix).toLongOption.filter(_ > 0).map: number =>
+        instanceCounter = math.max(instanceCounter, number)
+        createInstance(id).panel
+    else None
 
   // --- the panel content -------------------------------------------------------
 
   /** Build the content: the tree, wired to open what it activates. */
-  private def createContent(stack: UiContainer): UiComponent =
+  private def createContent(instance: TreeInstance, stack: UiContainer): UiComponent =
     val created = Tree.create(Nil, stack, IdeWindow.PanelArea)
     created.verticalAlignment = VerticalAlignment.Center
-    created.onItemActivated(e => activate(e.index))
-    tree = Some(created)
-    fill(created)
+    created.onItemActivated(e => activate(instance, e.index))
+    instance.tree = Some(created)
+    fill(instance, created)
     created
 
   /**
@@ -109,28 +130,39 @@ final class FileTreePlugin extends IdePlugin:
    * back.
    */
   private def refresh(): Unit =
-    if host.exists(_.windows.nonEmpty) then tree.foreach(fill)
+    if host.exists(_.windows.nonEmpty) then
+      instances.foreach(instance => instance.tree.foreach(widget => fill(instance, widget)))
 
   /** One activation: a file opens in the editor, a directory toggles. */
-  private def activate(index: Int): Unit =
-    if index >= 0 && index < paths.length then
-      val path = paths(index)
+  private def activate(instance: TreeInstance, index: Int): Unit =
+    if index >= 0 && index < instance.paths.length then
+      val path = instance.paths(index)
       if isDirectory(path) then
-        tree.foreach(t => t.setExpanded(index, !t.isExpanded(index)))
+        instance.tree.foreach(t => t.setExpanded(index, !t.isExpanded(index)))
       else
-        host.foreach(_.openFile(path, panel))
+        host.foreach(_.openFile(path, instance.panel))
 
   /**
    * Fill `widget` with the open project's hierarchy — nothing when no project
    * is open — with the root expanded so its top level shows at once.
    */
-  private def fill(widget: Tree): Unit =
+  private def fill(instance: TreeInstance, widget: Tree): Unit =
+    val oldPaths = instance.paths
+    val oldSelection = oldPaths.lift(widget.selectedIndex)
+    val expanded = oldPaths.indices.collect:
+      case index if widget.isExpanded(index) => oldPaths(index)
     val (nodes, next) = host.flatMap(_.project) match
       case Some(dir) => ProjectTree.build(dir)
       case None => (Nil, Vector.empty)
     widget.setNodes(withIcons(nodes, next))
-    paths = next
-    if nodes.nonEmpty then widget.setExpanded(0, true)
+    instance.paths = next
+    if oldPaths.isEmpty then
+      if nodes.nonEmpty then widget.setExpanded(0, true)
+    else
+      next.indices.foreach: index =>
+        if expanded.contains(next(index)) then widget.setExpanded(index, true)
+      val selectedIndex = oldSelection.map(next.indexOf).getOrElse(-1)
+      if selectedIndex >= 0 then widget.selectedIndex = selectedIndex
 
   /**
    * Give each node its icon: a folder for a directory, and for a file the icon
@@ -154,7 +186,7 @@ final class FileTreePlugin extends IdePlugin:
     try Files.isDirectory(path)
     catch case t if NonFatal(t) => false
 
-  // --- root-folder watch ---------------------------------------------------------
+  // --- project-tree watch -------------------------------------------------------
 
   /**
    * Re-point the watch at `root`: the running timer stops, and a fresh poll
@@ -168,7 +200,7 @@ final class FileTreePlugin extends IdePlugin:
 
   private def startWatch(dir: Path): Unit =
     watchedRoot = Some(dir)
-    lastMtime = Some(mtime(dir))
+    lastSnapshot = Some(snapshot(dir))
     val created = Timer.create(FileTreePlugin.pollMs)
     created.onTick(_ => check())
     created.start()
@@ -179,26 +211,25 @@ final class FileTreePlugin extends IdePlugin:
     watch.foreach(_.stop())
     watch = None
     watchedRoot = None
-    lastMtime = None
+    lastSnapshot = None
 
   /**
-   * The poll itself: when the root folder's modification time has moved since
-   * the last check, refresh the tree. Public so a test can drive one check
-   * deterministically instead of waiting for a real tick.
+   * The poll itself compares the recursive tree, so nested directory changes
+   * are noticed as well as root-level changes. Public so tests can drive one
+   * check deterministically instead of waiting for a real tick.
    */
   def check(): Unit =
     for
       dir <- watchedRoot
-      now = mtime(dir)
-      if lastMtime.contains(now) == false
+      current = snapshot(dir)
+      if !lastSnapshot.contains(current)
     do
-      lastMtime = Some(now)
+      lastSnapshot = Some(current)
       refresh()
 
-  /** The root folder's modification time, or `Long.MinValue` when unreadable. */
-  private def mtime(dir: Path): Long =
-    try Files.getLastModifiedTime(dir).toMillis
-    catch case t if NonFatal(t) => Long.MinValue
+  private def snapshot(dir: Path): (Seq[TreeNode], Vector[Path], Vector[Boolean]) =
+    val (nodes, paths) = ProjectTree.build(dir)
+    (nodes, paths, paths.map(isDirectory))
 
   // --- create actions ----------------------------------------------------------
 
@@ -207,14 +238,16 @@ final class FileTreePlugin extends IdePlugin:
     * directory (the file's parent when a file is selected, the directory
     * itself when a directory is), else the project root.
     */
-  private def targetDirectory(): Option[Path] =
-    tree.flatMap(t => selectedDirectory(t)).orElse(host.flatMap(_.project))
+  private def targetDirectory(instance: TreeInstance): Option[Path] =
+    instance.tree
+      .flatMap(widget => selectedDirectory(instance, widget))
+      .orElse(host.flatMap(_.project))
 
-  private def selectedDirectory(widget: Tree): Option[Path] =
+  private def selectedDirectory(instance: TreeInstance, widget: Tree): Option[Path] =
     val index = widget.selectedIndex
-    if index < 0 || index >= paths.length then None
+    if index < 0 || index >= instance.paths.length then None
     else
-      val path = paths(index)
+      val path = instance.paths(index)
       if isDirectory(path) then Some(path)
       else Option(path.getParent)
 
@@ -231,16 +264,16 @@ final class FileTreePlugin extends IdePlugin:
       n += 1
     candidate
 
-  private def createFile(): Unit =
-    targetDirectory().foreach: dir =>
+  private def createFile(instance: TreeInstance): Unit =
+    targetDirectory(instance).foreach: dir =>
       try
         val file = uniquePath(dir, "untitled.txt")
         Files.createFile(file)
         refresh()
       catch case t if NonFatal(t) => host.foreach(_.reportError(s"could not create a file: ${t.getMessage}"))
 
-  private def createDirectory(): Unit =
-    targetDirectory().foreach: dir =>
+  private def createDirectory(instance: TreeInstance): Unit =
+    targetDirectory(instance).foreach: dir =>
       try
         val target = uniquePath(dir, "new-folder")
         Files.createDirectory(target)
@@ -271,7 +304,7 @@ object FileTreePlugin:
     * generic-document symbol. */
   val FileIcon: String = "doc"
 
-  /** How often the root-folder watch polls the modification time, in
+  /** How often the project-tree watch polls its recursive snapshot, in
     * milliseconds — a second by default, shortened by `aide.files.poll` (what
     * the tests use to drive the watch without waiting on the real interval). */
   def pollMs: Int =
