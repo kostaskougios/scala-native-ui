@@ -11,8 +11,8 @@ Legend: `[x]` implemented, `[ ]` not yet implemented.
 Status: The module skeleton, IDE core, plugins, integration checks,
 user-reported fixes, themes, tabbed editors, theme authoring, flexible
 dockable windows and window management are complete and archived in
-`ide-plan-done.md`. Flexible workspace views and recursive splits are tracked
-below.
+`ide-plan-done.md`. Flexible workspace views, recursive splits, and session
+persistence are complete below.
 
 ## Architecture at a glance
 
@@ -41,7 +41,7 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
   default; the `ide-settings` plugin supplies the YAML implementation
   (auto-reloaded) and registers it with the host.
 
-## Remaining work
+## Flexible workspace and registered views
 
 ### Flexible split workspace and registered views
 
@@ -51,6 +51,6 @@ scala/ide-git       plugin: git operations via the `git` command, own menu
   horizontal/vertical splitting of the active pane, removing a split, and
   dropping a view onto the exact pane under the pointer. Route a file opened
   from the tree to the nearest editor view in the target pane.
-- [ ] Persist and restore each window's split topology, orientations, divider
+- [x] Persist and restore each window's split topology, orientations, divider
   positions, view instances and editor state; retain compatibility with saved
   layouts from before recursive splits.

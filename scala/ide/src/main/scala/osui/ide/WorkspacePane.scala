@@ -42,6 +42,8 @@ private[ide] final class WorkspacePane(
 
   def panelGroup: Option[PanelGroup] = panelGroupRef
   def editorTabs: Option[EditorTabs] = editorTabsRef
+  def hasPanelGroup: Boolean = panelGroupRef.nonEmpty
+  def selectedView: Option[String] = views.lift(viewStack.selectedIndex).map(_.title)
   def panelStack: Stack = ensurePanelGroup().stack
   def panelTabs: TabStrip = ensurePanelGroup().panelTabs
 
@@ -69,6 +71,12 @@ private[ide] final class WorkspacePane(
       tabs.container.setVisible(true)
       selectView(tabs.container)
     window.editorViewActivated(this)
+
+  def restoreView(title: Option[String]): Unit =
+    title match
+      case Some("Panels") => panelGroupRef.foreach(group => selectView(group.component))
+      case Some("Editor") => editorTabsRef.foreach(tabs => selectView(tabs.container))
+      case _              => ()
 
   def retile(): Unit =
     val bounds = component.bounds
@@ -148,8 +156,18 @@ private[ide] final class WorkspacePane(
 
     def panels: Seq[IdePanel] =
       val content = stack.children.toSet
-      window.app.panels.filter: panel =>
+      val located = window.app.panels.filter: panel =>
         panel.pane.contains(WorkspacePane.this) && panel.content.exists(content)
+      located.sortBy(panel => stack.children.indexWhere(panel.content.contains))
+
+    def selectedPanelIndex: Int =
+      val index = stack.selectedIndex - 1
+      if index >= 0 && index < panels.length then index else -1
+
+    def selectPanel(index: Int): Unit =
+      if index >= 0 && index < panels.length then
+        val childIndex = stack.children.indexWhere(panels(index).content.contains)
+        if childIndex >= 0 then stack.selectedIndex = childIndex
 
     def retile(): Unit =
       val bounds = component.bounds

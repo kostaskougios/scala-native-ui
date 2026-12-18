@@ -70,12 +70,12 @@ final class IdeWindow private[ide] (
     else None
   if initialPaneCount > 1 then split.dividerPosition = IdeWindow.LeftPaneArea.width
 
-  private val initialPanelPane =
+  private var initialPanelPane =
     val pane = wrapPane(initialPanelComponent)
     rootNode.children :+= PaneNode(pane)
     pane
 
-  private val initialEditorPane =
+  private var initialEditorPane =
     initialEditorComponent.map: component =>
       val pane = wrapPane(component)
       rootNode.children :+= PaneNode(pane)
@@ -110,6 +110,104 @@ final class IdeWindow private[ide] (
 
   /** All leaf panes in tree order. */
   private[ide] def panes: Seq[WorkspacePane] = paneList.toSeq
+
+  /** Capture the complete recursive pane layout and its view state. */
+  private[ide] def workspaceSnapshot: IdeApp.WorkspaceNode =
+    def snapshot(node: LayoutNode): IdeApp.WorkspaceNode = node match
+      case PaneNode(pane) =>
+        val group = pane.panelGroup
+        val tabs = pane.editorTabs.map: editorTabs =>
+          IdeApp.WorkspaceEditorGroup(
+            editorTabs.editors.map(editorSnapshot),
+            editorTabs.strip.selectedIndex
+          )
+        IdeApp.WorkspacePaneLayout(
+          group.toSeq.flatMap(_.panels).map(_.id),
+          group.map(_.selectedPanelIndex).getOrElse(-1),
+          pane.hasPanelGroup,
+          tabs,
+          pane.selectedView,
+          pane eq activePane
+        )
+      case branch: SplitNode =>
+        IdeApp.WorkspaceSplit(
+          branch.split.orientation,
+          branch.split.dividerPosition,
+          branch.children.map(snapshot)
+        )
+    snapshot(rootNode)
+
+  private def editorSnapshot(editor: FileEditor): IdeApp.WindowTab =
+    IdeApp.WindowTab(
+      editor.path.map(_.toString),
+      if editor.path.isEmpty || editor.isDirty then Some(editor.text) else None,
+      editor.isDirty
+    )
+
+  /** Rebuild the split tree before restoring its panes' panel/editor state. */
+  private[ide] def restoreWorkspace(node: IdeApp.WorkspaceNode): Seq[WorkspacePane] =
+    rootNode.children.foreach: child =>
+      split.remove(child.component)
+      child.component.dispose()
+    paneList.clear()
+    rootNode.children = Vector.empty
+
+    def build(
+        layout: IdeApp.WorkspaceNode,
+        parent: SplitPane,
+        bounds: Rectangle
+    ): LayoutNode = layout match
+      case _: IdeApp.WorkspacePaneLayout =>
+        PaneNode(wrapPane(createPaneComponent(parent, bounds)))
+      case splitLayout: IdeApp.WorkspaceSplit =>
+        require(splitLayout.children.nonEmpty, "a saved split must have at least one child")
+        val nested = SplitPane.create(parent, bounds, splitLayout.orientation)
+        parent.add(nested)
+        val childBounds = Rectangle(0, 0, math.max(1, bounds.width), math.max(1, bounds.height))
+        val children = splitLayout.children.map(build(_, nested, childBounds)).toVector
+        nested.dividerPosition = splitLayout.dividerPosition
+        new SplitNode(nested, children)
+
+    node match
+      case root: IdeApp.WorkspaceSplit =>
+        require(root.orientation == split.orientation, "saved root split orientation is unsupported")
+        rootNode.children = root.children.map(build(_, split, IdeWindow.SplitArea)).toVector
+        split.dividerPosition = root.dividerPosition
+      case pane =>
+        rootNode.children = Vector(build(pane, split, IdeWindow.SplitArea))
+
+    initialPanelPane = paneList.head
+    initialEditorPane = None
+    primaryEditorPane = None
+    activePaneRef = paneList.head
+    paneList.foreach(_.retile())
+    paneList.toSeq
+
+  /** Restore per-pane editor and panel view groups after their contents move in. */
+  private[ide] def restorePaneViewState(
+      pane: WorkspacePane,
+      layout: IdeApp.WorkspacePaneLayout
+  ): Unit =
+    if layout.hasPanelGroup || layout.panelIds.nonEmpty then pane.ensurePanelGroup()
+    layout.editor.foreach(_ => pane.ensureEditorTabs())
+    layout.editor.foreach: editorLayout =>
+      val tabs = pane.ensureEditorTabs()
+      editorLayout.tabs.foreach: tab =>
+        val editor = tab.path match
+          case Some(path) =>
+            val opened = tabs.openOrFocus(java.nio.file.Paths.get(path))
+            if opened.path.isDefined then Some(opened) else None
+          case None => Some(tabs.openNew())
+        editor.foreach: value =>
+          tab.text.foreach(value.restoreText(_, tab.dirty))
+      tabs.selectIndex(editorLayout.selectedTab)
+      if primaryEditorPane.isEmpty then primaryEditorPane = Some(pane)
+    pane.panelGroup.foreach(_.selectPanel(layout.selectedPanel))
+    pane.restoreView(layout.selectedView)
+
+  /** Restore the window-level panel-only presentation after pane state. */
+  private[ide] def restorePanelsOnly(value: Boolean): Unit =
+    if value then showPanelsOnly()
 
   /** The pane that split and View-menu actions operate on. */
   private[ide] def activePane: WorkspacePane =
@@ -208,6 +306,7 @@ final class IdeWindow private[ide] (
 
   /** Number of leaf panes in the recursive layout. */
   private[ide] def paneCount: Int = paneList.length
+  private[ide] def isPanelsOnly: Boolean = panelsOnly
 
   /** All split nodes, root first. */
   private[ide] def splitNodes: Seq[SplitPane] =

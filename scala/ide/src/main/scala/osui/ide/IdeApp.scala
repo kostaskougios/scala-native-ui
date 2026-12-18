@@ -427,27 +427,49 @@ final class IdeApp private[ide] () extends IdeHost:
     if layouts.isEmpty then
       openWindow()
     else
+      def paneLayouts(node: IdeApp.WorkspaceNode): Seq[IdeApp.WorkspacePaneLayout] =
+        node match
+          case pane: IdeApp.WorkspacePaneLayout => Seq(pane)
+          case split: IdeApp.WorkspaceSplit => split.children.flatMap(paneLayouts)
+
       val restored =
         layouts.map: layout =>
-          val win = createWindow()
-          if layout.panelsOnly then win.window.setBounds(layout.bounds)
-          if layout.panelsOnly then win.showPanelsOnly()
-          layout.panelIds.foreach: id =>
-            synchronized(panelList.find(_.id == id)) match
-              case Some(panel) => placePanel(panel, win, win.panes.head)
-              case None        => reportError(s"saved panel is unavailable: $id")
-          layout.tabs.foreach: tab =>
-            val editor = tab.path match
-              case Some(path) =>
-                val opened = win.editorTabs.openOrFocus(Paths.get(path))
-                if opened.path.isDefined then Some(opened) else None
-              case None => Some(win.editorTabs.openNew())
-            editor.foreach: ed =>
-              tab.text.foreach(ed.restoreText(_, tab.dirty))
-          win.editorTabs.selectIndex(layout.selectedTab)
+          val win = createWindow(singlePane = layout.workspace.isDefined || layout.panelsOnly)
+          win.window.setBounds(layout.bounds)
+          layout.workspace match
+            case Some(workspace) =>
+              val panes = win.restoreWorkspace(workspace)
+              val paneStates = paneLayouts(workspace)
+              require(panes.length == paneStates.length, "saved pane state does not match its split tree")
+              panes.zip(paneStates).foreach: (pane, state) =>
+                state.panelIds.foreach: id =>
+                  synchronized(panelList.find(_.id == id)) match
+                    case Some(panel) => placePanel(panel, win, pane)
+                    case None        => reportError(s"saved panel is unavailable: $id")
+              panes.zip(paneStates).foreach: (pane, state) =>
+                win.restorePaneViewState(pane, state)
+              win.setActivePane(
+                panes.zip(paneStates).find(_._2.active).map(_._1).getOrElse(panes.head)
+              )
+              win.restorePanelsOnly(layout.panelsOnly)
+            case None =>
+              if layout.panelsOnly then win.showPanelsOnly()
+              layout.panelIds.foreach: id =>
+                synchronized(panelList.find(_.id == id)) match
+                  case Some(panel) => placePanel(panel, win, win.panes.head)
+                  case None        => reportError(s"saved panel is unavailable: $id")
+              layout.tabs.foreach: tab =>
+                val editor = tab.path match
+                  case Some(path) =>
+                    val opened = win.editorTabs.openOrFocus(Paths.get(path))
+                    if opened.path.isDefined then Some(opened) else None
+                  case None => Some(win.editorTabs.openNew())
+                editor.foreach: ed =>
+                  tab.text.foreach(ed.restoreText(_, tab.dirty))
+              win.editorTabs.selectIndex(layout.selectedTab)
+              if !layout.panelsOnly then win.split.dividerPosition = layout.dividerPosition
           win.open()
           win.window.setBounds(layout.bounds)
-          if !layout.panelsOnly then win.split.dividerPosition = layout.dividerPosition
           win
       synchronized:
         panelList.filter(_.window.isEmpty).foreach: panel =>
@@ -1186,13 +1208,36 @@ object IdeApp:
       dirty: Boolean
   )
 
+  private[ide] sealed trait WorkspaceNode
+
+  private[ide] final case class WorkspaceSplit(
+      orientation: SplitOrientation,
+      dividerPosition: Int,
+      children: Seq[WorkspaceNode]
+  ) extends WorkspaceNode
+
+  private[ide] final case class WorkspacePaneLayout(
+      panelIds: Seq[String],
+      selectedPanel: Int,
+      hasPanelGroup: Boolean,
+      editor: Option[WorkspaceEditorGroup],
+      selectedView: Option[String],
+      active: Boolean
+  ) extends WorkspaceNode
+
+  private[ide] final case class WorkspaceEditorGroup(
+      tabs: Seq[WindowTab],
+      selectedTab: Int
+  )
+
   private[ide] final case class WindowLayout(
       bounds: Rectangle,
       dividerPosition: Int,
       panelIds: Seq[String],
       tabs: Seq[WindowTab],
       selectedTab: Int,
-      panelsOnly: Boolean
+      panelsOnly: Boolean,
+      workspace: Option[WorkspaceNode] = None
   )
 
   private[ide] val NewThemeTitle = "New Theme…"

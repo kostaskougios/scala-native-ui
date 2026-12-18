@@ -5,6 +5,7 @@ import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ui.Ui
 import osui.common.Rectangle
+import osui.common.SplitOrientation
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -192,6 +193,88 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       restoredDetached.rightPane.isVisible shouldBe false
       restored.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.window) shouldBe
         Some(restoredDetached)
+
+  it should "restore recursive splits, pane assignments, and editor groups" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val first = Files.createTempFile("aide-session-pane-first", ".txt")
+      val second = Files.createTempFile("aide-session-pane-second", ".txt")
+      Files.writeString(first, "disk first", StandardCharsets.UTF_8)
+      Files.writeString(second, "disk second", StandardCharsets.UTF_8)
+
+      val original = IdeApp.boot()
+      val main = original.openWindow()
+      main.editorTabs.removeUntitled()
+      val firstEditor = main.editorTabs.openOrFocus(first)
+      firstEditor.text = "unsaved in first pane"
+      main.splitActive(SplitOrientation.Vertical)
+      val secondPane = main.panes.last
+      main.setActivePane(secondPane)
+      main.editorTabsForActivePane.openOrFocus(second)
+      val output = original.panels.find(_.id == IdeApp.OutputPanelId).get
+      original.movePanel(output, main, secondPane)
+      main.split.dividerPosition = 330
+      val nestedSplit = main.splitNodes.find(_.orientation == SplitOrientation.Vertical).get
+      nestedSplit.dividerPosition = 310
+      main.setActivePane(secondPane)
+      val expectedLayout = main.workspaceSnapshot
+      Session.saveWindowLayout(original)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      val restoredMain = restored.windows.head
+      restoredMain.panes should have length 3
+      restoredMain.split.orientation shouldBe SplitOrientation.Horizontal
+      restoredMain.split.dividerPosition shouldBe 330
+      val restoredNested = restoredMain.splitNodes.find(
+        _.orientation == SplitOrientation.Vertical
+      ).get
+      restoredNested.dividerPosition shouldBe 310
+      restoredMain.workspaceSnapshot shouldBe expectedLayout
+      val restoredFirstEditor = restoredMain.editorGroups.find(_.hasFile(first)).get.active.get
+      restoredFirstEditor.text shouldBe "unsaved in first pane"
+      restoredFirstEditor.isDirty shouldBe true
+      restoredMain.editorGroups.find(_.hasFile(second)).get.active.get.text shouldBe "disk second"
+      restored.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.pane) shouldBe
+        restoredMain.panes.lastOption
+
+  it should "restore layouts written before recursive workspace persistence" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val file = Files.createTempFile("aide-session-legacy", ".txt")
+      Files.writeString(file, "legacy document", StandardCharsets.UTF_8)
+      Files.createDirectories(Session.windowLayoutFile.getParent)
+      Files.writeString(
+        Session.windowLayoutFile,
+        s"""window.count=1
+           |window.0.x=25
+           |window.0.y=35
+           |window.0.width=1100
+           |window.0.height=760
+           |window.0.divider=300
+           |window.0.panelsOnly=false
+           |window.0.panel.count=1
+           |window.0.panel.0=${IdeApp.OutputPanelId}
+           |window.0.tab.count=1
+           |window.0.tab.selected=0
+           |window.0.tab.0.path=$file
+           |window.0.tab.0.dirty=false
+           |""".stripMargin
+      )
+
+      val app = IdeApp.boot()
+      Session.start(app, Seq.empty)
+
+      app.windows should have length 1
+      val restored = app.windows.head
+      restored.panes should have length 2
+      restored.dividerPosition shouldBe 300
+      restored.editorTabs.active.flatMap(_.path) shouldBe Some(file)
+      app.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.pane) shouldBe
+        restored.panes.headOption
 
   it should "ignore malformed window-layout data and report the failure" in:
     startApp()
