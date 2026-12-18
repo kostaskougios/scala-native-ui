@@ -35,6 +35,7 @@ Do not navigate to any directory above the current directory. Again ask if you n
 As soon as you complete 1 task from ui-lib-plan.md, put a check near it so that next time you pick the next. Then git commit
 with your name followed by ":" and then a very brief 1-2 lines describing the change brielfly pointing to the test case class
 name and example class name. And then pick the next task.
+- Move each completed checklist task from ui-lib-plan.md to ui-lib-plan-done.md, keeping only unfinished work in the active plan.
 Don't ask which task and you don't have to pick them in order if it is better to pick something out of order. Don't ask what
 the user thinks is best approach, just use what you would recommend.
 
