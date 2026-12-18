@@ -538,6 +538,14 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateListBoxSelect(JNIEnv *
  * (a tab strip always shows exactly one tab; an empty list selects nothing). */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h);
+/* Show a custom, left-aligned tab row with a close icon on each tab. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetClosable(JNIEnv *env, jobject thiz,
+    jlong handle, jboolean closable);
+/* Set/read the tab header's background and foreground sRGB components. */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetPalette(JNIEnv *env, jobject thiz,
+    jlong handle, jdoubleArray background, jdoubleArray foreground);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripGetPalette(JNIEnv *env, jobject thiz,
+    jlong handle, jdoubleArray out);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, jobject thiz,
     jlong handle, jobjectArray tabs);
 /* Returns the current tab list as a java.lang.String[]. */
@@ -580,6 +588,9 @@ JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nTabStripHitTestIsSelf(JNIE
 /* Simulate a mouse-down on an item at a local y coordinate (test helper). */
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripMouseDown(JNIEnv *env,
     jobject thiz, jlong handle, jint index, jint y);
+/* Simulate clicking a tab's close icon (test helper). */
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripClose(JNIEnv *env,
+    jobject thiz, jlong handle, jint index);
 
 /* ---- table / grid (multi-column NSTableView) ---- */
 /* The handle is the NSTableView; geometry and visibility live on the

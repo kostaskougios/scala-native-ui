@@ -324,6 +324,23 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       win.editorTabs.stack.selectedIndex shouldBe 0
       win.title shouldBe "AIDE"
 
+  it should "close the tab selected by its close icon" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val file = Files.createTempFile("aide-close-icon", ".txt")
+      Files.writeString(file, "one", StandardCharsets.UTF_8)
+      win.editorTabs.openOrFocus(file)
+
+      win.editorTabs.strip.bridge.nSimulateTabStripClose(
+        win.editorTabs.strip.nativeHandle,
+        0
+      )
+
+      win.editorTabs.count shouldBe 1
+      win.editorTabs.active.flatMap(_.path) shouldBe Some(file)
+
   it should "mark the dirty tab without moving the selection" in:
     startApp()
     onUi:
@@ -566,6 +583,25 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
     close(area.foregroundColor.green, fg.green) shouldBe true
     close(area.foregroundColor.blue, fg.blue) shouldBe true
 
+  /** Assert the editor tab header draws with `bg` / `fg`. */
+  private def assertTabPalette(win: IdeWindow, bg: Rgb, fg: Rgb): Unit =
+    val (actualBg, actualFg) = win.editorTabs.strip.palette
+    close(actualBg.red, bg.red) shouldBe true
+    close(actualBg.green, bg.green) shouldBe true
+    close(actualBg.blue, bg.blue) shouldBe true
+    close(actualFg.red, fg.red) shouldBe true
+    close(actualFg.green, fg.green) shouldBe true
+    close(actualFg.blue, fg.blue) shouldBe true
+
+  private def hasTabPalette(win: IdeWindow, bg: Rgb, fg: Rgb): Boolean =
+    val (actualBg, actualFg) = win.editorTabs.strip.palette
+    close(actualBg.red, bg.red) &&
+    close(actualBg.green, bg.green) &&
+    close(actualBg.blue, bg.blue) &&
+    close(actualFg.red, fg.red) &&
+    close(actualFg.green, fg.green) &&
+    close(actualFg.blue, fg.blue)
+
   /** Poll `cond` until it holds or a deadline passes. A re-skin driven
     * through the settings listener runs on the host's theme thread, so a test
     * that drives it has to wait for it to land. */
@@ -588,6 +624,7 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       val win = app.openWindow()
       win.window.appearance shouldBe Appearance.Dark
       assertPalette(editorOf(win).textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertTabPalette(win, Theme.Dark.background, Theme.Dark.foreground)
 
   it should "re-skin the open windows when the theme key changes" in:
     startApp()
@@ -606,10 +643,14 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       settings.set("theme", "dark")
       waitFor("both windows re-skinned") {
         w1.window.appearance == Appearance.Dark &&
-        w2.window.appearance == Appearance.Dark
+        w2.window.appearance == Appearance.Dark &&
+        hasTabPalette(w1, Theme.Dark.background, Theme.Dark.foreground) &&
+        hasTabPalette(w2, Theme.Dark.background, Theme.Dark.foreground)
       }
       assertPalette(editorOf(w1).textArea, Theme.Dark.background, Theme.Dark.foreground)
       assertPalette(editorOf(w2).textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertTabPalette(w1, Theme.Dark.background, Theme.Dark.foreground)
+      assertTabPalette(w2, Theme.Dark.background, Theme.Dark.foreground)
 
   it should "skin a window opened after a theme change with the theme in force" in:
     startApp()
@@ -621,12 +662,16 @@ class IdeAppSpec extends AnyFlatSpec with Matchers:
       val w1 = app.openWindow()
 
       settings.set("theme", "dark")
-      waitFor("the dark theme applied") { w1.window.appearance == Appearance.Dark }
+      waitFor("the dark theme applied") {
+        w1.window.appearance == Appearance.Dark &&
+        hasTabPalette(w1, Theme.Dark.background, Theme.Dark.foreground)
+      }
 
       // A window opened afterwards inherits the theme in force.
       val w2 = app.openWindow()
       w2.window.appearance shouldBe Appearance.Dark
       assertPalette(editorOf(w2).textArea, Theme.Dark.background, Theme.Dark.foreground)
+      assertTabPalette(w2, Theme.Dark.background, Theme.Dark.foreground)
 
       // A tab opened afterwards takes the palette too — the host skins a tab
       // opened mid-session with the theme in force, not the default surface.

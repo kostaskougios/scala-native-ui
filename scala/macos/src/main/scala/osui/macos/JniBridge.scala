@@ -549,6 +549,13 @@ class JniBridge:
   // remembered on the native target and round-tripped. `text` has no native
   // counterpart: the Scala class derives it from the selection.
   @native def nTabStripCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nTabStripSetClosable(handle: Long, closable: Boolean): Unit
+  @native def nTabStripSetPalette(
+      handle: Long,
+      background: Array[Double],
+      foreground: Array[Double]
+  ): Unit
+  @native def nTabStripGetPalette(handle: Long, out: Array[Double]): Unit
   /** Rebuilds the strip and selects the first tab (an empty list selects
     * nothing — a tab strip always shows exactly one tab). */
   @native def nTabStripSetTabs(handle: Long, tabs: Array[String]): Unit
@@ -582,6 +589,8 @@ class JniBridge:
   @native def nTabStripHitTestIsSelf(handle: Long, x: Int, y: Int): Boolean
   /** Simulate a mouse-down on an item at a local y coordinate; for tests. */
   @native def nSimulateTabStripMouseDown(handle: Long, index: Int, y: Int): Unit
+  /** Simulate clicking a tab's close icon. For tests. */
+  @native def nSimulateTabStripClose(handle: Long, index: Int): Unit
 
   // ---- table / grid (multi-column NSTableView) ----
   // The table is the list box's foundation generalized to several columns:

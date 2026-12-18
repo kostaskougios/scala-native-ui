@@ -437,6 +437,7 @@ final class IdeApp private[ide] () extends IdeHost:
     windows.foreach: win =>
       win.window.appearance = theme.appearance
       val (bg, fg) = paletteFor(win, theme)
+      win.editorTabs.strip.setPalette(bg, fg)
       // A re-skin reaches every tab of the window — each open document draws
       // with the palette, not just one editor per window.
       win.editorTabs.editors.foreach: ed =>

@@ -71,6 +71,7 @@
   if (!item) return;
   NSInteger index = [tabView indexOfTabViewItem:item];
   if (index == NSNotFound) return;
+  [tabView setNeedsDisplay:YES];
   @autoreleasepool {
     osui_fire_selection(self->handle, (jint)index);
   }
@@ -94,10 +95,89 @@
 // click even when the window is not yet key — AppKit then makes the window key
 // as a side effect — so a tab click always activates the tab it landed on.
 // ---------------------------------------------------------------------------
+static NSColor *osui_blend_colors(NSColor *background, NSColor *foreground, CGFloat fraction);
+
 @interface OsuiTabView : NSTabView
+@property(nonatomic) BOOL showsCloseButtons;
+@property(nonatomic) BOOL userEnabled;
+@property(nonatomic, copy) NSColor *headerBackground;
+@property(nonatomic, copy) NSColor *headerForeground;
+- (NSRect)frameForTabAtIndex:(NSInteger)index;
 @end
 
 @implementation OsuiTabView
+
+- (void)dealloc {
+  [_headerBackground release];
+  [_headerForeground release];
+  [super dealloc];
+}
+
+- (NSRect)frameForTabAtIndex:(NSInteger)index {
+  CGFloat x = 6.0;
+  NSFont *font = [NSFont systemFontOfSize:13.0];
+  NSDictionary *attributes = @{NSFontAttributeName: font};
+  for (NSInteger i = 0; i < index; i++) {
+    NSString *label = [[self tabViewItemAtIndex:i] label] ?: @"";
+    CGFloat textWidth = [label sizeWithAttributes:attributes].width;
+    x += MAX(60.0, MIN(220.0, textWidth + (self.showsCloseButtons ? 38.0 : 20.0))) + 2.0;
+  }
+
+  NSString *label = [[self tabViewItemAtIndex:index] label] ?: @"";
+  CGFloat textWidth = [label sizeWithAttributes:attributes].width;
+  CGFloat width = MAX(60.0, MIN(220.0,
+      textWidth + (self.showsCloseButtons ? 38.0 : 20.0)));
+  CGFloat height = MIN(22.0, NSHeight(self.bounds));
+  return NSMakeRect(x, NSMidY(self.bounds) - height / 2.0, width, height);
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  if (!self.showsCloseButtons) {
+    [super drawRect:dirtyRect];
+    return;
+  }
+
+  NSColor *headerBackground = self.headerBackground ?: [NSColor controlBackgroundColor];
+  NSColor *headerForeground = self.headerForeground ?: [NSColor labelColor];
+  [headerBackground setFill];
+  NSRectFill(self.bounds);
+
+  [osui_blend_colors(headerBackground, headerForeground, 0.18) setFill];
+  NSRectFill(NSMakeRect(NSMinX(self.bounds), NSMinY(self.bounds),
+      NSWidth(self.bounds), 1.0));
+  NSColor *selectedBackground = osui_blend_colors(headerBackground, headerForeground, 0.12);
+
+  NSFont *font = [NSFont systemFontOfSize:13.0];
+  NSFont *closeFont = [NSFont systemFontOfSize:12.0];
+  for (NSInteger i = 0; i < self.numberOfTabViewItems; i++) {
+    NSRect tabFrame = [self frameForTabAtIndex:i];
+    BOOL selected = [self indexOfTabViewItem:[self selectedTabViewItem]] == i;
+    if (selected) {
+      [selectedBackground setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:tabFrame xRadius:5.0 yRadius:5.0] fill];
+    }
+
+    NSString *label = [[self tabViewItemAtIndex:i] label] ?: @"";
+    NSDictionary *labelAttributes = @{
+      NSFontAttributeName: font,
+      NSForegroundColorAttributeName: headerForeground
+    };
+    CGFloat textWidth = NSWidth(tabFrame) - (self.showsCloseButtons ? 34.0 : 16.0);
+    NSRect textFrame = NSMakeRect(NSMinX(tabFrame) + 8.0,
+        NSMinY(tabFrame), MAX(0.0, textWidth), NSHeight(tabFrame));
+    [label drawInRect:textFrame withAttributes:labelAttributes];
+
+    if (self.showsCloseButtons) {
+      NSDictionary *closeAttributes = @{
+        NSFontAttributeName: closeFont,
+        NSForegroundColorAttributeName: [headerForeground colorWithAlphaComponent:0.65]
+      };
+      NSRect closeFrame = NSMakeRect(NSMaxX(tabFrame) - 22.0,
+          NSMinY(tabFrame), 16.0, NSHeight(tabFrame));
+      [@"×" drawInRect:closeFrame withAttributes:closeAttributes];
+    }
+  }
+}
 
 // Deliver the click to the tab view even when the window is not key, so a tab
 // pick is never swallowed by window activation.
@@ -120,6 +200,24 @@
 // hit area through the strip's height.
 - (void)mouseDown:(NSEvent *)event {
   NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  if (self.showsCloseButtons) {
+    if (!self.userEnabled) return;
+    for (NSInteger i = 0; i < self.numberOfTabViewItems; i++) {
+      NSRect tabFrame = [self frameForTabAtIndex:i];
+      if (!NSPointInRect(point, tabFrame)) continue;
+
+      if (NSPointInRect(point, NSMakeRect(NSMaxX(tabFrame) - 26.0,
+              NSMinY(tabFrame), 26.0, NSHeight(tabFrame)))) {
+        [self selectTabViewItemAtIndex:i];
+        osui_fire_click((jlong)(intptr_t)self);
+      } else {
+        [self selectTabViewItemAtIndex:i];
+      }
+      return;
+    }
+    return;
+  }
+
   NSTabViewItem *item = [self tabViewItemAtPoint:point];
   if (!item) {
     NSRect bounds = self.bounds;
@@ -136,6 +234,20 @@
 }
 
 @end
+
+static NSColor *osui_blend_colors(NSColor *background, NSColor *foreground, CGFloat fraction) {
+  NSColor *bg = [background colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+  NSColor *fg = [foreground colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+  if (!bg || !fg) return background;
+
+  CGFloat br, bgc, bb, ba, fr, fgc, fb, fa;
+  [bg getRed:&br green:&bgc blue:&bb alpha:&ba];
+  [fg getRed:&fr green:&fgc blue:&fb alpha:&fa];
+  return [NSColor colorWithSRGBRed:br * (1.0 - fraction) + fr * fraction
+                             green:bgc * (1.0 - fraction) + fgc * fraction
+                              blue:bb * (1.0 - fraction) + fb * fraction
+                             alpha:ba];
+}
 
 // The target for the tab strip with the given handle, or NULL. Must be called
 // on the main thread (the dictionary is main-thread only), which is always
@@ -156,11 +268,15 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
   (void)thiz;
   osui_store_vm(env);
   id parentView = (id)(intptr_t)parent;
-  __block NSTabView *tabView = nil;
+  __block OsuiTabView *tabView = nil;
   osui_on_main(^{
     @autoreleasepool {
       NSRect frame = NSMakeRect((CGFloat)x, (CGFloat)y, (CGFloat)w, (CGFloat)h);
       tabView = [[OsuiTabView alloc] initWithFrame:frame];
+      tabView.showsCloseButtons = NO;
+      tabView.userEnabled = YES;
+      tabView.headerBackground = [NSColor controlBackgroundColor];
+      tabView.headerForeground = [NSColor labelColor];
 
       OsuiTabStripTarget *target =
           [[OsuiTabStripTarget alloc] initWithHandle:(jlong)(intptr_t)tabView];
@@ -173,6 +289,67 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nTabStripCreate(JNIEnv *env, j
     }
   });
   return (jlong)(intptr_t)tabView;
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetClosable(JNIEnv *env,
+    jobject thiz, jlong handle, jboolean closable) {
+  (void)env;
+  (void)thiz;
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (!tabView) return;
+    tabView.showsCloseButtons = (BOOL)closable;
+    [tabView setTabViewType:closable ? NSNoTabsNoBorder : NSTopTabsBezelBorder];
+    [tabView setNeedsDisplay:YES];
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetPalette(JNIEnv *env, jobject thiz,
+    jlong handle, jdoubleArray background, jdoubleArray foreground) {
+  (void)thiz;
+  if (!background || !foreground ||
+      (*env)->GetArrayLength(env, background) < 4 ||
+      (*env)->GetArrayLength(env, foreground) < 4) return;
+
+  jdouble bg[4], fg[4];
+  (*env)->GetDoubleArrayRegion(env, background, 0, 4, bg);
+  (*env)->GetDoubleArrayRegion(env, foreground, 0, 4, fg);
+  jdouble bgR = bg[0], bgG = bg[1], bgB = bg[2], bgA = bg[3];
+  jdouble fgR = fg[0], fgG = fg[1], fgB = fg[2], fgA = fg[3];
+
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (!tabView) return;
+    tabView.headerBackground =
+        [NSColor colorWithSRGBRed:bgR green:bgG blue:bgB alpha:bgA];
+    tabView.headerForeground =
+        [NSColor colorWithSRGBRed:fgR green:fgG blue:fgB alpha:fgA];
+    [tabView setNeedsDisplay:YES];
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripGetPalette(JNIEnv *env, jobject thiz,
+    jlong handle, jdoubleArray out) {
+  (void)thiz;
+  if (!out || (*env)->GetArrayLength(env, out) < 8) return;
+
+  __block NSColor *background = nil;
+  __block NSColor *foreground = nil;
+  osui_on_main(^{
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (!tabView) return;
+    background = [tabView.headerBackground retain];
+    foreground = [tabView.headerForeground retain];
+  });
+
+  CGFloat br = 0, bg = 0, bb = 0, ba = 0;
+  CGFloat fr = 0, fg = 0, fb = 0, fa = 0;
+  if (background) [background getRed:&br green:&bg blue:&bb alpha:&ba];
+  if (foreground) [foreground getRed:&fr green:&fg blue:&fb alpha:&fa];
+  jdouble values[8] = {br, bg, bb, ba, fr, fg, fb, fa};
+  (*env)->SetDoubleArrayRegion(env, out, 0, 8, values);
+  [background release];
+  [foreground release];
 }
 
 // Replaces the whole tab list. Every existing tab is removed, a fresh tab is
@@ -230,6 +407,7 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetTabs(JNIEnv *env, j
       if ([tabView numberOfTabViewItems] > 0) {
         [tabView selectTabViewItemAtIndex:0];
       }
+      [tabView setNeedsDisplay:YES];
       target.suppressEvent = NO;
     }
   });
@@ -286,8 +464,24 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetSelectedIndex(JNIEn
       if (index < 0 || index >= count) return;   // out of range: ignore
       target.suppressEvent = YES;
       [tabView selectTabViewItemAtIndex:index];
+      [tabView setNeedsDisplay:YES];
       target.suppressEvent = NO;
     }
+  });
+}
+
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripClose(JNIEnv *env,
+    jobject thiz, jlong handle, jint index) {
+  (void)env;
+  (void)thiz;
+  OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+  if (!tabView) return;
+
+  osui_on_main(^{
+    if (!tabView.showsCloseButtons) return;
+    if (index < 0 || index >= tabView.numberOfTabViewItems) return;
+    [tabView selectTabViewItemAtIndex:index];
+    osui_fire_click(handle);
   });
 }
 
@@ -320,6 +514,11 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nTabStripSetEnabled(JNIEnv *env
   osui_on_main(^{
     OsuiTabStripTarget *target = osui_tab_target(handle);
     if (target) target.userEnabled = (enabled ? YES : NO);
+    OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
+    if (tabView) {
+      tabView.userEnabled = (enabled ? YES : NO);
+      [tabView setNeedsDisplay:YES];
+    }
   });
 }
 
@@ -497,10 +696,15 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateTabStripMouseDown(JNIE
     jobject thiz, jlong handle, jint index, jint y) {
   (void)env;
   (void)thiz;
-  NSTabView *tabView = (NSTabView *)(intptr_t)handle;
+  OsuiTabView *tabView = (OsuiTabView *)(intptr_t)handle;
   if (!tabView) return;
 
   osui_on_main(^{
+    if (tabView.showsCloseButtons) {
+      if (index < 0 || index >= tabView.numberOfTabViewItems) return;
+      [tabView selectTabViewItemAtIndex:index];
+      return;
+    }
     NSRect bounds = tabView.bounds;
     if (index < 0 || index >= tabView.numberOfTabViewItems) return;
 

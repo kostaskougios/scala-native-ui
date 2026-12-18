@@ -5,7 +5,7 @@ import osui.common.Rgb
 
 /**
  * A named palette the IDE's surfaces draw with: the window appearance to force
- * and the editor's background and foreground colours.
+ * and the editor and tab header background and foreground colours.
  *
  * A theme is the unit the theming system switches between. Three are built in
  * ([[Theme.System]], [[Theme.Light]], [[Theme.Dark]]) so the IDE is usable out
@@ -18,8 +18,8 @@ import osui.common.Rgb
  * @param displayName the label the Themes menu shows
  * @param appearance the window appearance the theme forces: [[Appearance.System]]
  *   follows the OS, [[Appearance.Light]] / [[Appearance.Dark]] override it
- * @param background the editor's document background colour
- * @param foreground the editor's default text colour
+ * @param background the document and tab header background colour
+ * @param foreground the document text and tab header label colour
  */
 final case class Theme(
     id: String,

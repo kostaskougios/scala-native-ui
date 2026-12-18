@@ -1,12 +1,14 @@
 package osui.ui
 
 import osui.common.Rectangle
+import osui.common.Rgb
 import osui.common.SelectionChangeEvent
 import osui.common.Subscription
 import osui.common.UiContainer
 import osui.common.UiContextMenu
 import osui.common.UiTabStrip
 import osui.common.WidgetIds
+import osui.macos.ActionCallback
 import osui.macos.JniBridge
 import osui.macos.SelectionCallback
 
@@ -92,6 +94,35 @@ final class TabStrip private (
   override def selectedTab: Option[String] =
     val index = selectedIndex
     if index >= 0 then Some(tabs.apply(index)) else None
+
+  /** Show a close icon on each tab. */
+  def setClosable(closable: Boolean): Unit =
+    bridge.nTabStripSetClosable(nativeHandle, closable)
+
+  /** The header's background and text colours. */
+  def setPalette(background: Rgb, foreground: Rgb): Unit =
+    bridge.nTabStripSetPalette(
+      nativeHandle,
+      Array(background.red, background.green, background.blue, background.alpha),
+      Array(foreground.red, foreground.green, foreground.blue, foreground.alpha)
+    )
+
+  /** Read the header's background and text colours. */
+  def palette: (Rgb, Rgb) =
+    val values = Array.fill(8)(0.0)
+    bridge.nTabStripGetPalette(nativeHandle, values)
+    (
+      Rgb(values(0), values(1), values(2), values(3)),
+      Rgb(values(4), values(5), values(6), values(7))
+    )
+
+  /** Register the handler for a close-icon click. The clicked tab is selected
+    * before the handler runs, so [[selectedIndex]] identifies it. */
+  def onCloseRequested(listener: () => Unit): Unit =
+    bridge.nSetActionCallback(nativeHandle, new ActionCallback:
+      override def onClick(handle: Long): Unit =
+        if handle == nativeHandle then listener()
+    )
 
   /** Register a selection listener; installs the native callback once. */
   override def onSelectionChanged(listener: SelectionChangeEvent => Unit): Subscription =

@@ -51,6 +51,7 @@ final class EditorTabs private[ide] (
   /** The tab strip, added after the stack so it stays frontmost for clicks. */
   private[ide] val strip: TabStrip =
     val t = TabStrip.create(Nil, window.rightPane, IdeWindow.TabArea)
+    t.setClosable(true)
     // The strip follows the pane's width and stays pinned to its top edge —
     // the same mask the drag strip carries.
     Autoresize.set(t, Autoresize.WidthSizable | Autoresize.MinYMargin)
@@ -72,6 +73,9 @@ final class EditorTabs private[ide] (
   // A user pick drives the card and the title; every programmatic selection
   // lands on the same path, a programmatic write being silent.
   strip.onSelectionChanged(evt => selectTab(evt.selectedIndex))
+  strip.onCloseRequested: () =>
+    active.foreach: editor =>
+      if !editor.isDirty || editor.confirmDiscard() then close(editor)
 
   // --- tabs -----------------------------------------------------------------
 
