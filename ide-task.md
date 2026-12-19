@@ -15,15 +15,6 @@ We are going to start with the basic IDE functionality:
 - The editor should be a powerful text editor that will support autocomplete, syntax highlighting and pluggable actions. Plugins will register file extensions and will register their action extensions in this editor.
 - Menu's. Plugins should be able to add their own menu's (but will do in special occasions) or even just submenus to existing IDE menus.
 
-The IDE should have
-- File menu with the usual expected submenus
-- Edit menu with Cut/Copy/Paste
-- Project management. A project is just a directory that the user can choose.
-
-The plugins that you will create for now should be:
-- A tree file view for the open project
-- a csv editor plugin that supports syntax highlighting
-- an xml editor plugin that supports syntax highlighting and autocomplete (detect elements & attributes from the xml file). It should add an "Format" submenu on the "Edit" IDE's menu.
-- a git plugin that will use the 'git' command to do operations. It should add it's own menu if the project's directory is a configured git repo.
+Functionality that changes the UI can be tested by using automated tests but also should be tested with mac-control which allows you to control the desktop.
 
 Work autonomously and commit and pick the next task when finishing one task.
