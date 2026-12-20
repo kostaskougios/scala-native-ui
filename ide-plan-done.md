@@ -4,6 +4,8 @@
 
 - [x] Keep the remaining panel selected when closing the active panel tab, so
   closing Output leaves the File Tree visible.
+- [x] Require an actual pointer drag before transferring a tab; small mouse
+  movement during a click no longer closes or moves a view.
 - [x] Resolve native callbacks from the registered callback instance instead
   of `FindClass` on native-attached threads. This restores tab close, split
   drops, theme actions, document synchronization, and other native callbacks.

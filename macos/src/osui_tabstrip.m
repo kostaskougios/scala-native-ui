@@ -165,6 +165,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 @property(nonatomic, copy) NSArray<NSString *> *dragPayloads;
 @property (nonatomic, copy) NSString *draggingPayload;
 @property(nonatomic) NSInteger pressedTabIndex;
+@property(nonatomic) NSPoint pressedTabPoint;
 - (NSRect)frameForTabAtIndex:(NSInteger)index;
 @end
 
@@ -283,6 +284,7 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
         osui_fire_click((jlong)(intptr_t)self);
       } else {
         self.pressedTabIndex = i;
+        self.pressedTabPoint = point;
         [self selectTabViewItemAtIndex:i];
       }
       return;
@@ -307,12 +309,18 @@ static NSRect osui_text_rect(NSRect frame, NSString *text, NSFont *font,
 
 - (void)mouseDragged:(NSEvent *)event {
   NSInteger index = self.pressedTabIndex;
-  self.pressedTabIndex = -1;
   if (!self.showsCloseButtons || !self.userEnabled ||
       [event windowNumber] == 0 ||
       index < 0 || index >= (NSInteger)self.dragPayloads.count) {
     return;
   }
+  NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  // AppKit emits mouseDragged for tiny pointer jitter during a click. Keep a
+  // real drag distance so selecting a tab cannot unexpectedly transfer it.
+  CGFloat dx = point.x - self.pressedTabPoint.x;
+  CGFloat dy = point.y - self.pressedTabPoint.y;
+  if (dx * dx + dy * dy < 25.0) return;
+  self.pressedTabIndex = -1;
   NSString *payload = self.dragPayloads[(NSUInteger)index];
   if (payload.length == 0) return;
   self.draggingPayload = payload;
