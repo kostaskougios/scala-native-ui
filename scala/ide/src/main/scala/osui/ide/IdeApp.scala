@@ -1082,7 +1082,11 @@ final class IdeApp private[ide] () extends IdeHost:
         val source = panel.window
         val pane = panel.pane
         pane.foreach: current =>
-          panel.content.foreach(current.panelStack.remove)
+          val stack = current.panelStack
+          val removed = panel.content.map(stack.children.indexOf).getOrElse(-1)
+          panel.content.foreach(stack.remove)
+          if stack.children.nonEmpty && stack.selectedIndex < 0 then
+            stack.selectedIndex = math.max(0, math.min(removed, stack.children.length - 1))
         panel.window = None
         panel.pane = None
         panel.closed = true

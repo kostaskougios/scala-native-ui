@@ -194,6 +194,27 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       window.editorGroups.head.pane shouldBe window.panes(1)
       restored.panels.find(_.id == ProblemsPlugin.PanelId).get.pane shouldBe Some(window.panes.last)
 
+  it should "keep the File Tree selected and visible when Output is closed" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val project = Files.createTempDirectory("aide-close-output")
+      Files.writeString(project.resolve("one.xml"), "<one/>", StandardCharsets.UTF_8)
+      Files.writeString(project.resolve("two.txt"), "two", StandardCharsets.UTF_8)
+      val app = IdeApp.boot()
+      Session.start(app, Seq(project.toString))
+
+      val window = app.windows.head
+      val outputIndex = window.panes.head.panelTabs.dragPayloads.indexOf(IdeApp.OutputPanelId)
+      outputIndex should be >= 0
+      Ui.simulateTabStripClose(window.panes.head.panelTabs, outputIndex)
+
+      val fileTree = app.panels.find(_.id == FileTreePlugin.PanelId).get
+      val tree = fileTree.content.get.asInstanceOf[osui.ui.Tree]
+      tree.nodes.map(_.label) should contain allOf ("one.xml", "two.txt")
+      window.panes.head.panelStack.selectedIndex shouldBe
+        window.panes.head.panelStack.children.indexOf(fileTree.content.get)
+
   it should "restore window bounds, detached panels, tabs and dirty buffers" in:
     startApp()
     onUi:

@@ -2,6 +2,8 @@
 
 ## Follow-up fixes
 
+- [x] Keep the remaining panel selected when closing the active panel tab, so
+  closing Output leaves the File Tree visible.
 - [x] Resolve native callbacks from the registered callback instance instead
   of `FindClass` on native-attached threads. This restores tab close, split
   drops, theme actions, document synchronization, and other native callbacks.
