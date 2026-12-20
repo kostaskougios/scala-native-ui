@@ -8,10 +8,10 @@ package osui.ide
  * `IdePlugin` implementation.
  *
  * A plugin is loaded once, in classpath order, right after the core has built
- * its menus, commands and output panel — so `onLoad` can already contribute
- * menus, register editors, dock panels and react to the open project. A
- * plugin that throws on load is reported to the output panel and skipped; the
- * IDE carries on without it.
+ * its menus, commands, Output and Problems panels — so `onLoad` can already
+ * contribute menus, register editors, dock panels and react to the open
+ * project. A plugin that throws on load is reported to Output and Problems
+ * and skipped; the IDE carries on without it.
  */
 trait IdePlugin:
   /** Stable identifier for the plugin, unique across the loaded set. */

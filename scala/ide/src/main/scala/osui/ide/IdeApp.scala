@@ -39,10 +39,10 @@ import scala.util.control.NonFatal
  * The AIDE host — the core's implementation of [[IdeHost]]: the menu bar with
  * the File and Edit menus, the command registry, the window manager (multiple
  * windows, panels moved between them), project management, the editor-file
- * type registry and the output panel plugins report to.
+ * type registry, output panel and shared problem registry plugins report to.
  *
  * Boot is [[IdeApp.boot]]: build the menus, install the command defaults,
- * register the output panel, then discover plugins with `ServiceLoader` and
+ * register the Output panel, then discover plugins with `ServiceLoader` and
  * load each in classpath order. A plugin that throws on load is reported to
  * the output panel and skipped — the IDE carries on without it. The launcher
  * (`osui.ide.Aide`) boots the host, opens the first window and runs the event
@@ -145,6 +145,13 @@ final class IdeApp private[ide] () extends IdeHost:
   /** Lines reported before the output panel has content, flushed on docking. */
   private val outputBuffer = mutable.ArrayBuffer.empty[String]
   private var outputArea: Option[TextArea] = None
+
+  /** Problems grouped by reporting plugin and document identity. */
+  private val problemBuckets = mutable.LinkedHashMap.empty[(String, String), Seq[IdeProblem]]
+  private val problemListeners = mutable.LinkedHashMap.empty[Long, Seq[IdeProblem] => Unit]
+  private val problemLock = new Object
+  private var problemListenerId = 0L
+  private var reportedProblemId = 0L
 
   // --- plugins -------------------------------------------------------------------------
 
@@ -383,6 +390,29 @@ final class IdeApp private[ide] () extends IdeHost:
     applyTheme(activeTheme)
     win
 
+  /** The first-run workspace: project/output left, editor center, problems below. */
+  private[ide] def openDefaultWindow(): IdeWindow =
+    val win = openWindow()
+    val bottomPanels = synchronized(panelList.filter(_.initialPlacement == PanelPlacement.Bottom).toSeq)
+    placeBottomPanels(win, bottomPanels)
+    applyTheme(activeTheme)
+    win
+
+  private def placeBottomPanels(win: IdeWindow, panels: Seq[IdePanel]): Unit =
+    if panels.nonEmpty then
+      val editorPane = win.editorGroups.headOption.map(_.pane).getOrElse:
+        val pane = win.panes.head
+        win.setActivePane(pane)
+        pane.ensureEditorTabs().openNew()
+        pane
+      win.setActivePane(editorPane)
+      win.splitActive(SplitOrientation.Vertical)
+      win.splitNodes.find(_.orientation == SplitOrientation.Vertical).foreach: vertical =>
+        vertical.dividerPosition = (IdeWindow.WindowHeight * 2) / 3
+      val bottom = win.panes.last
+      panels.foreach(panel => movePanel(panel, win, bottom))
+      win.setActivePane(editorPane)
+
   /** Open a blank destination window without default panels or an editor tab. */
   private def openEmptyWindow(): IdeWindow =
     val win = createWindow(singlePane = true)
@@ -503,9 +533,13 @@ final class IdeApp private[ide] () extends IdeHost:
           win.open()
           win.window.setBounds(layout.bounds)
           win
-      synchronized:
-        panelList.filter(panel => !panel.closed && panel.window.isEmpty).foreach: panel =>
-          placePanel(panel, restored.head, restored.head.panes.head)
+      val unplaced = synchronized(panelList.filter(panel => !panel.closed && panel.window.isEmpty).toSeq)
+      unplaced.filterNot(_.initialPlacement == PanelPlacement.Bottom).foreach: panel =>
+        placePanel(panel, restored.head, restored.head.panes.head)
+      placeBottomPanels(
+        restored.head,
+        unplaced.filter(_.initialPlacement == PanelPlacement.Bottom)
+      )
       applyTheme(activeTheme)
 
   /** Reapply panels the user had closed before the saved session ended. */
@@ -521,38 +555,38 @@ final class IdeApp private[ide] () extends IdeHost:
    * released inside its own close callback.
    */
   private[ide] def windowClosed(win: IdeWindow): Unit =
-    synchronized:
+    val (target, panels) = synchronized:
       val idx = windowList.indexWhere(_ eq win)
       if idx >= 0 then windowList.remove(idx)
       if activatedWindowRef.contains(win) then activatedWindowRef = windowList.lastOption
-      val editors = win.editorGroups.flatMap(_.editors)
-      val target = windowList.toSeq.headOption
-      editors.foreach: editor =>
-        win.editorTabsFor(editor).foreach(_.removeForTransfer(editor))
-        target.foreach: survivor =>
-          editor.relocateTo(survivor)
-          survivor.editorTabsForActivePane.acceptTransfer(editor)
-          skinTab(survivor, editor)
-      panelList.toSeq.foreach: panel =>
-        if panel.window.contains(win) then
-          // Detach from the dying window's stack first, so the window's
-          // disposal cascade does not release a panel that moved out.
-          panel.pane.foreach(pane => panel.content.foreach(c => pane.panelStack.remove(c)))
-          panel.window = None
-          panel.pane = None
-          windowList.toSeq.headOption match
-            case Some(target) => placePanel(panel, target, target.panes.head)
-            case None =>
-              // No window left to move it into: the content is detached and
-              // disposed here — the factory rebuilds it when a window opens
-              // again.
-              panel.content.foreach: c =>
-                c.dispose()
-                // The output area dies with its window: drop the reference so
-                // a later report does not write to a disposed surface.
-                if outputArea.exists(_ eq c) then outputArea = None
-              panel.content = None
-      rebuildMoveMenus()
+      (windowList.toSeq.headOption, panelList.toSeq)
+    // Do not hold the app monitor while taking an EditorTabs monitor. Edits
+    // publish shared-document changes in the opposite order (tabs, then app).
+    val editors = win.editorGroups.flatMap(_.editors)
+    editors.foreach: editor =>
+      win.editorTabsFor(editor).foreach(_.removeForTransfer(editor))
+      target.foreach: survivor =>
+        editor.relocateTo(survivor)
+        survivor.editorTabsForActivePane.acceptTransfer(editor)
+        skinTab(survivor, editor)
+    panels.foreach: panel =>
+      if panel.window.contains(win) then
+        // Detach from the dying window's stack first, so the window's
+        // disposal cascade does not release a panel that moved out.
+        panel.pane.foreach(pane => panel.content.foreach(c => pane.panelStack.remove(c)))
+        panel.window = None
+        panel.pane = None
+        target match
+          case Some(survivor) => placePanel(panel, survivor, survivor.panes.head)
+          case None =>
+            // No window left to move it into: the content is detached and
+            // disposed here — the factory rebuilds it when a window opens
+            // again.
+            panel.content.foreach: c =>
+              c.dispose()
+              if outputArea.exists(_ eq c) then outputArea = None
+            panel.content = None
+    rebuildMoveMenus()
     val disposer = new Thread(() => win.dispose()):
       setName("aide-window-dispose")
       setDaemon(true)
@@ -1299,7 +1333,41 @@ final class IdeApp private[ide] () extends IdeHost:
 
   override def reportInfo(message: String): Unit = appendOutput(message)
 
-  override def reportError(message: String): Unit = appendOutput(s"error: $message")
+  override def reportError(message: String): Unit =
+    appendOutput(s"error: $message")
+    reportProblem(IdeProblem("AIDE", message))
+
+  override def problems: Seq[IdeProblem] =
+    problemLock.synchronized(problemBuckets.valuesIterator.flatten.toSeq)
+
+  override def reportProblem(problem: IdeProblem): Unit =
+    val documentId = problemLock.synchronized:
+      reportedProblemId += 1
+      s"reported-$reportedProblemId"
+    replaceProblems(problem.source, documentId, Seq(problem))
+
+  override def replaceProblems(source: String, documentId: String, values: Seq[IdeProblem]): Unit =
+    val snapshotAndListeners = problemLock.synchronized:
+      val key = source -> documentId
+      if values.isEmpty then problemBuckets.remove(key)
+      else problemBuckets.update(key, values.map(_.copy(source = source)))
+      (problemBuckets.valuesIterator.flatten.toSeq, problemListeners.values.toSeq)
+    snapshotAndListeners._2.foreach(listener => listener(snapshotAndListeners._1))
+
+  override def clearProblems(source: String, documentId: String): Unit =
+    replaceProblems(source, documentId, Seq.empty)
+
+  override def onProblemsChanged(listener: Seq[IdeProblem] => Unit): Subscription =
+    val (subscription, snapshot) = problemLock.synchronized:
+      problemListenerId += 1
+      val subscription = Subscription(problemListenerId)
+      problemListeners += subscription.handle -> listener
+      (subscription, problemBuckets.valuesIterator.flatten.toSeq)
+    listener(snapshot)
+    subscription
+
+  override def offProblemsChanged(subscription: Subscription): Unit = problemLock.synchronized:
+    problemListeners.remove(subscription.handle)
 
   /**
     * Show the About alert — the application menu's one content item.

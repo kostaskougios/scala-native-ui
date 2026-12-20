@@ -77,7 +77,7 @@ object Session:
       case Some(layouts) if layouts.nonEmpty =>
         app.restoreWindows(layouts)
         app.restoreClosedPanels(layouts.head.closedPanelIds)
-      case _                                 => app.openWindow()
+      case _                                 => app.openDefaultWindow()
 
   /** Save the current windows, tabs, panel assignments and dirty buffers. */
   def saveWindowLayout(app: IdeApp): Unit =

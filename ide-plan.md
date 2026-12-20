@@ -16,6 +16,7 @@ File management, settings, language support and Git integration are plugins.
 | `scala/ide-csv` | CSV editor support |
 | `scala/ide-xml` | XML highlighting, completion and formatting |
 | `scala/ide-git` | Git menu and command integration |
+| `scala/problems` | Shared Problems panel for diagnostics from all plugins |
 | `scala/aide` | Launcher, wiring the core and plugins together |
 | `scala/examples` | UI component examples; `examples/run` starts `LabelExample` by default |
 

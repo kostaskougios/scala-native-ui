@@ -119,9 +119,19 @@ lazy val ideGit = (project in file("scala/ide-git"))
     Test / javaOptions ++= nativeJvmOptions.value
   )
 
+lazy val problems = (project in file("scala/problems"))
+  .dependsOn(ide)
+  .settings(
+    name := "aide-plugin-problems",
+    scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    Test / fork := true,
+    Test / javaOptions ++= nativeJvmOptions.value
+  )
+
 // The AIDE launcher: the only module that knows about every plugin.
 lazy val aide = (project in file("scala/aide"))
-  .dependsOn(ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit)
+  .dependsOn(ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit, problems)
   .settings(
     name := "aide",
     scalacOptions ++= commonScalacOptions,
@@ -138,7 +148,7 @@ lazy val aide = (project in file("scala/aide"))
   )
 
 lazy val root = (project in file("."))
-  .aggregate(common, macos, examples, ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit, aide)
+  .aggregate(common, macos, examples, ide, ideSettings, ideFiles, ideCsv, ideXml, ideGit, problems, aide)
   .settings(
     publish / skip := true
   )

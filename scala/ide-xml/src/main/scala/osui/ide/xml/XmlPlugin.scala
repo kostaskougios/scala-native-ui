@@ -12,9 +12,10 @@ import osui.ide.IdePlugin
  * Edit menu, whose lines run the pretty-print and re-indent actions against
  * the active editor.
  *
- * A format that cannot be applied — a document that is not well-formed — is
- * reported to the output panel and leaves the document alone: formatting is a
- * request the document can refuse, never a failure that stops the IDE.
+ * Structural XML errors are sent to the shared Problems view as the document
+ * changes. A format that cannot be applied is also reported to Output and
+ * leaves the document alone: formatting is a request the document can refuse,
+ * never a failure that stops the IDE.
  */
 final class XmlPlugin extends IdePlugin:
 
@@ -72,7 +73,8 @@ object XmlPlugin:
       highlighter = Some(XmlHighlighter),
       completer = Some(XmlCompleter),
       completionTriggers = Set("<"),
-      icon = "curlybraces"
+      icon = "curlybraces",
+      analyzer = Some(XmlAnalyzer)
     )
 
   /** The command the "Pretty-print" line runs. */

@@ -2,6 +2,7 @@ package osui.ide
 
 import osui.common.UiMenu
 import osui.common.UiMenuBar
+import osui.common.Subscription
 
 import java.nio.file.Path
 
@@ -25,7 +26,8 @@ import java.nio.file.Path
  *     window ([[showPanel]]);
  *   - dock panels ([[registerPanel]]) — the file tree plugin's panel, for
  *     instance;
- *   - report to the output panel ([[reportInfo]], [[reportError]]).
+ *   - report to Output ([[reportInfo]], [[reportError]]) or publish diagnostics
+ *     for the shared Problems view ([[reportProblem]], [[replaceProblems]]).
  */
 trait IdeHost:
   // --- dockable surfaces ---------------------------------------------------
@@ -162,3 +164,23 @@ trait IdeHost:
 
   /** Report an error to the output panel — never throws, whatever the cause. */
   def reportError(message: String): Unit
+
+  // --- problems ------------------------------------------------------------
+
+  /** Current diagnostics in registration order, across all plugins. */
+  def problems: Seq[IdeProblem]
+
+  /** Add one persistent diagnostic. */
+  def reportProblem(problem: IdeProblem): Unit
+
+  /** Replace one plugin's diagnostics for a document (empty clears them). */
+  def replaceProblems(source: String, documentId: String, problems: Seq[IdeProblem]): Unit
+
+  /** Subscribe to the complete current problem list; the listener fires now. */
+  def onProblemsChanged(listener: Seq[IdeProblem] => Unit): Subscription
+
+  /** Remove a Problems view listener. */
+  def offProblemsChanged(subscription: Subscription): Unit
+
+  /** Remove all diagnostics reported by `source` for `documentId`. */
+  def clearProblems(source: String, documentId: String): Unit

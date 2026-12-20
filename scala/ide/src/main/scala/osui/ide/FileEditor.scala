@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong
 import scala.util.Failure
 import scala.util.Success
 import scala.util.Try
+import scala.util.control.NonFatal
 
 /**
  * The editor widget — a powerful text editor built on a [[TextArea]]: text
@@ -83,6 +84,7 @@ final class FileEditor private[ide] (
 
   /** The file type configuration in force, from the host's registry. */
   private var config: Option[EditorConfig] = None
+  private var diagnosticsSource: Option[String] = None
 
   // --- wiring ---------------------------------------------------------------
 
@@ -113,6 +115,7 @@ final class FileEditor private[ide] (
     finally programmatic = false
     markDirty(true)
     rehighlight()
+    refreshProblems()
     window.app.documentChanged(this)
 
   /** Restore a session snapshot without turning a clean document dirty. */
@@ -122,6 +125,7 @@ final class FileEditor private[ide] (
     finally programmatic = false
     dirty = isDirty
     rehighlight()
+    refreshProblems()
     fireChanged()
 
   /** The registered file type's name, when the open file has one. */
@@ -144,9 +148,11 @@ final class FileEditor private[ide] (
           filePath = Some(file)
           dirty = wasDirty
         finally programmatic = false
+        clearProblems()
         config = window.app.editorConfig(file)
         hidePopup()
         rehighlight()
+        refreshProblems()
         window.refreshTitle()
         window.app.documentChanged(this)
         // The document moved to a new file: the tab label follows.
@@ -181,8 +187,10 @@ final class FileEditor private[ide] (
       case Success(_) =>
         filePath = Some(file)
         dirty = false
+        clearProblems()
         config = window.app.editorConfig(file)
         rehighlight()
+        refreshProblems()
         window.refreshTitle()
         window.app.documentChanged(this)
         window.app.reportInfo(s"saved $file")
@@ -229,6 +237,7 @@ final class FileEditor private[ide] (
    * detached from the stack (the tabs manager drops a tab this way).
    */
   private[ide] def discard(): Unit =
+    clearProblems()
     hidePopup()
     popup.dispose()
     area.dispose()
@@ -279,6 +288,24 @@ final class FileEditor private[ide] (
         }
       }
 
+  /** Recompute this editor's diagnostics after its document moves. */
+  private def refreshProblems(): Unit =
+    config.flatMap(_.analyzer) match
+      case Some(analyzer) =>
+        diagnosticsSource = Some(analyzer.source)
+        val found =
+          try analyzer.analyze(text, path)
+          catch
+            case t if NonFatal(t) =>
+              window.app.reportError(s"${analyzer.source} analysis failed: ${describe(t)}")
+              Seq.empty
+        window.app.replaceProblems(analyzer.source, surfaceId, found)
+      case None => clearProblems()
+
+  private def clearProblems(): Unit =
+    diagnosticsSource.foreach(source => window.app.clearProblems(source, surfaceId))
+    diagnosticsSource = None
+
   // --- autocomplete -----------------------------------------------------------
 
   /** Pop the candidate list up at the caret, whatever the trigger. */
@@ -293,6 +320,7 @@ final class FileEditor private[ide] (
       if popupOpen then updatePopup()
       else maybeTriggerPopup()
       rehighlight()
+      refreshProblems()
       window.app.documentChanged(this)
 
   /** Apply a sibling editor's document state without publishing it again. */
@@ -305,6 +333,7 @@ final class FileEditor private[ide] (
       dirty = isDirty
       hidePopup()
       rehighlight()
+      refreshProblems()
       fireChanged()
 
   /** Show the popup when the character just typed is a trigger character. */

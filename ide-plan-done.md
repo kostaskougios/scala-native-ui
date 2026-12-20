@@ -19,6 +19,12 @@
 - [x] Restore the remembered project before rebuilding the saved File Tree
   panel content; a temp-project restart check opens XML and TXT files by
   command-line project path and verifies both remain in the restored tree.
+- [x] Add the `problems` plugin module and a shared host diagnostic API so
+  plugins can publish, replace and clear problems; XML edits report structural
+  errors with file and line information.
+- [x] On a first launch without saved layout, place the project panels on the
+  left, the editor in the larger middle pane and Problems in a bottom pane.
+  Saved layouts continue to restore their saved placements.
 - [x] The macOS JNI library remains an explicit native build step; native
   source changes require running `macos/build-native.sh` before launching.
 - [x] Store layouts in readable `window-layout.yaml` maps and lists, without

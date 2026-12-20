@@ -2,6 +2,7 @@ package osui.ide
 
 import osui.common.Rgb
 import osui.common.TextRange
+import java.nio.file.Path
 
 /**
  * One highlighted span of a document: the character range, the foreground
@@ -42,6 +43,14 @@ trait AutocompleteProvider:
   /** The candidates in scope at `caret` in `text`, best first. */
   def completions(text: String, caret: Int): Seq[String]
 
+/** Diagnostics derived from the current contents of one open document. */
+trait DocumentAnalyzer:
+  /** The source id used to replace and clear this analyzer's previous results. */
+  def source: String
+
+  /** Analyze text, returning problems with positions relative to `text`. */
+  def analyze(text: String, path: Option[Path]): Seq[IdeProblem]
+
 /**
  * The editor configuration of a file type: what to call it, how to highlight
  * it and what to autocomplete. Plugins register one per file extension with
@@ -54,11 +63,13 @@ trait AutocompleteProvider:
  *   up when typed (besides the explicit completion key binding)
  * @param icon a system symbol name (e.g. "curlybraces") for files of this
  *   type — the file tree renders it next to the label; empty means no icon
+ * @param analyzer diagnostics to refresh when the document changes
  */
 final case class EditorConfig(
     fileTypeName: String,
     highlighter: Option[SyntaxHighlighter] = None,
     completer: Option[AutocompleteProvider] = None,
     completionTriggers: Set[String] = Set("."),
-    icon: String = ""
+    icon: String = "",
+    analyzer: Option[DocumentAnalyzer] = None
 )

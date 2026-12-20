@@ -14,6 +14,7 @@ import osui.ide.CommandRegistry
 import osui.ide.EditorConfig
 import osui.ide.FileEditor
 import osui.ide.IdeHost
+import osui.ide.IdeProblem
 import osui.ide.IdePanel
 import osui.ide.IdeViewProvider
 import osui.ide.IdeWindow
@@ -147,6 +148,15 @@ private final class RecordingHost extends IdeHost:
   override def showPanel(panel: IdePanel, window: IdeWindow): Unit = unused("showPanel")
   override def reportInfo(message: String): Unit = unused("reportInfo")
   override def reportError(message: String): Unit = unused("reportError")
+  override def problems: Seq[IdeProblem] = unused("problems")
+  override def reportProblem(problem: IdeProblem): Unit = unused("reportProblem")
+  override def replaceProblems(source: String, documentId: String, problems: Seq[IdeProblem]): Unit =
+    unused("replaceProblems")
+  override def onProblemsChanged(listener: Seq[IdeProblem] => Unit): osui.common.Subscription =
+    unused("onProblemsChanged")
+  override def offProblemsChanged(subscription: osui.common.Subscription): Unit =
+    unused("offProblemsChanged")
+  override def clearProblems(source: String, documentId: String): Unit = unused("clearProblems")
 
   private def unused(name: String): Nothing =
     throw new UnsupportedOperationException(s"the XML plugin must not use $name")

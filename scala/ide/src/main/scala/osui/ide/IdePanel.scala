@@ -26,6 +26,9 @@ final class IdePanel(
     val title: String,
     val factory: UiContainer => UiComponent
 ) extends DockableSurface:
+
+  /** Where the first workspace places this panel when it has no saved layout. */
+  var initialPlacement: PanelPlacement = PanelPlacement.Left
   override def surfaceId: String = id
   override def surfaceTitle: String = title
   override def surfaceKind: DockableSurfaceKind = DockableSurfaceKind.Panel
@@ -59,5 +62,9 @@ final class IdePanel(
     */
   def setContextMenuHook(hook: ContextMenu => Unit): Unit =
     contextMenuHook = Some(hook)
+
+  /** Set cleanup to run when the user closes this panel. */
+  def setCloseHook(hook: () => Unit): Unit =
+    onClose = Some(hook)
 
   override def toString: String = s"IdePanel($id, $title)"

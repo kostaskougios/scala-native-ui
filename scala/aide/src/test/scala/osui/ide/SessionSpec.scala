@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ide.files.FileTreePlugin
+import osui.ide.problems.ProblemsPlugin
 import osui.ui.MenuItem
 import osui.ui.Ui
 import osui.common.Rectangle
@@ -150,6 +151,48 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       Session.start(app, Seq.empty)
       app.project shouldBe empty
       Files.exists(Session.file) shouldBe false
+
+  it should "create the file tree, editor, and bottom Problems layout when no layout is saved" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val app = IdeApp.boot()
+      Session.start(app, Seq.empty)
+
+      app.windows should have length 1
+      val window = app.windows.head
+      window.panes should have length 3
+      window.panes.head shouldBe app.panels.find(_.id == FileTreePlugin.PanelId).get.pane.get
+      window.editorGroups should have length 1
+      window.editorGroups.head.pane shouldBe window.panes(1)
+      app.panels.find(_.id == ProblemsPlugin.PanelId).get.pane shouldBe Some(window.panes.last)
+      app.menu("View").get.items.map(_.title) should contain (ProblemsPlugin.PanelTitle)
+      val problems = app.panels.find(_.id == ProblemsPlugin.PanelId).get.content.get
+        .asInstanceOf[osui.ui.ListBox]
+      app.reportProblem(IdeProblem("test-plugin", "example diagnostic"))
+      problems.items should contain ("Error  test-plugin  example diagnostic")
+      window.split.orientation shouldBe SplitOrientation.Horizontal
+      window.splitNodes.find(_.orientation == SplitOrientation.Vertical).get.dividerPosition should
+        be > window.window.bounds.height / 2
+
+  it should "add Problems below the editor when restoring an older saved layout" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val original = IdeApp.boot()
+      original.openWindow()
+      Session.saveWindowLayout(original)
+      val oldLayout = Files.readString(Session.windowLayoutFile, StandardCharsets.UTF_8)
+        .linesIterator.filterNot(_.contains(ProblemsPlugin.PanelId)).mkString("\n")
+      Files.writeString(Session.windowLayoutFile, oldLayout, StandardCharsets.UTF_8)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      val window = restored.windows.head
+      window.panes should have length 3
+      window.editorGroups.head.pane shouldBe window.panes(1)
+      restored.panels.find(_.id == ProblemsPlugin.PanelId).get.pane shouldBe Some(window.panes.last)
 
   it should "restore window bounds, detached panels, tabs and dirty buffers" in:
     startApp()

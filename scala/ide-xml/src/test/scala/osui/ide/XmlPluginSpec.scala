@@ -94,6 +94,25 @@ class XmlPluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       editorOf(win).fileTypeName shouldBe Some("XML")
       editorOf(win).text shouldBe "<note>hi</note>"
 
+  it should "report XML problems for the edited document and clear them after a fix" in:
+    startApp()
+    onUi:
+      val app = IdeApp.boot()
+      val win = app.openWindow()
+      val file = xmlFile("<root><child></root>")
+      val editor = editorOf(win)
+      editor.loadFile(file)
+
+      app.problems should have length 1
+      app.problems.head.source shouldBe "XML"
+      app.problems.head.path shouldBe Some(file)
+      app.problems.head.message should include ("does not match")
+      app.problems.head.line shouldBe Some(1)
+      app.problems.head.column shouldBe defined
+
+      Ui.simulateTextAreaEdit(editor.textArea, "<root><child/></root>")
+      app.problems shouldBe empty
+
   it should "pretty-print the active editor when xml.format runs" in:
     startApp()
     onUi:
