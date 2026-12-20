@@ -508,6 +508,11 @@ final class IdeApp private[ide] () extends IdeHost:
           placePanel(panel, restored.head, restored.head.panes.head)
       applyTheme(activeTheme)
 
+  /** Reapply panels the user had closed before the saved session ended. */
+  private[ide] def restoreClosedPanels(ids: Seq[String]): Unit =
+    ids.distinct.foreach: id =>
+      panelForRestore(id).foreach(closePanel)
+
   /**
    * The window closed: its panels move out before it goes away — into another
    * window when one is left, otherwise dropped (their content dies with the
@@ -1401,7 +1406,8 @@ object IdeApp:
       tabs: Seq[WindowTab],
       selectedTab: Int,
       panelsOnly: Boolean,
-      workspace: Option[WorkspaceNode] = None
+      workspace: Option[WorkspaceNode] = None,
+      closedPanelIds: Seq[String] = Seq.empty
   )
 
   private[ide] val NewThemeTitle = "New Theme…"

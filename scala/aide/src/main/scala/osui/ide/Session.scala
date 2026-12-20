@@ -68,7 +68,9 @@ object Session:
         case None => clear()
     initialProject(app, args).foreach(app.setProject)
     loadWindowLayout(app) match
-      case Some(layouts) if layouts.nonEmpty => app.restoreWindows(layouts)
+      case Some(layouts) if layouts.nonEmpty =>
+        app.restoreWindows(layouts)
+        app.restoreClosedPanels(layouts.head.closedPanelIds)
       case _                                 => app.openWindow()
 
   /** Save the current windows, tabs, panel assignments and dirty buffers. */
@@ -78,6 +80,10 @@ object Session:
       val windows = app.windows
       properties.setProperty("window.count", windows.length.toString)
       properties.setProperty("layout.version", "2")
+      val closedPanels = app.panels.filter(_.closed).map(_.id)
+      properties.setProperty("closed.panel.count", closedPanels.length.toString)
+      closedPanels.zipWithIndex.foreach: (id, index) =>
+        properties.setProperty(s"closed.panel.$index", id)
       windows.zipWithIndex.foreach: (win, windowIndex) =>
         val prefix = s"window.$windowIndex."
         val bounds = win.window.bounds
@@ -140,6 +146,12 @@ object Session:
       finally input.close()
       val count = readCount(properties, "window.count")
       val version = properties.getProperty("layout.version", "1").toInt
+      val closedPanelCount = properties.getProperty("closed.panel.count", "0").toInt
+      require(closedPanelCount >= 0 && closedPanelCount <= 1000,
+        s"invalid closed.panel.count: $closedPanelCount")
+      val closedPanelIds = (0 until closedPanelCount).map(index =>
+        required(properties, s"closed.panel.$index")
+      )
       Some((0 until count).map: index =>
         val prefix = s"window.$index."
         val width = requiredInt(properties, prefix + "width")
@@ -174,7 +186,8 @@ object Session:
           tabs,
           selectedTab,
           properties.getProperty(prefix + "panelsOnly", "false").toBoolean,
-          workspace
+          workspace,
+          closedPanelIds
         )
       )
     catch

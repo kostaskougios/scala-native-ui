@@ -271,6 +271,23 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
         Some(restored.windows.last.id)
       )
 
+  it should "keep panels closed when restoring a saved session" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val original = IdeApp.boot()
+      val window = original.openWindow()
+      original.panels.foreach: panel =>
+        val index = window.panelTabs.dragPayloads.indexOf(panel.id)
+        if index >= 0 then Ui.simulateTabStripClose(window.panelTabs, index)
+      original.panels.forall(_.closed) shouldBe true
+      Session.saveWindowLayout(original)
+
+      val restored = IdeApp.boot()
+      Session.start(restored, Seq.empty)
+
+      restored.panels.forall(_.closed) shouldBe true
+
   it should "restore same-file editors as a shared document" in:
     startApp()
     onUi:
