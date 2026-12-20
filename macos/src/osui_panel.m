@@ -96,7 +96,7 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobj
       // A plain panel: a box without a titled border. The title is cleared
       // like the group box's — a box that keeps the toolkit's default title
       // would draw that stray label over its top edge.
-      [box setBoxType:NSBoxSecondary];
+      [box setBoxType:NSBoxPrimary];
       [box setTitle:@""];
       [box setTitlePosition:NSNoTitle];
       [box setContentViewMargins:NSZeroSize];

@@ -74,8 +74,6 @@ final class IdeApp private[ide] () extends IdeHost:
   private val windowList = mutable.ArrayBuffer.empty[IdeWindow]
   private var activatedWindowRef: Option[IdeWindow] = None
   private var windowCounter = 0L
-  private val activePaneBackground = Rgb(0.16, 0.38, 0.62, 1.0)
-  private val activePaneForeground = Rgb(1.0, 1.0, 1.0, 1.0)
 
   // --- project ---------------------------------------------------------------
 
@@ -735,8 +733,19 @@ final class IdeApp private[ide] () extends IdeHost:
     else (theme.background, theme.foreground)
 
   private[ide] def paneHeaderPalette(win: IdeWindow, active: Boolean): (Rgb, Rgb) =
-    if active then (activePaneBackground, activePaneForeground)
-    else paletteFor(win, activeTheme)
+    val (background, foreground) = paletteFor(win, activeTheme)
+    if !active then (background, foreground)
+    else
+      val amount = if (background.red + background.green + background.blue) / 3.0 > 0.5 then 0.08 else 0.14
+      val activeBackground =
+        if amount == 0.08 then
+          Rgb(background.red * (1.0 - amount), background.green * (1.0 - amount),
+            background.blue * (1.0 - amount), background.alpha)
+        else
+          Rgb(background.red + (1.0 - background.red) * amount,
+            background.green + (1.0 - background.green) * amount,
+            background.blue + (1.0 - background.blue) * amount, background.alpha)
+      (activeBackground, foreground)
 
   private[ide] def surfacePalette(win: IdeWindow): (Rgb, Rgb) =
     paletteFor(win, activeTheme)

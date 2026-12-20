@@ -1,5 +1,22 @@
 # Done — AIDE, a plugin-based IDE in Scala 3 (archived)
 
+## Follow-up fixes
+
+- [x] Resolve native callbacks from the registered callback instance instead
+  of `FindClass` on native-attached threads. This restores tab close, split
+  drops, theme actions, document synchronization, and other native callbacks.
+- [x] Track explicit window activation so View-menu actions create views in
+  the window the user activated, and reconcile editor-group moves between
+  panel-only and editor windows.
+- [x] Apply theme fills to workspace and panel containers, including panes
+  created after theme changes; derive active pane headers from the theme
+  instead of a fixed blue palette.
+- [x] Route AppKit termination requests, including Quit from the dock icon,
+  into AIDE's normal shutdown path.
+- [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
+  panel implementation.
+- [x] Verify with the AIDE integration specs and `sbt test`.
+
 Completed work, moved out of `ide-plan.md`. Original section numbers are kept
 so historical references stay valid; the active plan lives in `ide-plan.md`.
 

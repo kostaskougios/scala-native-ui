@@ -1,5 +1,14 @@
 # Done — Cross-OS Scala ↔ Native UI Bridge (archived)
 
+## Follow-up fixes
+
+- [x] Dispatch asynchronous JNI callbacks through the registered callback
+  object's runtime class, avoiding class-loader lookup failures on attached
+  native threads.
+- [x] Expose an explicit panel background fill for AIDE theme surfaces and
+  use the supported primary NSBox style to avoid the deprecated secondary
+  style warning.
+
 Completed checklist items moved from `ui-lib-plan.md`. Section numbering is preserved.
 
 Legend: `[x]` implemented.
