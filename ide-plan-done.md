@@ -16,6 +16,8 @@
   so it completes the termination after the event pump stops.
 - [x] Persist explicitly closed panels and restore that state, so Output and
   Project do not reappear as new tabs after quitting and relaunching.
+- [x] Restore the remembered project before rebuilding the saved File Tree
+  panel content, and verify the restored tree contains project files.
 - [x] The macOS JNI library remains an explicit native build step; native
   source changes require running `macos/build-native.sh` before launching.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
