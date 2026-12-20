@@ -312,11 +312,12 @@ void osui_fire_click(jlong handle) {
   // (e.g. a search field's after a button's has populated the cache), which is
   // the trap this avoids. Every other fire function looks its methodID up the
   // same way.
-  static jmethodID actionMethod = NULL;   // ActionCallback.onClick(J)V
-  if (actionMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/ActionCallback");
-    if (decl) actionMethod = (*je)->GetMethodID(je, decl, "onClick", "(J)V");
-  }
+  // Resolve from the registered callback's runtime class. FindClass on a
+  // native-attached thread uses the bootstrap loader and cannot see Scala
+  // callback interfaces in the application class loader.
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID actionMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onClick", "(J)V") : NULL;
 
   if (actionMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, actionMethod, (jlong)handle);
@@ -351,11 +352,8 @@ void osui_fire_close(jlong handle) {
     attached = 1;
   }
 
-  static jmethodID closeMethod = NULL;    // WindowCloseCallback.onClose()V
-  if (closeMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/WindowCloseCallback");
-    if (decl) closeMethod = (*je)->GetMethodID(je, decl, "onClose", "()V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID closeMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onClose", "()V") : NULL;
 
   if (closeMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, closeMethod);
@@ -420,14 +418,10 @@ void osui_fire_text_change(jlong handle, NSString *oldValue, NSString *newValue)
     attached = 1;
   }
 
-  static jmethodID textChangeMethod = NULL;
-  if (textChangeMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/TextChangeCallback");
-    if (decl) {
-      textChangeMethod = (*je)->GetMethodID(je, decl, "onTextChanged",
-          "(Ljava/lang/String;Ljava/lang/String;)V");
-    }
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID textChangeMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onTextChanged",
+          "(Ljava/lang/String;Ljava/lang/String;)V") : NULL;
 
   if (textChangeMethod != NULL) {
     jstring jOld = (*je)->NewStringUTF(je, [oldValue UTF8String]);
@@ -468,13 +462,9 @@ void osui_fire_toggle(jlong handle, jint oldState, jint newState) {
     attached = 1;
   }
 
-  static jmethodID toggleMethod = NULL;
-  if (toggleMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/ToggleCallback");
-    if (decl) {
-      toggleMethod = (*je)->GetMethodID(je, decl, "onStateChanged", "(II)V");
-    }
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID toggleMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onStateChanged", "(II)V") : NULL;
 
   if (toggleMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, toggleMethod, (jint)oldState, (jint)newState);
@@ -511,11 +501,9 @@ void osui_fire_selection(jlong handle, jint index) {
     attached = 1;
   }
 
-  static jmethodID selectionMethod = NULL;   // SelectionCallback.onSelectionChanged(I)V
-  if (selectionMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/SelectionCallback");
-    if (decl) selectionMethod = (*je)->GetMethodID(je, decl, "onSelectionChanged", "(I)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID selectionMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onSelectionChanged", "(I)V") : NULL;
 
   if (selectionMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, selectionMethod, (jint)index);
@@ -556,11 +544,8 @@ void osui_fire_activation(jlong handle, jint index) {
     attached = 1;
   }
 
-  static jmethodID activationMethod = NULL;   // ActivationCallback.onItemActivated(I)V
-  if (activationMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/ActivationCallback");
-    if (decl) activationMethod = (*je)->GetMethodID(je, decl, "onItemActivated", "(I)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID activationMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onItemActivated", "(I)V") : NULL;
 
   if (activationMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, activationMethod, (jint)index);
@@ -597,11 +582,8 @@ void osui_fire_value_change(jlong handle, jdouble oldValue, jdouble newValue) {
     attached = 1;
   }
 
-  static jmethodID valueMethod = NULL;   // ValueCallback.onValueChanged(DD)V
-  if (valueMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/ValueCallback");
-    if (decl) valueMethod = (*je)->GetMethodID(je, decl, "onValueChanged", "(DD)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID valueMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onValueChanged", "(DD)V") : NULL;
 
   if (valueMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, valueMethod, (jdouble)oldValue, (jdouble)newValue);
@@ -638,11 +620,8 @@ void osui_fire_date_change(jlong handle, jlong oldValue, jlong newValue) {
     attached = 1;
   }
 
-  static jmethodID dateMethod = NULL;   // DateCallback.onValueChanged(JJ)V
-  if (dateMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/DateCallback");
-    if (decl) dateMethod = (*je)->GetMethodID(je, decl, "onValueChanged", "(JJ)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID dateMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onValueChanged", "(JJ)V") : NULL;
 
   if (dateMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, dateMethod, (jlong)oldValue, (jlong)newValue);
@@ -682,11 +661,8 @@ void osui_fire_color_change(jlong handle,
     attached = 1;
   }
 
-  static jmethodID colorMethod = NULL;   // ColorCallback.onColorChanged([D[D)V
-  if (colorMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/ColorCallback");
-    if (decl) colorMethod = (*je)->GetMethodID(je, decl, "onColorChanged", "([D[D)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID colorMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onColorChanged", "([D[D)V") : NULL;
 
   if (colorMethod != NULL) {
     jdouble oldBuf[4] = {oR, oG, oB, oA};
@@ -733,14 +709,9 @@ void osui_fire_font_change(jlong handle, NSString *oldFamily, double oldSize,
     attached = 1;
   }
 
-  static jmethodID fontMethod = NULL;   // FontCallback.onFontChanged(Ljava/lang/String;DLjava/lang/String;D)V
-  if (fontMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/FontCallback");
-    if (decl) {
-      fontMethod = (*je)->GetMethodID(je, decl, "onFontChanged",
-          "(Ljava/lang/String;DLjava/lang/String;D)V");
-    }
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID fontMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass,
+      "onFontChanged", "(Ljava/lang/String;DLjava/lang/String;D)V") : NULL;
 
   if (fontMethod != NULL) {
     const char *oldUtf = oldFamily ? [oldFamily UTF8String] : "";
@@ -783,11 +754,8 @@ void osui_fire_file_chosen(jlong handle, NSString *path) {
     attached = 1;
   }
 
-  static jmethodID fileMethod = NULL;   // FileCallback.onFileChosen(Ljava/lang/String;)V
-  if (fileMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/FileCallback");
-    if (decl) fileMethod = (*je)->GetMethodID(je, decl, "onFileChosen", "(Ljava/lang/String;)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID fileMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onFileChosen", "(Ljava/lang/String;)V") : NULL;
 
   if (fileMethod != NULL) {
     const char *utf = path ? [path UTF8String] : "";
@@ -832,11 +800,8 @@ void osui_fire_dialog_dismiss(jlong handle, jint code) {
   // The methodID is taken from the callback's INTERFACE, not its runtime
   // class, so one cached method serves every dialog. The signature is (I)V —
   // just the dismissal code.
-  static jmethodID dismissMethod = NULL;   // DialogCallback.onDialogDismissed(I)V
-  if (dismissMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/DialogCallback");
-    if (decl) dismissMethod = (*je)->GetMethodID(je, decl, "onDialogDismissed", "(I)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID dismissMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onDialogDismissed", "(I)V") : NULL;
 
   if (dismissMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, dismissMethod, (jint)code);
@@ -878,11 +843,8 @@ void osui_fire_alert_button(jlong handle, jint buttonIndex) {
   // The methodID is taken from the callback's INTERFACE, not its runtime
   // class, so one cached method serves every alert. The signature is (I)V —
   // just the clicked button's index.
-  static jmethodID buttonMethod = NULL;   // AlertCallback.onAlertButton(I)V
-  if (buttonMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/AlertCallback");
-    if (decl) buttonMethod = (*je)->GetMethodID(je, decl, "onAlertButton", "(I)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID buttonMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onAlertButton", "(I)V") : NULL;
 
   if (buttonMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, buttonMethod, (jint)buttonIndex);
@@ -919,11 +881,8 @@ void osui_fire_rating(jlong handle, jint rating) {
     attached = 1;
   }
 
-  static jmethodID ratingMethod = NULL;   // RatingCallback.onRatingChanged(I)V
-  if (ratingMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/RatingCallback");
-    if (decl) ratingMethod = (*je)->GetMethodID(je, decl, "onRatingChanged", "(I)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID ratingMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onRatingChanged", "(I)V") : NULL;
 
   if (ratingMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, ratingMethod, (jint)rating);
@@ -964,11 +923,8 @@ void osui_fire_tick(jlong handle) {
     attached = 1;
   }
 
-  static jmethodID tickMethod = NULL;   // TickCallback.onTick()V
-  if (tickMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/TickCallback");
-    if (decl) tickMethod = (*je)->GetMethodID(je, decl, "onTick", "()V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID tickMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass, "onTick", "()V") : NULL;
 
   if (tickMethod != NULL) {
     (*je)->CallVoidMethod(je, cb, tickMethod);
@@ -1016,19 +972,11 @@ void osui_fire_key(jlong handle, NSString *key, jint keyCode, jint modifiers,
   // the same FindClass; either missing is retried on the next fire. The
   // signature is (JLjava/lang/String;II)V — the handle, the key text, the
   // keycode and the modifier bits, in that order.
-  static jmethodID keyDownMethod = NULL;   // KeyCallback.onKeyDown(JLjava/lang/String;II)V
-  static jmethodID keyUpMethod   = NULL;   // KeyCallback.onKeyUp(JLjava/lang/String;II)V
-  if (keyDownMethod == NULL || keyUpMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/KeyCallback");
-    if (decl) {
-      if (keyDownMethod == NULL)
-        keyDownMethod = (*je)->GetMethodID(je, decl, "onKeyDown",
-            "(JLjava/lang/String;II)V");
-      if (keyUpMethod == NULL)
-        keyUpMethod = (*je)->GetMethodID(je, decl, "onKeyUp",
-            "(JLjava/lang/String;II)V");
-    }
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID keyDownMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass,
+      "onKeyDown", "(JLjava/lang/String;II)V") : NULL;
+  jmethodID keyUpMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass,
+      "onKeyUp", "(JLjava/lang/String;II)V") : NULL;
 
   jmethodID method = isDown ? keyDownMethod : keyUpMethod;
   if (method != NULL) {
@@ -1077,17 +1025,11 @@ void osui_fire_focus(jlong handle, jboolean focused) {
   // The methodIDs are taken from the callback's INTERFACE, not its runtime
   // class, so one cached pair serves every focus component. Both share the
   // signature (J)V — just the native handle.
-  static jmethodID gainedMethod = NULL;   // FocusCallback.onFocusGained(J)V
-  static jmethodID lostMethod   = NULL;   // FocusCallback.onFocusLost(J)V
-  if (gainedMethod == NULL || lostMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/FocusCallback");
-    if (decl) {
-      if (gainedMethod == NULL)
-        gainedMethod = (*je)->GetMethodID(je, decl, "onFocusGained", "(J)V");
-      if (lostMethod == NULL)
-        lostMethod = (*je)->GetMethodID(je, decl, "onFocusLost", "(J)V");
-    }
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID gainedMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onFocusGained", "(J)V") : NULL;
+  jmethodID lostMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onFocusLost", "(J)V") : NULL;
 
   jmethodID method = focused ? gainedMethod : lostMethod;
   if (method != NULL) {
@@ -1141,23 +1083,12 @@ void osui_fire_mouse(jlong handle, jdouble x, jdouble y, jint button,
   static jmethodID releaseMethod = NULL;   // MouseCallback.onMouseRelease(JDDIII)V
   static jmethodID moveMethod    = NULL;   // MouseCallback.onMouseMove(JDDIII)V
   static jmethodID dragMethod    = NULL;   // MouseCallback.onMouseDrag(JDDIII)V
-  if (pressMethod == NULL || releaseMethod == NULL || moveMethod == NULL ||
-      dragMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/MouseCallback");
-    if (decl) {
-      if (pressMethod == NULL)
-        pressMethod = (*je)->GetMethodID(je, decl, "onMousePress",
-            "(JDDIII)V");
-      if (releaseMethod == NULL)
-        releaseMethod = (*je)->GetMethodID(je, decl, "onMouseRelease",
-            "(JDDIII)V");
-      if (moveMethod == NULL)
-        moveMethod = (*je)->GetMethodID(je, decl, "onMouseMove",
-            "(JDDIII)V");
-      if (dragMethod == NULL)
-        dragMethod = (*je)->GetMethodID(je, decl, "onMouseDrag",
-            "(JDDIII)V");
-    }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  if (callbackClass) {
+    pressMethod = (*je)->GetMethodID(je, callbackClass, "onMousePress", "(JDDIII)V");
+    releaseMethod = (*je)->GetMethodID(je, callbackClass, "onMouseRelease", "(JDDIII)V");
+    moveMethod = (*je)->GetMethodID(je, callbackClass, "onMouseMove", "(JDDIII)V");
+    dragMethod = (*je)->GetMethodID(je, callbackClass, "onMouseDrag", "(JDDIII)V");
   }
 
   jmethodID method = NULL;
@@ -1204,13 +1135,9 @@ void osui_fire_drop(jlong handle, NSString *data) {
   // The methodID is taken from the callback's INTERFACE, not its runtime
   // class, so one cached method serves every mouse. The signature is
   // (JLjava/lang/String;)V — the handle and the dropped payload's text.
-  static jmethodID dropMethod = NULL;   // MouseCallback.onDrop(JLjava/lang/String;)V
-  if (dropMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/MouseCallback");
-    if (decl)
-      dropMethod = (*je)->GetMethodID(je, decl, "onDrop",
-          "(JLjava/lang/String;)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID dropMethod = callbackClass ? (*je)->GetMethodID(je, callbackClass,
+      "onDrop", "(JLjava/lang/String;)V") : NULL;
 
   if (dropMethod != NULL) {
     jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
@@ -1287,12 +1214,9 @@ void osui_fire_surface_drag_end(jlong handle, NSString *payload) {
     if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&je, NULL) != JNI_OK) return;
     attached = 1;
   }
-  static jmethodID method = NULL;
-  if (method == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/SurfaceDragEndCallback");
-    if (decl)
-      method = (*je)->GetMethodID(je, decl, "onDragEnded", "(JLjava/lang/String;)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID method = callbackClass ? (*je)->GetMethodID(je, callbackClass,
+      "onDragEnded", "(JLjava/lang/String;)V") : NULL;
   if (method != NULL) {
     jstring jPayload = (*je)->NewStringUTF(je, [payload UTF8String]);
     (*je)->CallVoidMethod(je, cb, method, (jlong)handle, jPayload);
@@ -1302,7 +1226,7 @@ void osui_fire_surface_drag_end(jlong handle, NSString *payload) {
     }
     if (jPayload) (*je)->DeleteLocalRef(je, jPayload);
   }
-  if (attached) (*g_vm)->DetachCurrentThread(NULL);
+  if (attached) (*g_vm)->DetachCurrentThread(g_vm);
 }
 
 // Dispatch a surface drop to the Scala callback registered for `handle` (the
@@ -1330,13 +1254,9 @@ void osui_fire_window_drop(jlong handle, NSString *data, jint x, jint y) {
   }
 
   // The signature carries the payload and its content-area drop location.
-  static jmethodID windowDropMethod = NULL;
-  if (windowDropMethod == NULL) {
-    jclass decl = (*je)->FindClass(je, "osui/macos/WindowDropCallback");
-    if (decl)
-      windowDropMethod = (*je)->GetMethodID(je, decl, "onDrop",
-          "(JLjava/lang/String;II)V");
-  }
+  jclass callbackClass = (*je)->GetObjectClass(je, cb);
+  jmethodID windowDropMethod = callbackClass
+      ? (*je)->GetMethodID(je, callbackClass, "onDrop", "(JLjava/lang/String;II)V") : NULL;
 
   if (windowDropMethod != NULL) {
     jstring jData = (*je)->NewStringUTF(je, [data UTF8String]);
