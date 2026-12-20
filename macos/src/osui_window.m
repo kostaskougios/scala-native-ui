@@ -107,6 +107,22 @@
 // ---------------------------------------------------------------------------
 // Application lifecycle
 // ---------------------------------------------------------------------------
+@interface OsuiApplicationDelegate : NSObject <NSApplicationDelegate>
+@end
+
+@implementation OsuiApplicationDelegate
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+  (void)sender;
+  // AIDE owns a polling event pump rather than NSApplication's run loop.
+  // Accepting termination here would bypass its normal shutdown path, while
+  // ignoring it leaves the dock's Quit command unable to stop the pump.
+  g_loopRunning = 0;
+  return NSTerminateCancel;
+}
+@end
+
+static OsuiApplicationDelegate *g_appDelegate = nil;
+
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject thiz) {
   (void)thiz;
   osui_store_vm(env);
@@ -115,6 +131,8 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
     @autoreleasepool {
       app = [NSApplication sharedApplication];
       [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+      if (g_appDelegate == nil) g_appDelegate = [[OsuiApplicationDelegate alloc] init];
+      [app setDelegate:g_appDelegate];
     }
   });
   return (jlong)(intptr_t)app;
