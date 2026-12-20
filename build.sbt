@@ -73,6 +73,7 @@ lazy val ideSettings = (project in file("scala/ide-settings"))
   .settings(
     name := "aide-plugin-settings",
     scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.yaml" % "snakeyaml" % "2.3",
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
     Test / fork := true,
     Test / javaOptions ++= nativeJvmOptions.value
@@ -124,6 +125,7 @@ lazy val aide = (project in file("scala/aide"))
   .settings(
     name := "aide",
     scalacOptions ++= commonScalacOptions,
+    libraryDependencies += "org.yaml" % "snakeyaml" % "2.3",
     Compile / mainClass := Some("osui.ide.Aide"),
     fork := true,
     // AppKit's event loop must run on the process main thread.

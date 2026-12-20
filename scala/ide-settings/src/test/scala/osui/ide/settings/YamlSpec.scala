@@ -4,7 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 /**
- * The hand-written YAML subset against plain documents: the flat and nested
+ * SnakeYAML-backed settings adapter against plain documents: the flat and nested
  * forms, comments, quoting and escapes, and the failures the stores fall back
  * on. The writer's round trip — a dumped document reads back to the same map —
  * is pinned down here too.

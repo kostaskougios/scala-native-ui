@@ -1,20 +1,20 @@
 package osui.ide.settings
 
 import scala.collection.mutable
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml as SnakeYaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import scala.jdk.CollectionConverters.*
 
 /**
- * A hand-written YAML subset — no external dependencies — enough for the IDE's
- * two configuration files: nested maps, scalars and comments.
+ * YAML parsing for the IDE's settings maps, backed by SnakeYAML's safe
+ * constructor. Parsed mappings are flattened to dotted keys for the settings
+ * SPI; sequence items use numeric key segments.
  *
- * The reader ([[parse]]) understands the block-mapping form the settings and
- * keys files are written in: `key: value` lines, nesting by indentation,
- * `#` comments (whole-line or trailing after a space), and single- or
- * double-quoted scalars (with the usual escapes: `\"`, `\\` and `''`). Nested
- * mappings are flattened onto dotted keys (`editor:` over `fontSize: 14` reads
- * as `editor.fontSize`), which is the shape the settings service reports.
- * Anything the subset does not cover — sequences, anchors, multi-line scalars —
- * is a parse failure ([[YamlParseException]]), and the stores fall back to
- * their defaults rather than crash on a file they cannot read.
+ * The parser supports standard YAML documents; mapping paths become dotted
+ * keys (`editor.fontSize`) and sequence positions become numeric segments.
+ * The settings API continues to expose scalar values, while session layouts
+ * use SnakeYAML directly to preserve their nested maps and lists.
  *
  * The writer ([[dump]]) takes the flat dotted-key map and re-nests it, so a
  * saved file reads back through the reader to the same map (the round trip
@@ -34,42 +34,27 @@ object Yaml:
    * content trailing a quoted value.
    */
   def parse(text: String): Map[String, String] =
-    val out = mutable.LinkedHashMap.empty[String, String]
-    // (indent, key segment) pairs, innermost last; the root sentinel at -1 is
-    // never popped, so the stack always has a parent to attach to.
-    val stack = mutable.ArrayBuffer.empty[(Int, String)]
-    stack += ((-1, ""))
-
-    text.split("\n", -1).foreach: rawLine =>
-      val line = rawLine.stripSuffix("\r")
-      // A tab anywhere in the leading whitespace is outside the subset: block
-      // indentation is counted in spaces only.
+    text.split("\n", -1).foreach: line =>
       val leading = line.takeWhile(c => c == ' ' || c == '\t')
       if leading.contains('\t') then throw new YamlParseException("tab in indentation")
-      val indent = leading.length
-      val content = line.drop(indent)
-      if content.isEmpty || content.startsWith("#") then () // blank or comment
-      else
-        val colon = content.indexOf(':')
-        if colon < 0 then
-          throw new YamlParseException(s"expected 'key: value': $content")
-        val key = unquote(content.substring(0, colon).trim)
-        if key.isEmpty then throw new YamlParseException(s"empty key: $content")
-        val value = parseValue(content.substring(colon + 1).trim, content)
-
-        // Attach under the innermost open level shallower than this line's.
-        while stack.length > 1 && stack.last._1 >= indent do stack.remove(stack.length - 1)
-        val prefix = stack.tail.map(_._2).mkString(".")
-        val fullKey = if prefix.isEmpty then key else s"$prefix.$key"
-        out.update(fullKey, value)
-        stack += ((indent, key))
-
-    // A key that another key extends (`editor` over `editor.fontSize`) is a
-    // mapping node, not a value of its own — the empty value it carries is an
-    // artefact of the block form, and reads as no key at all.
-    out.filter { (key, _) =>
-      !out.keys.exists(other => other != key && other.startsWith(s"$key."))
-    }.toMap
+    val out = mutable.LinkedHashMap.empty[String, String]
+    val loader = new SnakeYaml(new SafeConstructor(new LoaderOptions))
+    val document = try loader.load[Any](text)
+    catch case e: org.yaml.snakeyaml.error.YAMLException =>
+      throw new YamlParseException(Option(e.getMessage).getOrElse("invalid YAML"))
+    def visit(value: Any, prefix: String): Unit = value match
+      case null => out.update(prefix, "")
+      case map: java.util.Map[?, ?] =>
+        map.asScala.foreach: (key, child) =>
+          val path = if prefix.isEmpty then key.toString else s"$prefix.${key.toString}"
+          visit(child, path)
+      case seq: java.util.List[?] =>
+        seq.asScala.zipWithIndex.foreach { case (child, index) => visit(child, s"$prefix.$index") }
+      case scalar => out.update(prefix, scalar.toString)
+    document match
+      case null => Map.empty
+      case _: java.util.Map[?, ?] => visit(document, ""); out.toMap
+      case other => throw new YamlParseException(s"expected 'key: value' mapping, got $other")
 
   /**
    * Dump a flat dotted-key map as a nested YAML document: the keys re-nested

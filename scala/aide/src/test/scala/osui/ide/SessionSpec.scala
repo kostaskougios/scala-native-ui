@@ -222,6 +222,9 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       main.setActivePane(secondPane)
       val expectedLayout = main.workspaceSnapshot
       Session.saveWindowLayout(original)
+      val savedYaml = Files.readString(Session.windowLayoutFile, StandardCharsets.UTF_8)
+      savedYaml should include ("children:")
+      savedYaml should not include ("child.count")
 
       val restored = IdeApp.boot()
       Session.start(restored, Seq.empty)
@@ -341,12 +344,12 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
   it should "restore layouts written before recursive workspace persistence" in:
     startApp()
     onUi:
-      freshSettingsDir()
+      val settings = freshSettingsDir()
       val file = Files.createTempFile("aide-session-legacy", ".txt")
       Files.writeString(file, "legacy document", StandardCharsets.UTF_8)
-      Files.createDirectories(Session.windowLayoutFile.getParent)
+      val legacyLayout = settings.resolve("window-layout.properties")
       Files.writeString(
-        Session.windowLayoutFile,
+        legacyLayout,
         s"""window.count=1
            |window.0.x=25
            |window.0.y=35

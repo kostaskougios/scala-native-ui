@@ -21,6 +21,10 @@
   command-line project path and verifies both remain in the restored tree.
 - [x] The macOS JNI library remains an explicit native build step; native
   source changes require running `macos/build-native.sh` before launching.
+- [x] Store layouts in readable `window-layout.yaml` maps and lists, without
+  generated node IDs or `child.count`; continue loading legacy
+  `window-layout.properties` files and migrate them on the next save.
+- [x] Use SnakeYAML for settings/theme parsing and session layout loading.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
   panel implementation.
 - [x] Verify with the AIDE integration specs and `sbt test`.
@@ -99,8 +103,8 @@ ObjC + JNI), and tested before the IDE builds on it.
 
 ### 3.1 Settings plugin (`scala/ide-settings`)
 
-- [x] Minimal YAML reader/writer (hand-written, no external deps; nested maps,
-  scalars, comments) — enough for settings + key bindings
+- [x] YAML reader/writer backed by SnakeYAML; settings maps are exposed as
+  dotted scalar keys while session layouts retain nested maps and sequences
 - [x] `~/.aide/settings.yaml` store: load, save, register with the core host
 - [x] Auto-reload: poll the file's mtime with `UiTimer`; on change, re-read
   and notify subscribers (user-editable file must not need a restart)

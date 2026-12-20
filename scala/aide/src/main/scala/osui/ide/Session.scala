@@ -8,6 +8,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.Properties
+import java.util.LinkedHashMap
+import java.util.ArrayList
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml as SnakeYaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.representer.Representer
 import scala.util.control.NonFatal
 
 /**
@@ -34,7 +41,8 @@ object Session:
     settingsDirectory.resolve("last-project")
 
   /** The saved layout of IDE windows. */
-  def windowLayoutFile: Path = settingsDirectory.resolve("window-layout.properties")
+  def windowLayoutFile: Path = settingsDirectory.resolve("window-layout.yaml")
+  private def legacyWindowLayoutFile: Path = settingsDirectory.resolve("window-layout.properties")
 
   private def settingsDirectory: Path =
     sys.props
@@ -76,72 +84,116 @@ object Session:
   /** Save the current windows, tabs, panel assignments and dirty buffers. */
   def saveWindowLayout(app: IdeApp): Unit =
     try
-      val properties = new Properties()
-      val windows = app.windows
-      properties.setProperty("window.count", windows.length.toString)
-      properties.setProperty("layout.version", "2")
-      val closedPanels = app.panels.filter(_.closed).map(_.id)
-      properties.setProperty("closed.panel.count", closedPanels.length.toString)
-      closedPanels.zipWithIndex.foreach: (id, index) =>
-        properties.setProperty(s"closed.panel.$index", id)
-      windows.zipWithIndex.foreach: (win, windowIndex) =>
-        val prefix = s"window.$windowIndex."
-        val bounds = win.window.bounds
-        properties.setProperty(prefix + "x", bounds.x.toString)
-        properties.setProperty(prefix + "y", bounds.y.toString)
-        properties.setProperty(prefix + "width", bounds.width.toString)
-        properties.setProperty(prefix + "height", bounds.height.toString)
-        properties.setProperty(prefix + "panelsOnly", win.isPanelsOnly.toString)
-        var nextNodeId = 0
-        def writeNode(node: IdeApp.WorkspaceNode): Int =
-          val nodeId = nextNodeId
-          nextNodeId += 1
-          val nodePrefix = prefix + s"node.$nodeId."
-          node match
-            case split: IdeApp.WorkspaceSplit =>
-              properties.setProperty(nodePrefix + "type", "split")
-              properties.setProperty(nodePrefix + "orientation", split.orientation.jniValue.toString)
-              properties.setProperty(nodePrefix + "divider", split.dividerPosition.toString)
-              properties.setProperty(nodePrefix + "child.count", split.children.length.toString)
-              split.children.zipWithIndex.foreach: (child, index) =>
-                val childId = writeNode(child)
-                properties.setProperty(nodePrefix + s"child.$index", childId.toString)
-            case pane: IdeApp.WorkspacePaneLayout =>
-              properties.setProperty(nodePrefix + "type", "pane")
-              properties.setProperty(nodePrefix + "panel.count", pane.panelIds.length.toString)
-              pane.panelIds.zipWithIndex.foreach: (id, index) =>
-                properties.setProperty(nodePrefix + s"panel.$index", id)
-              properties.setProperty(nodePrefix + "panel.selected", pane.selectedPanel.toString)
-              properties.setProperty(nodePrefix + "panel.group", pane.hasPanelGroup.toString)
-              properties.setProperty(nodePrefix + "active", pane.active.toString)
-              properties.setProperty(nodePrefix + "view", pane.selectedView.getOrElse(""))
-              properties.setProperty(nodePrefix + "editor.present", pane.editor.isDefined.toString)
-              pane.editor.foreach: editor =>
-                properties.setProperty(nodePrefix + "tab.count", editor.tabs.length.toString)
-                properties.setProperty(nodePrefix + "tab.selected", editor.selectedTab.toString)
-                editor.tabs.zipWithIndex.foreach: (tab, index) =>
-                  val tabPrefix = nodePrefix + s"tab.$index."
-                  tab.path.foreach(path => properties.setProperty(tabPrefix + "path", path))
-                  tab.text.foreach(text => properties.setProperty(tabPrefix + "text", text))
-                  properties.setProperty(tabPrefix + "dirty", tab.dirty.toString)
-          nodeId
-        val rootId = writeNode(win.workspaceSnapshot)
-        properties.setProperty(prefix + "node.root", rootId.toString)
-        properties.setProperty(prefix + "node.count", nextNodeId.toString)
+      val windows = app.windows.map: win =>
+        val b = win.window.bounds
+        Map(
+          "bounds" -> Map("x" -> b.x, "y" -> b.y, "width" -> b.width, "height" -> b.height),
+          "panelsOnly" -> win.isPanelsOnly,
+          "workspace" -> writeNode(win.workspaceSnapshot)
+        )
+      val document = Map(
+        "version" -> 1,
+        "closedPanels" -> app.panels.filter(_.closed).map(_.id),
+        "windows" -> windows
+      )
       Files.createDirectories(windowLayoutFile.getParent)
-      val output = Files.newOutputStream(windowLayoutFile)
-      try properties.store(output, "AIDE window layout")
-      finally output.close()
+      Files.writeString(windowLayoutFile, yaml.dump(javaValue(document)), StandardCharsets.UTF_8)
     catch
       case t if NonFatal(t) =>
         app.reportError(s"could not save window layout: ${describe(t)}")
 
+  private def writeNode(node: IdeApp.WorkspaceNode): Map[String, Any] = node match
+    case split: IdeApp.WorkspaceSplit =>
+      Map("type" -> "split", "orientation" -> split.orientation.jniValue,
+        "divider" -> split.dividerPosition, "children" -> split.children.map(writeNode))
+    case pane: IdeApp.WorkspacePaneLayout =>
+      val base = Map[String, Any]("type" -> "pane", "panels" -> pane.panelIds,
+        "selectedPanel" -> pane.selectedPanel, "panelGroup" -> pane.hasPanelGroup,
+        "active" -> pane.active, "selectedView" -> pane.selectedView.getOrElse(""))
+      base ++ pane.editor.map: editor =>
+        "editor" -> Map("selectedTab" -> editor.selectedTab, "tabs" -> editor.tabs.map: tab =>
+          Map("dirty" -> tab.dirty) ++ tab.path.map("path" -> _) ++ tab.text.map("text" -> _))
+
+  private val yamlLoaderOptions = new LoaderOptions
+  private val yamlDumperOptions = new DumperOptions
+  private val yaml = new SnakeYaml(new SafeConstructor(yamlLoaderOptions),
+    new Representer(yamlDumperOptions), yamlDumperOptions, yamlLoaderOptions)
+
+  private def javaValue(value: Any): AnyRef = value match
+    case map: Map[?, ?] =>
+      val result = new LinkedHashMap[String, Object]()
+      map.foreach((key, child) => result.put(key.toString, javaValue(child)))
+      result
+    case seq: Seq[?] =>
+      val result = new ArrayList[Object]()
+      seq.foreach(child => result.add(javaValue(child)))
+      result
+    case null => null
+    case scalar: AnyRef => scalar
+    case scalar => scalar.toString
+
   /** Load the saved workspace, reporting malformed or unreadable state. */
   private[ide] def loadWindowLayout(app: IdeApp): Option[Seq[IdeApp.WindowLayout]] =
-    if !Files.exists(windowLayoutFile) then return None
+    if Files.exists(windowLayoutFile) then
+      try Some(readYamlLayout(Files.readString(windowLayoutFile, StandardCharsets.UTF_8)))
+      catch
+        case t if NonFatal(t) =>
+          app.reportError(s"could not restore window layout: ${describe(t)}")
+          None
+    else loadLegacyWindowLayout(app)
+
+  private def readYamlLayout(text: String): Seq[IdeApp.WindowLayout] =
+    val root = asMap(yaml.load[Any](text))
+    val closed = asSeq(root.getOrElse("closedPanels", Seq.empty)).map(_.toString)
+    asSeq(root("windows")).map: rawWindow =>
+      val win = asMap(rawWindow)
+      val bounds = asMap(win("bounds"))
+      IdeApp.WindowLayout(
+        osui.common.Rectangle(int(bounds("x")), int(bounds("y")), int(bounds("width")), int(bounds("height"))),
+        0, Seq.empty, Seq.empty, -1, bool(win("panelsOnly")), Some(readNode(win("workspace"))), closed
+      )
+
+  private def readNode(raw: Any): IdeApp.WorkspaceNode =
+    val node = asMap(raw)
+    node("type").toString match
+      case "split" =>
+        val orientation = osui.common.SplitOrientation.values.find(_.jniValue == int(node("orientation")))
+          .getOrElse(throw new IllegalArgumentException("invalid split orientation"))
+        IdeApp.WorkspaceSplit(orientation, int(node("divider")), asSeq(node("children")).map(readNode))
+      case "pane" =>
+        val editor = node.get("editor").map: rawEditor =>
+          val e = asMap(rawEditor)
+          IdeApp.WorkspaceEditorGroup(asSeq(e("tabs")).map: rawTab =>
+            val tab = asMap(rawTab)
+            IdeApp.WindowTab(tab.get("path").map(_.toString),
+              tab.get("text").map(_.toString), bool(tab("dirty")))
+          , int(e("selectedTab")))
+        IdeApp.WorkspacePaneLayout(asSeq(node("panels")).map(_.toString), int(node("selectedPanel")),
+          bool(node("panelGroup")), editor, Option(node("selectedView").toString).filter(_.nonEmpty), bool(node("active")))
+      case other => throw new IllegalArgumentException(s"unknown workspace node type: $other")
+
+  private def asMap(value: Any): Map[String, Any] = value match
+    case map: java.util.Map[?, ?] =>
+      import scala.jdk.CollectionConverters.*
+      map.asScala.iterator.map((k, v) => k.toString -> v).toMap
+    case other => throw new IllegalArgumentException(s"expected YAML mapping, got $other")
+
+  private def asSeq(value: Any): Seq[Any] = value match
+    case seq: java.util.List[?] =>
+      import scala.jdk.CollectionConverters.*
+      seq.asScala.toSeq
+    case seq: Seq[?] => seq
+    case other => throw new IllegalArgumentException(s"expected YAML sequence, got $other")
+
+  private def int(value: Any): Int = value.toString.toInt
+  private def bool(value: Any): Boolean = value.toString.toBoolean
+
+  /** Read old flat properties layouts once, then the next save writes YAML. */
+  private def loadLegacyWindowLayout(app: IdeApp): Option[Seq[IdeApp.WindowLayout]] =
+    if !Files.exists(legacyWindowLayoutFile) then return None
     try
       val properties = new Properties()
-      val input = Files.newInputStream(windowLayoutFile)
+      val input = Files.newInputStream(legacyWindowLayoutFile)
       try properties.load(input)
       finally input.close()
       val count = readCount(properties, "window.count")
