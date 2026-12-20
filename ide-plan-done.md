@@ -14,8 +14,8 @@
 - [x] Route AppKit termination requests, including Quit from the dock icon,
   into AIDE's normal shutdown path; forward the Dock Apple event to AppKit
   so it completes the termination after the event pump stops.
-- [x] Build the macOS JNI library from sbt resource generation, so `sbt
-  aide/run` uses native source changes instead of a stale ignored dylib.
+- [x] The macOS JNI library remains an explicit native build step; native
+  source changes require running `macos/build-native.sh` before launching.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
   panel implementation.
 - [x] Verify with the AIDE integration specs and `sbt test`.

@@ -118,18 +118,18 @@
   (void)replyEvent;
   // The Dock delivers Quit as the kAEQuitApplication Apple event. A custom
   // event pump does not service NSApplication's normal termination flow, so
-  // forward the request to NSApplication, which lets the delegate stop the
-  // pump and then approve AppKit's termination.
+  // stop the custom pump only. AIDE's main method then saves the session and
+  // shuts down plugins before the process exits.
   g_loopRunning = 0;
-  [NSApp terminate:nil];
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
   (void)sender;
   // Ask the polling pump to return so Aide.main can save the session and
-  // unload plugins, then let AppKit complete the termination it requested.
+  // unload plugins. Cancel AppKit's process-level termination request until
+  // that orderly shutdown has run.
   g_loopRunning = 0;
-  return NSTerminateNow;
+  return NSTerminateCancel;
 }
 @end
 
