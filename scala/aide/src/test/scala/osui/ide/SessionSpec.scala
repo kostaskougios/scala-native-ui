@@ -215,6 +215,28 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       window.panes.head.panelStack.selectedIndex shouldBe
         window.panes.head.panelStack.children.indexOf(fileTree.content.get)
 
+  it should "move the Editor view between the center and bottom of the default workspace" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val app = IdeApp.boot()
+      Session.start(app, Seq.empty)
+      val window = app.windows.head
+      val group = window.editorGroups.head
+      val editor = group.active.get
+      val payload = group.surfaceId
+      val bottom = window.panes.last
+      val center = window.panes(1)
+
+      val (bottomX, bottomY) = window.paneCenter(bottom)
+      Ui.simulateWindowDrop(window.window, payload, bottomX, bottomY)
+      window.editorTabsFor(editor).map(_.pane) shouldBe Some(bottom)
+
+      val bottomPayload = bottom.editorTabs.get.surfaceId
+      val (centerX, centerY) = window.paneCenter(center)
+      Ui.simulateWindowDrop(window.window, bottomPayload, centerX, centerY)
+      window.editorTabsFor(editor).map(_.pane) shouldBe Some(center)
+
   it should "restore window bounds, detached panels, tabs and dirty buffers" in:
     startApp()
     onUi:

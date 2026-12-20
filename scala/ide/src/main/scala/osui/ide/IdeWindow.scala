@@ -416,7 +416,11 @@ final class IdeWindow private[ide] (
           else None
         .nextOption()
 
-    descend(rootNode, x, y).getOrElse(activePane)
+    // Split views use a top-origin coordinate system. Window drops arrive in
+    // the content view's bottom-origin coordinates, so flip y once at the
+    // root before descending through nested split frames.
+    val splitY = window.bounds.height - y
+    descend(rootNode, x, splitY).getOrElse(activePane)
 
   private[ide] def paneCenter(pane: WorkspacePane): (Int, Int) =
     def find(node: LayoutNode, originX: Int, originY: Int): Option[(Int, Int)] = node match
@@ -429,9 +433,10 @@ final class IdeWindow private[ide] (
           val bounds = child.component.bounds
           find(child, originX + bounds.x, originY + bounds.y)
         .nextOption()
-    find(rootNode, 0, 0).getOrElse(
+    val (x, splitY) = find(rootNode, 0, 0).getOrElse(
       throw new IllegalArgumentException("pane is not in this window")
     )
+    (x, window.bounds.height - splitY)
 
   private def leaves(node: LayoutNode): Seq[WorkspacePane] = node match
     case PaneNode(pane) => Seq(pane)
