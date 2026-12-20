@@ -1,3 +1,5 @@
+import scala.sys.process.Process
+
 ThisBuild / organization := "osui"
 ThisBuild / version := "0.1.0-SNAPSHOT"
 ThisBuild / scalaVersion := "3.9.0"
@@ -38,6 +40,13 @@ lazy val macos = (project in file("scala/macos"))
   .settings(
     name := "os-ui-macos",
     scalacOptions ++= commonScalacOptions,
+    Compile / resourceGenerators += Def.task {
+      val root = baseDirectory.value.getParentFile.getParentFile
+      val script = root / "macos" / "build-native.sh"
+      val exitCode = Process(Seq(script.getAbsolutePath), root).!
+      if exitCode != 0 then sys.error(s"native macOS library build failed: $exitCode")
+      Seq.empty[File]
+    }.taskValue,
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
     Test / fork := true,
     Test / javaOptions ++= nativeJvmOptions.value

@@ -12,7 +12,10 @@
   created after theme changes; derive active pane headers from the theme
   instead of a fixed blue palette.
 - [x] Route AppKit termination requests, including Quit from the dock icon,
-  into AIDE's normal shutdown path.
+  into AIDE's normal shutdown path; forward the Dock Apple event to AppKit
+  so it completes the termination after the event pump stops.
+- [x] Build the macOS JNI library from sbt resource generation, so `sbt
+  aide/run` uses native source changes instead of a stale ignored dylib.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
   panel implementation.
 - [x] Verify with the AIDE integration specs and `sbt test`.
