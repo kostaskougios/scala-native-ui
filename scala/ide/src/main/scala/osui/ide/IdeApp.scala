@@ -668,6 +668,10 @@ final class IdeApp private[ide] () extends IdeHost:
       val (bg, fg) = paletteFor(win, theme)
       win.panes.foreach(_.setActive(false))
       win.activePane.setActive(true)
+      win.panes.foreach: pane =>
+        val (paneBackground, _) = paletteFor(win, theme)
+        pane.component.backgroundColor_=(paneBackground)
+        pane.panelGroup.foreach(_.component.backgroundColor_=(paneBackground))
       win.editorGroups.foreach: tabs =>
         tabs.strip.setPalette(bg, fg)
         tabs.editors.foreach: ed =>
@@ -733,6 +737,9 @@ final class IdeApp private[ide] () extends IdeHost:
   private[ide] def paneHeaderPalette(win: IdeWindow, active: Boolean): (Rgb, Rgb) =
     if active then (activePaneBackground, activePaneForeground)
     else paletteFor(win, activeTheme)
+
+  private[ide] def surfacePalette(win: IdeWindow): (Rgb, Rgb) =
+    paletteFor(win, activeTheme)
 
   // --- themes menu ------------------------------------------------------------------------
 

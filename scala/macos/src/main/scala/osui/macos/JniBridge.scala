@@ -1389,6 +1389,7 @@ class JniBridge:
   // events of its own. `enabled` is the user intent remembered natively: the
   // NSBox is an NSView, not an NSControl, so it has no native disabled state.
   @native def nPanelCreate(parent: Long, x: Int, y: Int, w: Int, h: Int): Long
+  @native def nPanelSetBackground(handle: Long, red: Double, green: Double, blue: Double, alpha: Double): Unit
   @native def nPanelSetEnabled(handle: Long, enabled: Boolean): Unit
   @native def nPanelIsEnabled(handle: Long): Boolean
   @native def nPanelSetVisible(handle: Long, visible: Boolean): Unit

@@ -1563,6 +1563,8 @@ JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nSimulateSearchFieldSearch(JNIE
  * own. The handle is the NSBox. */
 JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobject thiz,
     jlong parent, jint x, jint y, jint w, jint h);
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetBackground(JNIEnv *env, jobject thiz,
+    jlong handle, jdouble red, jdouble green, jdouble blue, jdouble alpha);
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetEnabled(JNIEnv *env, jobject thiz,
     jlong handle, jboolean enabled);
 JNIEXPORT jboolean JNICALL Java_osui_macos_JniBridge_nPanelIsEnabled(JNIEnv *env,

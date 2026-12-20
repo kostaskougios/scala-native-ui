@@ -55,6 +55,8 @@ private[ide] final class WorkspacePane(
     panelGroupRef.getOrElse:
       val group = new PanelGroup(Panel.create(viewStack, viewStack.bounds))
       panelGroupRef = Some(group)
+      val (background, _) = window.app.surfacePalette(window)
+      group.component.backgroundColor_=(background)
       addView("Panels", group.component)
       group
 
@@ -100,6 +102,9 @@ private[ide] final class WorkspacePane(
     component.dispose()
 
   private[ide] def setActive(active: Boolean): Unit =
+    val (surfaceBackground, _) = window.app.surfacePalette(window)
+    component.backgroundColor_=(surfaceBackground)
+    panelGroupRef.foreach(_.component.backgroundColor_=(surfaceBackground))
     val (background, foreground) = window.app.paneHeaderPalette(window, active)
     viewTabs.setPalette(background, foreground)
     panelGroupRef.foreach(_.panelTabs.setPalette(background, foreground))

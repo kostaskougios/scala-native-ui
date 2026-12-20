@@ -1,6 +1,7 @@
 package osui.ui
 
 import osui.common.Rectangle
+import osui.common.Rgb
 import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.UiContextMenu
@@ -39,6 +40,9 @@ class Panel private[osui] (
     super.dispose()
 
   override def id: Long = componentId
+  /** Set the surface fill used by the panel container. */
+  def backgroundColor_=(color: Rgb): Unit =
+    bridge.nPanelSetBackground(nativeHandle, color.red, color.green, color.blue, color.alpha)
   override def accessibilityLabel: String = bridge.nAccessibilityGetLabel(nativeHandle)
   override def accessibilityLabel_=(s: String): Unit = bridge.nAccessibilitySetLabel(nativeHandle, s)
   override def accessibilityRole: String = bridge.nAccessibilityGetRole(nativeHandle)

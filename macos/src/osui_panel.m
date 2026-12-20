@@ -118,6 +118,19 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nPanelCreate(JNIEnv *env, jobj
   return (jlong)(intptr_t)box;
 }
 
+JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetBackground(JNIEnv *env,
+    jobject thiz, jlong handle, jdouble red, jdouble green, jdouble blue, jdouble alpha) {
+  (void)env;
+  (void)thiz;
+  NSBox *box = (NSBox *)(intptr_t)handle;
+  if (!box) return;
+  osui_on_main(^{
+    [box setBoxType:NSBoxCustom];
+    [box setFillColor:[NSColor colorWithSRGBRed:red green:green blue:blue alpha:alpha]];
+    [box setNeedsDisplay:YES];
+  });
+}
+
 // The box has no native enabled state (it is an NSView, not an NSControl),
 // so `enabled` is the user intent remembered on the target.
 JNIEXPORT void JNICALL Java_osui_macos_JniBridge_nPanelSetEnabled(JNIEnv *env, jobject thiz,
