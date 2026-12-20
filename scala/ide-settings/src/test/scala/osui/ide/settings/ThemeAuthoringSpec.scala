@@ -118,7 +118,9 @@ class ThemeAuthoringSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEa
         app.activeTheme.id == "aurora" &&
         win.window.appearance == Appearance.Dark &&
         rgbClose(app.activeTheme.background, Rgb(0.1, 0.2, 0.3)) &&
-        rgbClose(app.activeTheme.foreground, Rgb(0.9, 0.8, 0.7))
+        rgbClose(app.activeTheme.foreground, Rgb(0.9, 0.8, 0.7)) &&
+        rgbClose(app.activeEditor.get.textArea.backgroundColor, Rgb(0.1, 0.2, 0.3)) &&
+        rgbClose(app.activeEditor.get.textArea.foregroundColor, Rgb(0.9, 0.8, 0.7))
       }
       onUi:
         val area = app.activeEditor.get.textArea
