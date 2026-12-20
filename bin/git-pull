@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+before=$(git rev-parse HEAD)
+
+git pull "$@"
+after=$(git rev-parse HEAD)
+
+if [ "$before" = "$after" ]; then
+  printf '%s\n' 'No commits pulled; nothing to build.'
+  exit 0
+fi
+
+changed=$(git diff --name-only "$before" "$after")
+
+if printf '%s\n' "$changed" | grep -Eq '^macos/src/.*\.(m|h)$|^macos/build-native\.sh$'; then
+  printf '%s\n' 'Native sources changed; rebuilding the macOS JNI library.'
+  ./macos/build-native.sh
+fi
+
+if printf '%s\n' "$changed" | grep -Eq '\.scala$'; then
+  printf '%s\n' 'Scala sources changed; compiling the project.'
+  sbt compile
+fi
