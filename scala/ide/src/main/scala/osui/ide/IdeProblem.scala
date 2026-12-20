@@ -17,6 +17,10 @@ final case class IdeProblem(
     offset: Option[Int] = None
 )
 
+/** A plugin callback for activating one of its Problems rows. */
+trait ProblemHandler:
+  def onProblemActivated(problem: IdeProblem): Unit
+
 /** Default location for a plugin panel when AIDE creates its first workspace. */
 enum PanelPlacement:
   case Left, Bottom

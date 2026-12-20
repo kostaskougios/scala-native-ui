@@ -148,6 +148,7 @@ final class IdeApp private[ide] () extends IdeHost:
 
   /** Problems grouped by reporting plugin and document identity. */
   private val problemBuckets = mutable.LinkedHashMap.empty[(String, String), Seq[IdeProblem]]
+  private val problemHandlers = mutable.LinkedHashMap.empty[String, ProblemHandler]
   private val problemListeners = mutable.LinkedHashMap.empty[Long, Seq[IdeProblem] => Unit]
   private val problemLock = new Object
   private var problemListenerId = 0L
@@ -1372,6 +1373,17 @@ final class IdeApp private[ide] () extends IdeHost:
 
   override def offProblemsChanged(subscription: Subscription): Unit = problemLock.synchronized:
     problemListeners.remove(subscription.handle)
+
+  override def registerProblemHandler(source: String, handler: ProblemHandler): Unit =
+    if source == null || source.trim.isEmpty || handler == null then
+      reportError("problem handler registration requires a source and handler")
+    else synchronized(problemHandlers.update(source, handler))
+
+  override def activateProblem(problem: IdeProblem): Unit =
+    val handler = synchronized(problemHandlers.get(problem.source))
+    handler match
+      case Some(value) => value.onProblemActivated(problem)
+      case None => reportInfo(s"no handler is registered for '${problem.source}' problems")
 
   /**
     * Show the About alert — the application menu's one content item.

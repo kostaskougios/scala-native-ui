@@ -184,3 +184,9 @@ trait IdeHost:
 
   /** Remove all diagnostics reported by `source` for `documentId`. */
   def clearProblems(source: String, documentId: String): Unit
+
+  /** Register the plugin that owns `source` to handle activated Problems rows. */
+  def registerProblemHandler(source: String, handler: ProblemHandler): Unit
+
+  /** Route an activated Problems row back to its source plugin. */
+  def activateProblem(problem: IdeProblem): Unit

@@ -47,6 +47,8 @@ class XmlMenuWiringSpec extends AnyFlatSpec with Matchers:
     config.highlighter shouldBe defined
     config.completer shouldBe defined
     config.completionTriggers should contain ("<")
+    host.problemHandlerSource shouldBe Some(XmlPlugin.PluginId)
+    host.problemHandler shouldBe defined
 
   it should "hang a Format submenu off the Edit menu" in:
     val host = RecordingHost()
@@ -98,6 +100,8 @@ private final class RecordingHost extends IdeHost:
 
   /** Command ids run so far — what a menu line's activation reaches. */
   val ranCommands = mutable.ArrayBuffer.empty[String]
+  var problemHandler: Option[osui.ide.ProblemHandler] = None
+  var problemHandlerSource: Option[String] = None
 
   val registry = CommandRegistry()
   override val dockableSurfaces = new osui.ide.DockableSurfaceRegistry
@@ -157,6 +161,10 @@ private final class RecordingHost extends IdeHost:
   override def offProblemsChanged(subscription: osui.common.Subscription): Unit =
     unused("offProblemsChanged")
   override def clearProblems(source: String, documentId: String): Unit = unused("clearProblems")
+  override def registerProblemHandler(source: String, handler: osui.ide.ProblemHandler): Unit =
+    problemHandlerSource = Some(source)
+    problemHandler = Some(handler)
+  override def activateProblem(problem: IdeProblem): Unit = unused("activateProblem")
 
   private def unused(name: String): Nothing =
     throw new UnsupportedOperationException(s"the XML plugin must not use $name")

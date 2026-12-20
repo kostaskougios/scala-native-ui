@@ -4,6 +4,8 @@ import osui.ide.EditorConfig
 import osui.ide.FileEditor
 import osui.ide.IdeHost
 import osui.ide.IdePlugin
+import osui.ide.IdeProblem
+import osui.ide.ProblemHandler
 
 /**
  * The XML plugin: the `.xml` extension registered with the editor framework —
@@ -24,6 +26,10 @@ final class XmlPlugin extends IdePlugin:
 
   override def onLoad(host: IdeHost): Unit =
     host.registerFileEditor(XmlPlugin.Extension, XmlPlugin.config)
+    host.registerProblemHandler(XmlPlugin.PluginId, new ProblemHandler:
+      override def onProblemActivated(problem: IdeProblem): Unit =
+        navigateToProblem(problem, host)
+    )
     host.registerEditorAction(
       XmlPlugin.PrettyCommand, "",
       editor => applyFormat(editor, XmlFormatter.pretty, host)
@@ -33,6 +39,20 @@ final class XmlPlugin extends IdePlugin:
       editor => applyFormat(editor, XmlFormatter.reindent, host)
     )
     addFormatMenu(host)
+
+  /** Open the diagnostic's document and place the caret at its source range. */
+  private def navigateToProblem(problem: IdeProblem, host: IdeHost): Unit =
+    problem.path.foreach: path =>
+      host.openFile(path)
+      host.activeEditor.filter(_.path.contains(path)).foreach: editor =>
+        val offset = problem.offset.getOrElse:
+          val lineStart = problem.line.filter(_ > 0).map: line =>
+            val starts = editor.text.indices.filter(i => editor.text.charAt(i) == '\n')
+            starts.lift(line - 2).map(_ + 1).getOrElse(0)
+          .getOrElse(0)
+          lineStart + problem.column.filter(_ > 0).map(_ - 1).getOrElse(0)
+        val caret = math.max(0, math.min(offset, editor.text.length))
+        editor.textArea.setSelection(caret, caret)
 
   /** The "Format" submenu under Edit, its lines running the format commands. */
   private def addFormatMenu(host: IdeHost): Unit =

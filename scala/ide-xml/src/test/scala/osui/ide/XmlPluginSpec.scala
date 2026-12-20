@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ui.Ui
+import osui.ide.xml.XmlPlugin
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -104,7 +105,7 @@ class XmlPluginSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       editor.loadFile(file)
 
       app.problems should have length 1
-      app.problems.head.source shouldBe "XML"
+      app.problems.head.source shouldBe XmlPlugin.PluginId
       app.problems.head.path shouldBe Some(file)
       app.problems.head.message should include ("does not match")
       app.problems.head.line shouldBe Some(1)

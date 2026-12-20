@@ -1,5 +1,7 @@
 package osui.ide.problems
 
+import osui.common.ItemActivatedEvent
+import osui.common.TreeNode
 import osui.common.UiComponent
 import osui.common.UiContainer
 import osui.common.Subscription
@@ -11,7 +13,7 @@ import osui.ide.IdeViewProvider
 import osui.ide.PanelPlacement
 import osui.ide.ProblemSeverity
 import osui.ide.IdeWindow
-import osui.ui.ListBox
+import osui.ui.Tree
 
 import scala.collection.mutable
 
@@ -27,11 +29,12 @@ final class ProblemsPlugin extends IdePlugin:
   private var instanceCounter = 0L
 
   private final class Instance(val panelId: String):
-    @volatile var list: Option[ListBox] = None
+    @volatile var tree: Option[Tree] = None
+    @volatile var problems: Seq[IdeProblem] = Seq.empty
     lazy val panel: IdePanel =
       val created = new IdePanel(panelId, ProblemsPlugin.PanelTitle, stack => createContent(this, stack))
       created.initialPlacement = PanelPlacement.Bottom
-      created.setCloseHook(() => list = None)
+      created.setCloseHook(() => tree = None)
       created
 
   override def onLoad(host: IdeHost): Unit =
@@ -54,7 +57,7 @@ final class ProblemsPlugin extends IdePlugin:
     for h <- host; s <- subscription do h.offProblemsChanged(s)
     subscription = None
     instanceLock.synchronized:
-      instances.foreach(_.list = None)
+      instances.foreach(_.tree = None)
       instances.clear()
     host = None
 
@@ -74,16 +77,21 @@ final class ProblemsPlugin extends IdePlugin:
       createInstance(id).panel
 
   private def createContent(instance: Instance, parent: UiContainer): UiComponent =
-    val list = ListBox.create(Nil, parent, IdeWindow.PanelArea)
-    instance.list = Some(list)
+    val tree = Tree.create(Nil, parent, IdeWindow.PanelArea)
+    tree.onItemActivated(event => activate(instance, event))
+    instance.tree = Some(tree)
     render(instance, host.fold(Seq.empty[IdeProblem])(_.problems))
-    list
+    tree
 
   private def renderAll(problems: Seq[IdeProblem]): Unit =
     instanceLock.synchronized(instances.toSeq).foreach(render(_, problems))
 
   private def render(instance: Instance, problems: Seq[IdeProblem]): Unit =
-    instance.list.foreach(_.setItems(problems.map(format)))
+    instance.problems = problems
+    instance.tree.foreach(_.setNodes(problems.map(problem => TreeNode(format(problem), -1))))
+
+  private def activate(instance: Instance, event: ItemActivatedEvent): Unit =
+    instance.problems.lift(event.index).foreach(problem => host.foreach(_.activateProblem(problem)))
 
   private def format(problem: IdeProblem): String =
     val position = problem.path.map(_.getFileName.toString).toSeq ++

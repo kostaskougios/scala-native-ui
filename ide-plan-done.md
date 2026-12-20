@@ -4,6 +4,7 @@
 
 - [x] Keep the remaining panel selected when closing the active panel tab, so
   closing Output leaves the File Tree visible.
+- [x] Remove an empty `Panels` view when its view tab is closed.
 - [x] Require an actual pointer drag before transferring a tab; small mouse
   movement during a click no longer closes or moves a view.
 - [x] Convert bottom-origin window drop coordinates to the split tree's
@@ -27,7 +28,9 @@
   command-line project path and verifies both remain in the restored tree.
 - [x] Add the `problems` plugin module and a shared host diagnostic API so
   plugins can publish, replace and clear problems; XML edits report structural
-  errors with file and line information.
+  errors with file and line information. Every problem retains its reporting
+  plugin ID, and activating a Problems row routes it back to that plugin;
+  XML opens the diagnostic file and places the caret at the reported offset.
 - [x] On a first launch without saved layout, place the project panels on the
   left, the editor in the larger middle pane and Problems in a bottom pane.
   Saved layouts continue to restore their saved placements.

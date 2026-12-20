@@ -9,7 +9,7 @@ import scala.collection.mutable
 
 /** Reports structural XML errors using the same forgiving scanner as the editor. */
 object XmlAnalyzer extends DocumentAnalyzer:
-  override val source: String = "XML"
+  override val source: String = XmlPlugin.PluginId
 
   override def analyze(text: String, path: Option[Path]): Seq[IdeProblem] =
     val open = mutable.ArrayBuffer.empty[XmlTag]

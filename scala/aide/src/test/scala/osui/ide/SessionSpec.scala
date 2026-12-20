@@ -5,6 +5,7 @@ import org.scalatest.BeforeAndAfterEach
 import org.scalatest.matchers.should.Matchers
 import osui.ide.files.FileTreePlugin
 import osui.ide.problems.ProblemsPlugin
+import osui.ide.xml.XmlPlugin
 import osui.ui.MenuItem
 import osui.ui.Ui
 import osui.common.Rectangle
@@ -168,12 +169,54 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       app.panels.find(_.id == ProblemsPlugin.PanelId).get.pane shouldBe Some(window.panes.last)
       app.menu("View").get.items.map(_.title) should contain (ProblemsPlugin.PanelTitle)
       val problems = app.panels.find(_.id == ProblemsPlugin.PanelId).get.content.get
-        .asInstanceOf[osui.ui.ListBox]
+        .asInstanceOf[osui.ui.Tree]
       app.reportProblem(IdeProblem("test-plugin", "example diagnostic"))
-      problems.items should contain ("Error  test-plugin  example diagnostic")
+      problems.nodes.map(_.label) should contain ("Error  test-plugin  example diagnostic")
       window.split.orientation shouldBe SplitOrientation.Horizontal
       window.splitNodes.find(_.orientation == SplitOrientation.Vertical).get.dividerPosition should
         be > window.window.bounds.height / 2
+
+  it should "route an activated XML problem to its plugin and select the error line" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val app = IdeApp.boot()
+      val window = app.openWindow()
+      val file = Files.createTempFile("aide-problem-navigation", ".xml")
+      Files.writeString(file, "<root>\n  <child></root>", StandardCharsets.UTF_8)
+      window.editorTabs.active.get.loadFile(file)
+
+      val problem = app.problems.find(_.source == XmlPlugin.PluginId).getOrElse(
+        fail("the XML plugin did not report its problem")
+      )
+      problem.line shouldBe Some(2)
+      problem.offset shouldBe defined
+
+      val tree = app.panels.find(_.id == ProblemsPlugin.PanelId).flatMap(_.content)
+        .getOrElse(fail("the Problems tree was not created")).asInstanceOf[osui.ui.Tree]
+      val row = tree.nodes.indexWhere(_.label.contains(XmlPlugin.PluginId))
+      row should be >= 0
+      Ui.simulateTreeActivate(tree, row)
+
+      app.activeEditor.flatMap(_.path) shouldBe Some(file)
+      app.activeEditor.get.textArea.selection.start shouldBe problem.offset.get
+
+  it should "remove an empty Panels view when its view tab is closed" in:
+    startApp()
+    onUi:
+      freshSettingsDir()
+      val app = IdeApp.boot()
+      val window = app.openWindow()
+      val pane = window.panes.head
+      pane.ensureEditorTabs()
+      pane.ensurePanelGroup()
+
+      pane.viewTabStrip.tabs should contain ("Panels")
+      val panelViewIndex = pane.viewTabStrip.tabs.indexOf("Panels")
+      Ui.simulateTabStripClose(pane.viewTabStrip, panelViewIndex)
+
+      pane.viewTabStrip.tabs should not contain "Panels"
+      pane.selectedView shouldBe Some("Editor")
 
   it should "add Problems below the editor when restoring an older saved layout" in:
     startApp()

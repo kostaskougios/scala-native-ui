@@ -111,7 +111,9 @@ private[ide] final class WorkspacePane(
 
   private def closeViewAt(index: Int): Unit =
     views.lift(index).foreach:
-      case View("Panels", _) => window.app.closePanePanels(this)
+      case View("Panels", _) =>
+        if panels.isEmpty then removePanelGroupIfEmpty()
+        else window.app.closePanePanels(this)
       case View("Editor", _) => editorTabsRef.foreach(window.app.closeEditorGroup)
       case _                 => ()
 
