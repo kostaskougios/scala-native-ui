@@ -1,18 +1,35 @@
 # Plan — Cross-OS Scala ↔ Native UI Bridge
 
-This project exposes the native UI toolkit of each OS behind a common Scala API.
-Scala calls native code through **JNI**; each OS module implements the `common`
-traits. Targets: **macOS** (AppKit), **Windows** (Win32), **Linux** (GTK).
+This project exposes native UI through a common Scala API. Scala calls native
+code through **JNI**; each OS module implements the `common` traits. The
+current implementation and sbt build target **macOS** (AppKit). Windows
+(Win32) and Linux (GTK) are future targets and are not currently built.
 
-Legend: `[x]` implemented, `[ ]` not yet implemented.
-
-Status: All currently planned UI library tasks are complete and archived in
-`ui-lib-plan-done.md`. Windows and Linux implementations remain deferred as
+Status: All currently planned macOS UI library tasks are complete and archived
+in `ui-lib-plan-done.md`. Windows and Linux implementations remain deferred as
 specified in `ui-lib-task.md`.
 
 ## Remaining work
 
-No currently planned tasks remain. Add new work items here when a UI gap is identified.
+No currently planned tasks remain. Add new work items here when a UI gap is
+identified.
+
+## Build
+
+The native AppKit/JNI library is built separately from sbt:
+
+```sh
+./macos/build-native.sh
+sbt compile
+sbt test
+sbt examples/run
+```
+
+The script writes `macos/target/libosui_jni.dylib` for the current Mac
+architecture. `sbt compile` and `sbt test` cover the Scala modules aggregated
+by the root project; they do not build the dylib. Tests and examples that load
+native code require that library to exist. The examples project runs
+`osui.examples.LabelExample` by default.
 
 ## Notes / gotchas
 

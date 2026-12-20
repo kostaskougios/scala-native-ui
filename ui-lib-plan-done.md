@@ -1,5 +1,11 @@
 # Done — Cross-OS Scala ↔ Native UI Bridge (archived)
 
+The completed implementation in this archive is macOS-only. The shared Scala
+API is intended for other operating systems, but Windows and Linux modules are
+not currently present in `build.sbt`. The native AppKit/JNI library is built
+separately with `macos/build-native.sh`; sbt builds and tests Scala modules
+only. See [`ui-lib-plan.md`](ui-lib-plan.md) for current build commands.
+
 ## Follow-up fixes
 
 - [x] Dispatch asynchronous JNI callbacks through the registered callback
@@ -22,7 +28,7 @@ Legend: `[x]` implemented.
 - [x] UI-thread marshalling (all UI calls hopped to the main queue)
 - [x] Multiple widgets per window (real content-view container)
 - [x] Scalatest harness (per-module + cross-cutting)
-- [x] Example programs (one per component)
+- [x] Example programs covering the implemented UI widgets and interactions
 - [x] `.gitignore` for sbt / native / macOS artefacts
 
 ## 1. Window / Top-level

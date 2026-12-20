@@ -23,6 +23,8 @@
   source changes require running `macos/build-native.sh` before launching.
 - [x] Store layouts in readable `window-layout.yaml` maps and lists, without
   generated node IDs or `child.count`.
+- [x] Restore saved layouts from YAML. The IDE does not read the retired
+  `window-layout.properties` format.
 - [x] Use SnakeYAML for settings/theme parsing and session layout loading.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
   panel implementation.
@@ -194,8 +196,9 @@ ObjC + JNI), and tested before the IDE builds on it.
 - [x] Persist every IDE window's bounds, divider position, panel placement,
   editor tabs and active tab, including unsaved document contents.
 - [x] Restore saved windows only after plugins have registered their panels;
-  reopen saved project and files, skip stale files safely, and place newly
-  contributed panels in a sensible default window.
+  reopen the saved project and files, skip stale files safely, and place newly
+  contributed panels in a sensible default window. Layout data is stored in
+  `~/.aide/window-layout.yaml` using SnakeYAML.
 - [x] Add tests for multiple-window restoration, detached panels, tab order
   and selection, dirty document recovery, and malformed/stale session data.
 
