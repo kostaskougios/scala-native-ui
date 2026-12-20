@@ -5,6 +5,7 @@
 
 #include "osui_internal.h"
 #include "osui_jni.h"
+#import <Carbon/Carbon.h>
 
 // AppKit window subclass.
 //
@@ -111,6 +112,16 @@
 @end
 
 @implementation OsuiApplicationDelegate
+- (void)handleQuitAppleEvent:(NSAppleEventDescriptor *)event
+             withReplyEvent:(NSAppleEventDescriptor *)replyEvent {
+  (void)event;
+  (void)replyEvent;
+  // The Dock delivers Quit as the kAEQuitApplication Apple event. A custom
+  // event pump does not service NSApplication's normal termination flow, so
+  // handle that event explicitly and let the JVM unwind through its cleanup.
+  g_loopRunning = 0;
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
   (void)sender;
   // AIDE owns a polling event pump rather than NSApplication's run loop.
@@ -133,6 +144,11 @@ JNIEXPORT jlong JNICALL Java_osui_macos_JniBridge_nAppStart(JNIEnv *env, jobject
       [app setActivationPolicy:NSApplicationActivationPolicyRegular];
       if (g_appDelegate == nil) g_appDelegate = [[OsuiApplicationDelegate alloc] init];
       [app setDelegate:g_appDelegate];
+      [[NSAppleEventManager sharedAppleEventManager]
+          setEventHandler:g_appDelegate
+              andSelector:@selector(handleQuitAppleEvent:withReplyEvent:)
+            forEventClass:kCoreEventClass
+               andEventID:kAEQuitApplication];
     }
   });
   return (jlong)(intptr_t)app;
