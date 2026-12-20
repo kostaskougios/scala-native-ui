@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.Properties
 import java.util.LinkedHashMap
 import java.util.ArrayList
 import org.yaml.snakeyaml.DumperOptions
@@ -42,7 +41,6 @@ object Session:
 
   /** The saved layout of IDE windows. */
   def windowLayoutFile: Path = settingsDirectory.resolve("window-layout.yaml")
-  private def legacyWindowLayoutFile: Path = settingsDirectory.resolve("window-layout.properties")
 
   private def settingsDirectory: Path =
     sys.props
@@ -140,7 +138,7 @@ object Session:
         case t if NonFatal(t) =>
           app.reportError(s"could not restore window layout: ${describe(t)}")
           None
-    else loadLegacyWindowLayout(app)
+    else None
 
   private def readYamlLayout(text: String): Seq[IdeApp.WindowLayout] =
     val root = asMap(yaml.load[Any](text))
@@ -187,145 +185,6 @@ object Session:
 
   private def int(value: Any): Int = value.toString.toInt
   private def bool(value: Any): Boolean = value.toString.toBoolean
-
-  /** Read old flat properties layouts once, then the next save writes YAML. */
-  private def loadLegacyWindowLayout(app: IdeApp): Option[Seq[IdeApp.WindowLayout]] =
-    if !Files.exists(legacyWindowLayoutFile) then return None
-    try
-      val properties = new Properties()
-      val input = Files.newInputStream(legacyWindowLayoutFile)
-      try properties.load(input)
-      finally input.close()
-      val count = readCount(properties, "window.count")
-      val version = properties.getProperty("layout.version", "1").toInt
-      val closedPanelCount = properties.getProperty("closed.panel.count", "0").toInt
-      require(closedPanelCount >= 0 && closedPanelCount <= 1000,
-        s"invalid closed.panel.count: $closedPanelCount")
-      val closedPanelIds = (0 until closedPanelCount).map(index =>
-        required(properties, s"closed.panel.$index")
-      )
-      Some((0 until count).map: index =>
-        val prefix = s"window.$index."
-        val width = requiredInt(properties, prefix + "width")
-        val height = requiredInt(properties, prefix + "height")
-        require(width > 0 && height > 0, "window bounds must have positive size")
-        val workspace = if version >= 2 then Some(readWorkspace(properties, prefix)) else None
-        val (divider, panels, tabs, selectedTab) =
-          if version >= 2 then (0, Seq.empty[String], Seq.empty[IdeApp.WindowTab], -1)
-          else
-            val panelCount = readCount(properties, prefix + "panel.count")
-            val tabCount = readCount(properties, prefix + "tab.count")
-            val panels =
-              (0 until panelCount).map(i => required(properties, prefix + s"panel.$i"))
-            val tabs =
-              (0 until tabCount).map: tabIndex =>
-                readTab(properties, prefix + s"tab.$tabIndex.")
-            (
-              requiredInt(properties, prefix + "divider"),
-              panels,
-              tabs,
-              properties.getProperty(prefix + "tab.selected", "-1").toInt
-            )
-        IdeApp.WindowLayout(
-          Rectangle(
-            requiredInt(properties, prefix + "x"),
-            requiredInt(properties, prefix + "y"),
-            width,
-            height
-          ),
-          divider,
-          panels,
-          tabs,
-          selectedTab,
-          properties.getProperty(prefix + "panelsOnly", "false").toBoolean,
-          workspace,
-          closedPanelIds
-        )
-      )
-    catch
-      case t if NonFatal(t) =>
-        app.reportError(s"could not restore window layout: ${describe(t)}")
-        None
-
-  private def readWorkspace(
-      properties: Properties,
-      windowPrefix: String
-  ): IdeApp.WorkspaceNode =
-    val count = readCount(properties, windowPrefix + "node.count")
-    require(count > 0, "saved workspace must contain a node")
-    val visited = scala.collection.mutable.Set.empty[Int]
-
-    def readNode(id: Int): IdeApp.WorkspaceNode =
-      require(id >= 0 && id < count, s"invalid workspace node id: $id")
-      require(visited.add(id), s"workspace node $id is referenced more than once")
-      val nodePrefix = windowPrefix + s"node.$id."
-      required(properties, nodePrefix + "type") match
-        case "split" =>
-          val orientationValue = requiredInt(properties, nodePrefix + "orientation")
-          val orientation = SplitOrientation.values.find(_.jniValue == orientationValue).getOrElse(
-            throw new IllegalArgumentException(s"invalid split orientation: $orientationValue")
-          )
-          val childCount = readCount(properties, nodePrefix + "child.count")
-          require(childCount > 0, "a saved split must have at least one child")
-          val children =
-            (0 until childCount).map: index =>
-              readNode(requiredInt(properties, nodePrefix + s"child.$index"))
-          IdeApp.WorkspaceSplit(
-            orientation,
-            requiredInt(properties, nodePrefix + "divider"),
-            children
-          )
-        case "pane" =>
-          val panelCount = readCount(properties, nodePrefix + "panel.count")
-          val panels =
-            (0 until panelCount).map(index =>
-              required(properties, nodePrefix + s"panel.$index")
-            )
-          val editor =
-            if properties.getProperty(nodePrefix + "editor.present", "false").toBoolean then
-              val tabCount = readCount(properties, nodePrefix + "tab.count")
-              val tabs =
-                (0 until tabCount).map(index =>
-                  readTab(properties, nodePrefix + s"tab.$index.")
-                )
-              Some(
-                IdeApp.WorkspaceEditorGroup(
-                  tabs,
-                  properties.getProperty(nodePrefix + "tab.selected", "-1").toInt
-                )
-              )
-            else None
-          IdeApp.WorkspacePaneLayout(
-            panels,
-            properties.getProperty(nodePrefix + "panel.selected", "-1").toInt,
-            properties.getProperty(nodePrefix + "panel.group", "false").toBoolean,
-            editor,
-            Option(properties.getProperty(nodePrefix + "view")).filter(_.nonEmpty),
-            properties.getProperty(nodePrefix + "active", "false").toBoolean
-          )
-        case other => throw new IllegalArgumentException(s"invalid workspace node type: $other")
-
-    val root = readNode(requiredInt(properties, windowPrefix + "node.root"))
-    require(visited.size == count, "saved workspace contains unreachable nodes")
-    root
-
-  private def readTab(properties: Properties, prefix: String): IdeApp.WindowTab =
-    IdeApp.WindowTab(
-      Option(properties.getProperty(prefix + "path")),
-      Option(properties.getProperty(prefix + "text")),
-      properties.getProperty(prefix + "dirty", "false").toBoolean
-    )
-
-  private def required(properties: Properties, key: String): String =
-    Option(properties.getProperty(key)).getOrElse(throw new IllegalArgumentException(s"missing $key"))
-
-  private def requiredInt(properties: Properties, key: String): Int =
-    required(properties, key).toInt
-
-  private def readCount(properties: Properties, key: String): Int =
-    val count = requiredInt(properties, key)
-    require(count >= 0 && count <= 1000, s"invalid $key: $count")
-    count
 
   private def describe(t: Throwable): String =
     Option(t.getMessage).filter(_.nonEmpty).getOrElse(t.getClass.getSimpleName)

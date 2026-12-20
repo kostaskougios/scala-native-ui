@@ -22,8 +22,7 @@
 - [x] The macOS JNI library remains an explicit native build step; native
   source changes require running `macos/build-native.sh` before launching.
 - [x] Store layouts in readable `window-layout.yaml` maps and lists, without
-  generated node IDs or `child.count`; continue loading legacy
-  `window-layout.properties` files and migrate them on the next save.
+  generated node IDs or `child.count`.
 - [x] Use SnakeYAML for settings/theme parsing and session layout loading.
 - [x] Replace deprecated `NSBoxSecondary` with `NSBoxPrimary` in the native
   panel implementation.

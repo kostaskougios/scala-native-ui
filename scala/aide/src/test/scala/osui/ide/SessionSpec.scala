@@ -341,42 +341,6 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       Ui.simulateTextAreaEdit(restoredRight.textArea, "edited after restore")
       restoredLeft.text shouldBe "edited after restore"
 
-  it should "restore layouts written before recursive workspace persistence" in:
-    startApp()
-    onUi:
-      val settings = freshSettingsDir()
-      val file = Files.createTempFile("aide-session-legacy", ".txt")
-      Files.writeString(file, "legacy document", StandardCharsets.UTF_8)
-      val legacyLayout = settings.resolve("window-layout.properties")
-      Files.writeString(
-        legacyLayout,
-        s"""window.count=1
-           |window.0.x=25
-           |window.0.y=35
-           |window.0.width=1100
-           |window.0.height=760
-           |window.0.divider=300
-           |window.0.panelsOnly=false
-           |window.0.panel.count=1
-           |window.0.panel.0=${IdeApp.OutputPanelId}
-           |window.0.tab.count=1
-           |window.0.tab.selected=0
-           |window.0.tab.0.path=$file
-           |window.0.tab.0.dirty=false
-           |""".stripMargin
-      )
-
-      val app = IdeApp.boot()
-      Session.start(app, Seq.empty)
-
-      app.windows should have length 1
-      val restored = app.windows.head
-      restored.panes should have length 2
-      restored.dividerPosition shouldBe 300
-      restored.editorTabs.active.flatMap(_.path) shouldBe Some(file)
-      app.panels.find(_.id == IdeApp.OutputPanelId).flatMap(_.pane) shouldBe
-        restored.panes.headOption
-
   it should "ignore malformed window-layout data and report the failure" in:
     startApp()
     onUi:
