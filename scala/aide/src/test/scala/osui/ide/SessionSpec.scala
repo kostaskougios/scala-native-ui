@@ -294,10 +294,12 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       freshSettingsDir()
       val project = Files.createTempDirectory("aide-session-project-tree")
       Files.writeString(project.resolve("notes.txt"), "notes", StandardCharsets.UTF_8)
+      Files.writeString(project.resolve("data.xml"), "<root/>", StandardCharsets.UTF_8)
       val original = IdeApp.boot()
-      Session.start(original, Seq.empty)
-      original.setProject(project)
+      Session.start(original, Seq(project.toString))
       Session.saveWindowLayout(original)
+      original.shutdown()
+      osui.ui.Window.closeAllForTests()
 
       val restored = IdeApp.boot()
       Session.start(restored, Seq.empty)
@@ -305,7 +307,7 @@ class SessionSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       restored.project shouldBe Some(project)
       val treePanel = restored.panels.find(_.id == FileTreePlugin.PanelId).get
       val tree = treePanel.content.get.asInstanceOf[osui.ui.Tree]
-      tree.nodes.map(_.label) should contain ("notes.txt")
+      tree.nodes.map(_.label) should contain allOf ("notes.txt", "data.xml")
 
   it should "restore same-file editors as a shared document" in:
     startApp()
