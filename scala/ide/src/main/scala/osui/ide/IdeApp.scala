@@ -72,6 +72,7 @@ final class IdeApp private[ide] () extends IdeHost:
   // --- windows ---------------------------------------------------------------
 
   private val windowList = mutable.ArrayBuffer.empty[IdeWindow]
+  private var activatedWindowRef: Option[IdeWindow] = None
   private var windowCounter = 0L
   private val activePaneBackground = Rgb(0.16, 0.38, 0.62, 1.0)
   private val activePaneForeground = Rgb(1.0, 1.0, 1.0, 1.0)
@@ -357,8 +358,14 @@ final class IdeApp private[ide] () extends IdeHost:
   override def windows: Seq[IdeWindow] = synchronized(windowList.toSeq)
 
   override def activeWindow: Option[IdeWindow] =
-    val open = windows
-    open.find(_.window.isActive).orElse(open.lastOption)
+    synchronized:
+      val open = windowList.toSeq
+      activatedWindowRef.filter(open.contains)
+        .orElse(open.find(_.window.isActive))
+        .orElse(open.lastOption)
+
+  private[ide] def windowActivated(win: IdeWindow): Unit = synchronized:
+    if windowList.contains(win) then activatedWindowRef = Some(win)
 
   override def openWindow(): IdeWindow =
     val win = createWindow()
@@ -368,6 +375,7 @@ final class IdeApp private[ide] () extends IdeHost:
       panelList.toSeq.foreach: panel =>
         if !panel.closed && panel.window.isEmpty then placePanel(panel, win, win.panes.head)
     win.open()
+    windowActivated(win)
     // A new window opens with one untitled document — the empty editor every
     // window carried before the tabs.
     win.editorTabs.openNew()
@@ -513,6 +521,7 @@ final class IdeApp private[ide] () extends IdeHost:
     synchronized:
       val idx = windowList.indexWhere(_ eq win)
       if idx >= 0 then windowList.remove(idx)
+      if activatedWindowRef.contains(win) then activatedWindowRef = windowList.lastOption
       val editors = win.editorGroups.flatMap(_.editors)
       val target = windowList.toSeq.headOption
       editors.foreach: editor =>
@@ -999,13 +1008,16 @@ final class IdeApp private[ide] () extends IdeHost:
     val editors = tabs.editors
     if editors.filter(_.isDirty).forall(_.confirmDiscard()) then
       editors.foreach(tabs.close)
+      tabs.pane.removeEditorTabs(tabs)
 
   private def closeAllViews(): Unit =
     val groups = windows.flatMap(_.editorGroups)
     val panels = synchronized(panelList.filterNot(_.closed).toSeq)
     val editors = groups.flatMap(_.editors)
     if editors.filter(_.isDirty).forall(_.confirmDiscard()) then
-      groups.foreach(tabs => tabs.editors.foreach(tabs.close))
+      groups.foreach: tabs =>
+        tabs.editors.foreach(tabs.close)
+        tabs.pane.removeEditorTabs(tabs)
       panels.foreach(closePanel)
 
   private def closePanel(panel: IdePanel): Unit =
@@ -1149,6 +1161,10 @@ final class IdeApp private[ide] () extends IdeHost:
             destination.acceptTransfer(editor)
             skinTab(target, editor)
         sourceTabs.pane.removeEditorTabs(sourceTabs)
+        if sourceTabs.pane.selectedView.isEmpty then
+          sourceTabs.pane.viewTabStrip.setVisible(false)
+        target.reconcileSurfacePresentation()
+        sourceTabs.window.reconcileSurfacePresentation()
         rebuildMoveMenus()
 
   /** The window-drop payload that identifies an open editor tab. */

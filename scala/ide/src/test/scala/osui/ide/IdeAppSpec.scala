@@ -267,7 +267,8 @@ class IdeAppSpec extends AnyFlatSpec with Matchers with BeforeAndAfterEach:
       editorPane.viewTabStrip.isClosable shouldBe true
       win.panelTabs.isClosable shouldBe true
 
-      Ui.simulateTabStripClose(editorPane.viewTabStrip, editorPane.viewTabStrip.selectedIndex)
+      val editorViewIndex = editorPane.viewTabStrip.tabs.indexOf("Editor")
+      Ui.simulateTabStripClose(editorPane.viewTabStrip, editorViewIndex)
 
       editorPane.editorTabs shouldBe None
 

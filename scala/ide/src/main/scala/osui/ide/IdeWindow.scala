@@ -304,7 +304,9 @@ final class IdeWindow private[ide] (
   def isActive: Boolean = window.isActive
 
   /** Make the window active. */
-  def activate(): Unit = window.activate()
+  def activate(): Unit =
+    window.activate()
+    app.windowActivated(this)
 
   /** The panels docked in this window, in placement order. */
   def panels: Seq[IdePanel] = app.panels.filter(_.window.contains(this))
